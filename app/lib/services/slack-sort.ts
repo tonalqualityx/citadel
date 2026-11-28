@@ -128,7 +128,9 @@ export function buildKeptNoticeBlocks(parts: KeptNoticeParts): { text: string; b
     `*Action:* ${escapeSlack(parts.action)}\n` +
     `<${parts.link}|Open in Citadel>`;
   return {
-    text: `${parts.what}. ${parts.action}`,
+    // The fallback text carries all four parts too: Slack shows it in the phone notification and echoes it back,
+    // and the echo is what the sort log keeps as posted_text.
+    text: body,
     blocks: [
       { type: 'section', text: { type: 'mrkdwn', text: body } },
       {

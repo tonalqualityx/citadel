@@ -61,7 +61,10 @@ describe('kept notice', () => {
     expect(section).toContain('*Why it matters:*');
     expect(section).toContain('*Action:*');
     expect(section).toContain('<https://app.test/tasks/1|Open in Citadel>');
-    expect(text).toBe('New task for you: Fix header. Open the task and start it.');
+    expect(text).toBe(section);
+    expect(text).toContain('*Why it matters:* It is assigned to you, due Dec 2 in Acme site.');
+    expect(text).toContain('*Action:* Open the task and start it.');
+    expect(text).toContain('<https://app.test/tasks/1|Open in Citadel>');
     expect(JSON.stringify(blocks[1])).toContain('https://app.test/tasks/1');
   });
 
