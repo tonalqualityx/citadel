@@ -63,7 +63,7 @@ const referenceExample = {
   id: 'uuid', source: 'bast_pick|client_named|designer_url|designer_upload|designer_figma|indelible_site', role: 'design_file|inspiration', url: 'string|null', title: 'string', why_md: 'string|null', decision: 'pending|yes|no',
   decided_at: 'ISO-8601|null', decision_note: 'string|null', capture_status: 'none|queued|captured|failed|blocked', capture_error: 'string|null',
   captures: { desktop_fold: trackAssetExample, desktop_full: trackAssetExample, phone_fold: trackAssetExample, phone_full: trackAssetExample },
-  uploads: [{ asset: trackAssetExample, renders: [trackAssetExample] }], extracted: 'object|null', figma: { file_name: 'string|null', page: 'string|null', frame_name: 'string|null', width: 'number|null', height: 'number|null', frames_total: 'number|null', frames_imported: 'number|null' }, sort_order: 'number', markups: [markupExample],
+  uploads: [{ asset: trackAssetExample, renders: [trackAssetExample] }], extracted: 'object|null', figma: { file_name: 'string|null', page: 'string|null', frame_name: 'string|null', width: 'number|null', height: 'number|null', frames_total: 'number|null', frames_imported: 'number|null', frames_left_out: [{ name: 'string', page: 'string|null' }] }, sort_order: 'number', markups: [markupExample],
 };
 
 const pinExample = {

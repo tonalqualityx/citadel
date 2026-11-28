@@ -800,6 +800,22 @@ describe.skipIf(!SCRATCH)('brief, board, art direction and track uploads (real d
       expect((await references.POST(json('POST', '/x', { url: 'https://example.org/', expect: 'other' }), sid)).status).toBe(400);
     });
 
+    it('passes the frames left out through, with the cut-off entry, and drops bad entries', async () => {
+      const { track, session } = await tracked('figma-left-out');
+      asDesigner();
+      const ref = (await (await references.POST(json('POST', '/x', { url: LINK }), ctx({ id: session.id }))).json()).reference;
+      asRunner();
+      const up = await runnerUpload(track.id, PNG, { kind: 'ref_fold' });
+      const asset = (await up.json()).asset as { id: string };
+      const left = [{ name: 'Pricing', page: 'Marketing' }, 'junk', { name: 7, page: 'X' }, { name: 'Footer', page: '' }, { name: 'and 5 more', page: '' }];
+      const extracted = { schema: 1, source: 'figma', figma: { file_name: 'VDCP UI Kit', page: 'Home', frame: { name: 'Home desktop', width: 1440, height: 900 }, frames_total: 9, frames_imported: 4, frames_left_out: left } };
+      expect((await runnerReference.PATCH(json('PATCH', '/x', { capture_status: 'captured', desktop_fold_asset_id: asset.id, title: 'Home desktop', extracted }), ctx({ id: ref.id }))).status).toBe(200);
+      asDesigner();
+      const list = (await (await references.GET(get('/x'), ctx({ id: session.id }))).json()) as { references: Array<Record<string, unknown> & { id: string }> };
+      const card = list.references.find((r) => r.id === ref.id)!;
+      expect((card.figma as { frames_left_out: unknown }).frames_left_out).toEqual([{ name: 'Pricing', page: 'Marketing' }, { name: 'Footer', page: null }, { name: 'and 5 more', page: null }]);
+    });
+
     it('after the runner writes the capture the card shows the Figma summary, carries no forbidden key and takes a markup on its picture', async () => {
       const { track, session } = await tracked('figma-view');
       asDesigner();
@@ -815,7 +831,7 @@ describe.skipIf(!SCRATCH)('brief, board, art direction and track uploads (real d
       const list = (await (await references.GET(get('/x'), ctx({ id: session.id }))).json()) as { references: Array<Record<string, unknown> & { id: string }> };
       const card = list.references.find((r) => r.id === ref.id)!;
       expect(card.title).toBe('Home desktop');
-      expect(card.figma).toEqual({ file_name: 'VDCP UI Kit', page: 'Home', frame_name: 'Home desktop', width: 1440, height: 900, frames_total: 4, frames_imported: 4 });
+      expect(card.figma).toEqual({ file_name: 'VDCP UI Kit', page: 'Home', frame_name: 'Home desktop', width: 1440, height: 900, frames_total: 4, frames_imported: 4, frames_left_out: [] });
       expect(findForbiddenKeys(list)).toEqual([]);
       const box = await markups.POST(json('POST', '/x', { reference_id: ref.id, asset_id: asset.id, rect: { x: 0.1, y: 0.1, w: 0.3, h: 0.3 }, sentiment: 'like', category: 'colour' }), ctx({ id: session.id }));
       expect(box.status).toBe(201);

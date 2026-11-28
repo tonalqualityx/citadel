@@ -155,6 +155,21 @@ type RefWithMarkups = DesignReference & { markups: Array<{ id: string; asset_id:
 const cut = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v.slice(0, 120) : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+/** The frames the runner left out, in design order; at most 500, each name and page cut to 120 characters. Entries that are not objects with a text name are dropped. */
+function framesLeftOut(v: unknown): Array<{ name: string; page: string | null }> {
+  if (!Array.isArray(v)) return [];
+  const out: Array<{ name: string; page: string | null }> = [];
+  for (const item of v) {
+    if (out.length >= 500) break;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const o = item as Record<string, unknown>;
+    const name = cut(o.name);
+    if (!name) continue;
+    out.push({ name, page: cut(o.page) });
+  }
+  return out;
+}
+
 /** The small summary of an imported Figma frame; null unless the runner wrote Figma data. Never holds ids named kind, content_type and id together. */
 function figmaSummary(extracted: unknown) {
   const e = extracted as { source?: unknown; figma?: Record<string, unknown> } | null;
@@ -163,7 +178,7 @@ function figmaSummary(extracted: unknown) {
   const frame = (f.frame && typeof f.frame === 'object' ? f.frame : {}) as Record<string, unknown>;
   return {
     file_name: cut(f.file_name), page: cut(f.page), frame_name: cut(frame.name), width: num(frame.width), height: num(frame.height),
-    frames_total: num(f.frames_total), frames_imported: num(f.frames_imported),
+    frames_total: num(f.frames_total), frames_imported: num(f.frames_imported), frames_left_out: framesLeftOut(f.frames_left_out),
   };
 }
 

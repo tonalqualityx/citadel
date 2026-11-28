@@ -50,6 +50,8 @@ export interface BoardFigma {
   height: number | null;
   frames_total: number | null;
   frames_imported: number | null;
+  /** Frames left out, in design order; the last may be "and N more" with an empty page. Old cached data may lack it. */
+  frames_left_out?: Array<{ name: string; page: string | null }>;
 }
 
 export interface BoardReference {

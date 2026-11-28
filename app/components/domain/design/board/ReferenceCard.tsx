@@ -38,15 +38,22 @@ export function captureSentence(status: CaptureStatus, error: string | null, fig
 
 const FIGMA_STATUS_WORDS: Record<CaptureStatus, string> = { ...STATUS_WORDS, none: 'Not brought in', queued: 'Bringing it in', captured: 'Ready', failed: 'Could not bring in', blocked: 'Blocked' };
 
+const LEFT_OUT_SHOWN = 8;
+
 /** The small line of what was read from a Figma frame: its name, its size, and a note when only some frames came in. */
-export function figmaLines(f: NonNullable<BoardReference['figma']>): { read: string | null; partial: string | null } {
+export function figmaLines(f: NonNullable<BoardReference['figma']>): { read: string | null; partial: string | null; leftOut: string[] } {
   const parts: string[] = [];
   if (f.frame_name) parts.push(f.frame_name);
   if (f.width && f.height) parts.push(`${f.width} x ${f.height}`);
   const partial = f.frames_total != null && f.frames_imported != null && f.frames_total > f.frames_imported
     ? `Showing the first ${f.frames_imported} of ${f.frames_total} frames. Paste a link to a single frame to add another.`
     : null;
-  return { read: parts.length > 0 ? parts.join(' - ') : null, partial };
+  const leftOut = (Array.isArray(f.frames_left_out) ? f.frames_left_out : []).flatMap((x) => {
+    if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) return [];
+    if (!x.page && /^and \d+ more$/.test(x.name)) return [x.name];
+    return [x.page ? `${x.page} / ${x.name}` : x.name];
+  });
+  return { read: parts.length > 0 ? parts.join(' - ') : null, partial, leftOut };
 }
 
 function hostOf(url: string): string {
@@ -164,10 +171,26 @@ export function ReferenceCard({ sessionId, reference: r }: ReferenceCardProps) {
         </div>
       )}
       {sentence && <p className="mt-2 text-sm text-text-main" data-testid="capture-sentence">{sentence}</p>}
-      {figmaInfo && (figmaInfo.read || figmaInfo.partial) && (
+      {figmaInfo && (figmaInfo.read || figmaInfo.partial || figmaInfo.leftOut.length > 0) && (
         <div className="mt-2 text-xs text-text-sub" data-testid="figma-line">
           {figmaInfo.read && <p>{figmaInfo.read}</p>}
           {figmaInfo.partial && <p>{figmaInfo.partial}</p>}
+          {figmaInfo.leftOut.length > 0 && (
+            <div className="mt-1" data-testid="figma-left-out">
+              <p>These frames did not come in:</p>
+              <ul className="list-disc pl-4">
+                {figmaInfo.leftOut.slice(0, LEFT_OUT_SHOWN).map((line, i) => <li key={i}>{line}</li>)}
+              </ul>
+              {figmaInfo.leftOut.length > LEFT_OUT_SHOWN && (
+                <details>
+                  <summary className="cursor-pointer text-primary underline">Show {figmaInfo.leftOut.length - LEFT_OUT_SHOWN} more</summary>
+                  <ul className="list-disc pl-4">
+                    {figmaInfo.leftOut.slice(LEFT_OUT_SHOWN).map((line, i) => <li key={i}>{line}</li>)}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
         </div>
       )}
 

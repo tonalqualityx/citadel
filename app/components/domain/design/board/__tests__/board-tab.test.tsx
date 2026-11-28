@@ -110,6 +110,37 @@ describe('the Board shows design files only', () => {
     expect(within(card('Figma a')).getByTestId('figma-line').textContent).toContain('Showing the first 4 of 9 frames. Paste a link to a single frame to add another.');
   });
 
+  it('names the frames that were left out, page first, with the cut-off line as plain text', async () => {
+    const figma = { file_name: 'UI Kit', page: 'Home', frame_name: 'Home desktop', width: 1440, height: 900, frames_total: 9, frames_imported: 4, frames_left_out: [{ name: 'Pricing', page: 'Marketing' }, { name: 'Footer', page: '' }, { name: 'and 3 more', page: '' }] };
+    refs = [figmaRef('a', { figma })];
+    mount();
+    await screen.findByText('Figma a');
+    const line = within(card('Figma a')).getByTestId('figma-line');
+    expect(line.textContent).toContain('Showing the first 4 of 9 frames. Paste a link to a single frame to add another.');
+    const list = within(within(line).getByTestId('figma-left-out'));
+    expect(list.getByText('These frames did not come in:')).toBeTruthy();
+    expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Marketing / Pricing', 'Footer', 'and 3 more']);
+  });
+
+  it('shows the first 8 left-out frames and keeps the rest behind a disclosure', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ name: `Frame ${i + 1}`, page: 'P' }));
+    refs = [figmaRef('a', { figma: { file_name: 'UI Kit', page: 'Home', frame_name: 'Home desktop', width: 1440, height: 900, frames_total: 11, frames_imported: 1, frames_left_out: many } })];
+    mount();
+    await screen.findByText('Figma a');
+    const box = within(card('Figma a')).getByTestId('figma-left-out');
+    expect(within(box).getByText('Show 2 more')).toBeTruthy();
+    expect(box.querySelectorAll('details li')).toHaveLength(2);
+    expect(box.querySelectorAll(':scope > ul > li')).toHaveLength(8);
+  });
+
+  it('shows no left-out list when the card has none', async () => {
+    refs = [figmaRef('a', { figma: { file_name: 'UI Kit', page: 'Home', frame_name: 'Home desktop', width: 1440, height: 900, frames_total: 9, frames_imported: 4 } })];
+    mount();
+    await screen.findByText('Figma a');
+    expect(within(card('Figma a')).queryByTestId('figma-left-out')).toBeNull();
+    expect(within(card('Figma a')).getByTestId('figma-line').textContent).toContain('Showing the first 4 of 9 frames');
+  });
+
   it('a failed Figma card shows the stored sentence', async () => {
     refs = [figmaRef('a', { capture_status: 'failed', capture_error: 'That file is not shared with Indelible.', captures: none, figma: null })];
     mount();
