@@ -106,7 +106,7 @@ describe('gate-mirror constants', () => {
     expect(BOT_USER_IDS).not.toContain(SABEEN_USER_ID);
     expect(BOT_USER_IDS).not.toContain(MIKE_USER_ID);
   });
-  it('mirrors all nine gate.json blocking tags plus the code-only chat tag', () => {
+  it('mirrors all ten gate.json blocking tags plus the code-only chat tag', () => {
     expect(BLOCKING_TAGS).toEqual([
       'needs-mike',
       'cockpit-owned',
@@ -117,6 +117,7 @@ describe('gate-mirror constants', () => {
       'plan-approval',
       'design-runner',
       'free-audit',
+      'standing-card',
     ]);
     expect(CHAT_PARKED_TAGS).toEqual(['chat-clarifying']);
   });

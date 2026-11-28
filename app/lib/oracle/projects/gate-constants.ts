@@ -24,6 +24,7 @@ export const BLOCKING_TAGS: readonly string[] = [
   'plan-approval',
   'design-runner',
   'free-audit', // the audit lane owns these cards from intake to send (gate.json, 2026-11-24, task d74cf878)
+  'standing-card', // a card kept open as a send target, never work; Citadel's unblock sweep frees a blocked one (gate.json, 2026-11-28, task 6bd64070)
 ];
 
 export const BOT_USER_IDS: readonly string[] = [
