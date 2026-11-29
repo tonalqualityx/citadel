@@ -90,6 +90,9 @@ describe('Dox guard: pure checks', () => {
     // one model tier, never Fable's
     expect(checkCreateTags(['from-dox', 'tier:grunt'])).toEqual(['from-dox', 'tier:grunt']);
     expect(checkCreateTags(['tier:reasoning'])).toEqual(['tier:reasoning']);
+    expect(checkCreateTags(['from-dox', 'tier:craft'])).toEqual(['from-dox', 'tier:craft']);
+    expect(status(() => checkCreateTags(['tier:craft', 'tier:standard']))).toEqual({ status: 403, code: 'dox_tag_closed' });
+    expect(status(() => checkCreateTags(['tier:craft', 'tier:frontier']))).toEqual({ status: 403, code: 'dox_tag_closed' });
     expect(status(() => checkCreateTags(['tier:frontier']))).toEqual({ status: 403, code: 'dox_tag_closed' });
     expect(status(() => checkCreateTags(['tier:grunt', 'tier:standard']))).toEqual({ status: 403, code: 'dox_tag_closed' });
     // one repo, for a card with no site

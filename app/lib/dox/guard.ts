@@ -52,11 +52,12 @@ export const FROM_DOX_TAG = 'from-dox';
 export const DOX_MARK_TAGS = ['billing', 'project-report'] as const;
 export const SETUP_TAG_PREFIX = 'setup:';
 /**
- * The model tier of a card, read by the worker's model policy: Opus (standard), Sonnet (reasoning) or Haiku (grunt). Dox sets one when he makes
+ * The model tier of a card, read by the worker's model policy: Opus high (standard), Opus medium (craft), Sonnet medium (reasoning) or Haiku
+ * (grunt), by the written criteria in ~/.claude/model-policy.md. Dox sets one when he makes
  * or sizes a card (Mike, 2026-11-23, asked "Should the worker's model be picked per card instead of Opus for everything?", with the
  * recommendation to let Dox set it: "Yes too all of those."). `tier:frontier` is not here: choosing Fable is Mike's call.
  */
-export const DOX_TIER_TAGS = ['tier:standard', 'tier:reasoning', 'tier:grunt'] as const;
+export const DOX_TIER_TAGS = ['tier:standard', 'tier:craft', 'tier:reasoning', 'tier:grunt'] as const;
 const isTierTag = (t: unknown): boolean => (DOX_TIER_TAGS as readonly unknown[]).includes(t);
 /**
  * The repo a card with no site works in: one tag `repo:<name>`, the repo's GitHub name in lower case. The worker's gate reads it, so two cards
@@ -527,7 +528,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   }
   // Off a Triage card the only tags Dox adds are a card's model tier and its repo: one of each, and each replaces the one the card had.
   if (!add.every((t) => isTierTag(t) || isRepoTag(t)) || add.filter(isTierTag).length > 1 || add.filter(isRepoTag).length > 1) {
-    refuse('Dox adds one tier tag to a task (tier:standard, tier:reasoning or tier:grunt), one repo tag (repo:<name>), and the looks-done tag to Triage cards only.', 'dox_tag_closed');
+    refuse(`Dox adds one tier tag to a task (${DOX_TIER_TAGS.join(', ')}), one repo tag (repo:<name>), and the looks-done tag to Triage cards only.`, 'dox_tag_closed');
   }
   // A task a client can see today: nothing the portal or a client email renders may change through this lane (its status, or a tag the portal reads).
   // The text fields (title, description, checklist, client title) and the routing fields are not on this lane's patch list at all (dox_field_closed above).

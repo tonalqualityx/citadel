@@ -274,6 +274,11 @@ describe.skipIf(!SCRATCH)('Dox escape attempts (real database)', () => {
       as(dox());
       expect((await patchTask(call(P, { tags_add: ['tier:grunt'] }, 'PATCH'), idParams(t))).status).toBe(200);
       expect((await taskRow(t)).tags).toEqual(['from-dox', 'tier:grunt']);
+      // Opus medium: Dox may set it, and it replaces the tier the card had
+      expect((await patchTask(call(P, { tags_add: ['tier:craft'] }, 'PATCH'), idParams(t))).status).toBe(200);
+      expect((await taskRow(t)).tags).toEqual(['from-dox', 'tier:craft']);
+      expect((await patchTask(call(P, { tags_add: ['tier:grunt'] }, 'PATCH'), idParams(t))).status).toBe(200);
+      expect((await taskRow(t)).tags).toEqual(['from-dox', 'tier:grunt']);
       expect((await json(await patchTask(call(P, { tags_add: ['tier:frontier'] }, 'PATCH'), idParams(t)))).body.code).toBe('dox_tag_closed');
       expect((await json(await patchTask(call(P, { tags_add: ['needs-mike'] }, 'PATCH'), idParams(t)))).body.code).toBe('dox_tag_closed');
       expect((await patchTask(call(P, { tags_remove: ['tier:grunt'] }, 'PATCH'), idParams(t))).status).toBe(200);
@@ -288,6 +293,9 @@ describe.skipIf(!SCRATCH)('Dox escape attempts (real database)', () => {
       expect((await taskRow(t)).tags).toEqual(['from-dox']);
       const made = await json(await createTask(call(P, { title: `${fx.tag} tiered`, project_id: P, tags: ['tier:reasoning'] })));
       expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const craft = await json(await createTask(call(P, { title: `${fx.tag} craft`, project_id: P, tags: ['tier:craft'] })));
+      expect(craft.status, JSON.stringify(craft.body)).toBe(201);
+      expect((await json(await createTask(call(P, { title: `${fx.tag} fable`, project_id: P, tags: ['tier:frontier'] })))).body.code).toBe('dox_tag_closed');
     });
 
     it('Dox names the repo of a task: one repo tag, set beside a tier, replaced and taken off', async () => {
