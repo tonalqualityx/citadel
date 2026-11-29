@@ -113,6 +113,8 @@ model User {
   home_emergency_watch    HomeEmergencyWatch[]   @relation("HomeEmergencyWatchUser")
   home_measures           HomeMeasure[]          @relation("HomeMeasureUser")
   home_score_weights      HomeScoreWeight[]      @relation("HomeScoreWeightUser")
+  // Quest Board (task 95cfe4ed): the owner's boards, one per local day
+  quest_board_days        QuestBoardDay[]        @relation("QuestBoardDayOwner")
 
   @@map("users")
 }
@@ -1232,6 +1234,8 @@ model Task {
   chat_conversation ChatConversation?
   // Card questions: open questions for Mike on this card (additive; the portal never reads them)
   questions         TaskQuestion[]
+  // Quest Board (task 95cfe4ed): board cards that point at this task (SetNull)
+  quest_board_items QuestBoardItem[]
   // Triage plan: the ongoing description of a Triage card (additive; the portal never reads it)
   plan_items        TaskPlanItem[]
   triage_changes    TriageChange[]
@@ -6184,6 +6188,8 @@ model TaskQuestion {
   held_report_url       String?              @db.VarChar(500)
   // Signed one-time links a report page carries for this question (lib/tasks/answer-links.ts)
   answer_links          QuestionAnswerLink[]
+  // Quest Board (task 95cfe4ed): board cards that point at this question (SetNull)
+  quest_board_items     QuestBoardItem[]
   created_at            DateTime             @default(now())
   updated_at            DateTime             @updatedAt
 
@@ -6487,6 +6493,91 @@ model SecretDrop {
 }
 
 // QUEST BOARD (project ab249547; spec ~/Documents/projects/quest-board/architecture.md)
+
+/// Quest Board day (task 95cfe4ed; spec 2.1). One board per owner per local day. `version` goes up by one in the same transaction
+/// as every change to the day or its items; the screen polls on it.
+model QuestBoardDay {
+  id            String           @id @default(uuid()) @db.Uuid
+  owner_user_id String           @db.Uuid
+  owner         User             @relation("QuestBoardDayOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  date          DateTime         @db.Date // the owner's local calendar day
+  version       Int              @default(0)
+  set_at        DateTime?
+  set_by        String?          @db.VarChar(20) // front-session | bast | mike
+  carried_from  DateTime?        @db.Date
+  cleared_at    DateTime? // first moment every countable item was finished; set once, never cleared
+  items         QuestBoardItem[]
+  events        QuestBoardEvent[]
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+
+  @@unique([owner_user_id, date])
+  @@map("quest_board_days")
+}
+
+/// Quest Board item (task 95cfe4ed; spec 2.2). One card on one day's board. Task and question cards read live from Citadel; other
+/// refs keep the writer's snapshot. Never deleted: a card that leaves the board is `dropped` or `tomorrow`.
+model QuestBoardItem {
+  id                String        @id @default(uuid()) @db.Uuid
+  day_id            String        @db.Uuid
+  day               QuestBoardDay @relation(fields: [day_id], references: [id], onDelete: Cascade)
+  ref_key           String        @db.VarChar(300) // spec 2.5
+  task_id           String?       @db.Uuid
+  task              Task?         @relation(fields: [task_id], references: [id], onDelete: SetNull)
+  question_id       String?       @db.Uuid
+  question          TaskQuestion? @relation(fields: [question_id], references: [id], onDelete: SetNull)
+  position          Int // Bast's order, 0 based, dense
+  label             String?       @db.VarChar(300)
+  reason            String?       @db.VarChar(300)
+  ask_kind          String        @default("do") @db.VarChar(12) // decide | answer | review | send | do | read
+  size_minutes      Int?
+  client_id         String?       @db.Uuid // snapshot, non-task refs only
+  project_id        String?       @db.Uuid // snapshot, non-task refs only
+  site_id           String?       @db.Uuid // snapshot, non-task refs only
+  links             Json          @default("[]") // [{label, href}], at most 6
+  review_of_task_id String?       @db.Uuid
+  emergency_at      DateTime?
+  emergency_by      String?       @db.VarChar(12) // bast | mike | rule
+  emergency_outcome String?       @db.VarChar(16) // handled | not_emergency
+  state             String        @default("open") @db.VarChar(12) // open | not_today | tomorrow | finished | dropped
+  state_at          DateTime?
+  state_by          String?       @db.VarChar(12) // mike | bast | source | rule
+  state_version     Int           @default(0) // the day's version at the last state change
+  outcome           String?       @db.VarChar(16) // done | accepted | rejected | answered | sent | handled | source_done
+  not_today_count   Int           @default(0)
+  talk_at           DateTime?
+  finisher_id       String?       @db.Uuid // a QuestFlourish id, no relation
+  celebration_id    String?       @db.Uuid // a QuestFlourish id, no relation
+  added_by          String        @db.VarChar(12) // bast | mike | rule | carry
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  @@unique([day_id, ref_key])
+  @@index([day_id, state, position])
+  @@index([task_id])
+  @@index([question_id])
+  @@map("quest_board_items")
+}
+
+/// Quest Board history (task 95cfe4ed; spec 2.3). One row per write, append only, never updated or deleted. Bast reads it to see
+/// what Mike skipped and how the board moved.
+model QuestBoardEvent {
+  id         String        @id @default(uuid()) @db.Uuid
+  day_id     String        @db.Uuid
+  day        QuestBoardDay @relation(fields: [day_id], references: [id], onDelete: Cascade)
+  item_id    String?       @db.Uuid // no relation, survives anything
+  ref_key    String        @db.VarChar(300)
+  action     String        @db.VarChar(24)
+  actor      String        @db.VarChar(16) // mike | bast | source | rule
+  lane       String?       @db.VarChar(40)
+  before     Json?
+  after      Json?
+  created_at DateTime      @default(now())
+
+  @@index([day_id, created_at])
+  @@index([ref_key, created_at])
+  @@map("quest_board_events")
+}
 
 /// Quest Board finishers and celebrations pool (task 792d7a14; spec 2.4). What the board draws from when Mike finishes a card:
 /// finishers are the defeated overlays (a closed set of our own vector marks plus a stamp, never markup), celebrations are short lines

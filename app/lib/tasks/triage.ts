@@ -123,6 +123,22 @@ async function rowsOfGroup(db: HomeDb, key: string): Promise<Row[]> {
   return rows.filter((r) => groupKeyFor(r) === key);
 }
 
+/** The Triage count: cards in status triage plus client proposals waiting for an emailed yes. One rule for the section and the tiles. */
+export function triageTotal(triageCards: number, clientProposals: number): number {
+  return triageCards + clientProposals;
+}
+
+/**
+ * The Triage count without loading the cards (the Quest Board's Triage tile, spec 3.9): the same number as HomeTriage.count.
+ */
+export async function countTriage(db: HomeDb): Promise<number> {
+  const [cards, proposals] = await Promise.all([
+    db.task.count({ where: { status: 'triage', is_deleted: false } }),
+    db.task.count({ where: clientProposalWhere() }),
+  ]);
+  return triageTotal(cards, proposals);
+}
+
 /** The Triage section. Null for anyone but Mike; for Mike an empty one when nothing waits. */
 export async function loadTriage(db: HomeDb, userId: string): Promise<HomeTriage | null> {
   if (!isTriageOwner(userId)) return null;
@@ -132,7 +148,7 @@ export async function loadTriage(db: HomeDb, userId: string): Promise<HomeTriage
   const proposalRows = await db.task.findMany({ where: clientProposalWhere(), select: PROPOSAL_SELECT, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
   const client_proposals = proposalRows.map((r) => toClientProposal(r));
   // Mike with nothing waiting still gets the (empty) section, so the Triage tab shows at zero; everyone else gets null above.
-  if (rows.length === 0) return { count: client_proposals.length, open_questions: 0, groups: [], cards: [], asked_after_release: asked, client_proposals };
+  if (rows.length === 0) return { count: triageTotal(0, client_proposals.length), open_questions: 0, groups: [], cards: [], asked_after_release: asked, client_proposals };
   const marked = rows.filter((r) => r.tags.includes(LOOKS_DONE_TAG));
   const groups = new Map<string, { kind: HomeTriageGroup['kind']; label: string; project_id: string | null; rows: Row[] }>();
   for (const r of rows) {
@@ -188,7 +204,7 @@ export async function loadTriage(db: HomeDb, userId: string): Promise<HomeTriage
   });
   out.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   return {
-    count: rows.length + client_proposals.length,
+    count: triageTotal(rows.length, client_proposals.length),
     client_proposals,
     looks_done: looksDone,
     cards,

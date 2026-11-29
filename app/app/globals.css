@@ -354,3 +354,16 @@
     font-size: 16px !important;
   }
 }
+
+/* Quest Board picture tints (task 95cfe4ed; spec 3.10). The ground of a client's icon when no logo is stored, picked by a
+   stable hash of the client id (lib/quest-board/picture.ts). Each is a see-through hue, so it reads on every theme. */
+:root {
+  --quest-tint-0: color-mix(in srgb, #7BAFD4 26%, transparent);
+  --quest-tint-1: color-mix(in srgb, #7DAF8C 26%, transparent);
+  --quest-tint-2: color-mix(in srgb, #D4B95D 28%, transparent);
+  --quest-tint-3: color-mix(in srgb, #C98BB9 26%, transparent);
+  --quest-tint-4: color-mix(in srgb, #E0956B 26%, transparent);
+  --quest-tint-5: color-mix(in srgb, #8B93D9 26%, transparent);
+  --quest-tint-6: color-mix(in srgb, #5FB3A8 26%, transparent);
+  --quest-tint-7: color-mix(in srgb, #B5A48A 28%, transparent);
+}

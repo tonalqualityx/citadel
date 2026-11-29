@@ -37,3 +37,39 @@ describe('lane bast: Quest Board pool', () => {
     }
   });
 });
+
+// Quest Board board (task 95cfe4ed; spec 4.2): the front session and the bast lane reach the eight board routes; no other lane does,
+// and nothing deletes a card (a card that leaves the board is dropped or moved to tomorrow, and kept in history).
+const ITEM = '/api/quest-board/items/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11';
+const BOARD_ROUTES: [string, string][] = [
+  ['GET', '/api/quest-board'],
+  ['PUT', '/api/quest-board/today'],
+  ['POST', '/api/quest-board/items'],
+  ['POST', '/api/quest-board/reorder'],
+  ['PATCH', ITEM],
+  ['POST', `${ITEM}/act`],
+  ['GET', '/api/quest-board/skips'],
+  ['GET', '/api/quest-board/summary'],
+];
+
+describe('lanes: Quest Board board', () => {
+  it('the front session and the bast lane reach every board route', () => {
+    for (const lane of ['front-session', 'bast'] as const) {
+      for (const [m, p] of BOARD_ROUTES) expect(laneAllows(lane, m, p), `${lane} ${m} ${p}`).toBe(true);
+    }
+  });
+
+  it('nothing deletes a card or a day, and the routes take no other method', () => {
+    for (const lane of ['front-session', 'bast'] as const) {
+      for (const [m, p] of [['DELETE', ITEM], ['DELETE', '/api/quest-board/today'], ['DELETE', '/api/quest-board'], ['PUT', ITEM], ['POST', '/api/quest-board'], ['GET', `${ITEM}/act`]]) {
+        expect(laneAllows(lane, m, p), `${lane} ${m} ${p}`).toBe(false);
+      }
+    }
+  });
+
+  it('no other lane reaches a board route', () => {
+    for (const lane of LANES.filter((l) => l !== 'bast' && l !== 'front-session')) {
+      for (const [m, p] of BOARD_ROUTES) expect(laneAllows(lane, m, p), `${lane} ${m} ${p}`).toBe(false);
+    }
+  });
+});

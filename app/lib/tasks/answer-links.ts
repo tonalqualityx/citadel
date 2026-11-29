@@ -206,6 +206,21 @@ function withState(o: LinkOutcome, link: { kind: string; option_id: string | nul
   return { ...o, selected: isSelected(link, q), report_url: link.report_url };
 }
 
+/**
+ * Hold a question for a chat (Mike, 2026-11-25: buttons, or "I can come back and talk through it with you"): it waits for a
+ * conversation and never goes ahead on its own (if_nobody_action becomes wait and any default time is cleared). The report the
+ * hold came from is stored when there is one. Used by the report page's Talk it through link and the Quest Board's Talk button
+ * (spec 3.17).
+ */
+export async function holdQuestionForChat(
+  tx: Pick<typeof prisma, 'taskQuestion'>,
+  questionId: string,
+  reportUrl: string | null,
+  now: Date = new Date(),
+): Promise<void> {
+  await tx.taskQuestion.update({ where: { id: questionId }, data: { held_for_chat_at: now, held_report_url: reportUrl, if_nobody_action: 'wait', default_at: null } });
+}
+
 type Db = Pick<typeof prisma, 'questionAnswerLink'>;
 
 /**
@@ -319,7 +334,7 @@ export async function redeemAnswerLink(token: string, now: Date = new Date()): P
     if (claimed.count !== 1) return { outcome: refused('used', 410, 'This link was already used', `Each button works once. ${NOTHING}`, { question: q.question, task_id: taskId }) };
 
     if (link.kind === 'hold') {
-      await tx.taskQuestion.update({ where: { id: q.id }, data: { held_for_chat_at: now, held_report_url: link.report_url, if_nobody_action: 'wait', default_at: null } });
+      await holdQuestionForChat(tx, q.id, link.report_url, now);
       // Written as Bast: a hold is not an answer, so it must not wake the worker as a human reply would.
       await tx.comment.create({
         data: {

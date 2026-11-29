@@ -385,9 +385,12 @@ export interface QuestPoolFilters {
   include_inactive?: boolean;
 }
 
-// Quest Board (project ab249547). The pool keys are task 792d7a14; the board keys are added by task 95cfe4ed.
+// Quest Board (project ab249547). The pool keys are task 792d7a14; the board keys are task 95cfe4ed.
 export const questBoardKeys = {
   all: ['quest-board'] as const,
+  board: () => [...questBoardKeys.all, 'board'] as const,
+  summary: () => [...questBoardKeys.all, 'summary'] as const,
+  skips: (days: number) => [...questBoardKeys.all, 'skips', days] as const,
   pools: () => [...questBoardKeys.all, 'pool'] as const,
   pool: (filters: QuestPoolFilters) => [...questBoardKeys.pools(), filters] as const,
 };

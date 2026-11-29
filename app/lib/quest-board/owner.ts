@@ -46,3 +46,12 @@ export function questBoardActor(caller: QuestBoardCaller, auth: Pick<AuthPayload
   if (caller === 'owner') return { actor: 'mike', lane: null };
   return { actor: 'bast', lane: (auth.lane ?? (caller === 'bast' ? 'bast' : 'front-session')).slice(0, 40) };
 }
+
+/**
+ * The writer of a board write (task 95cfe4ed; spec 4.1): always the owner's board. The actor and lane go on every history row;
+ * set_by records which side last set the whole list.
+ */
+export function questBoardWriter(caller: QuestBoardCaller, auth: Pick<AuthPayload, 'lane'>): { ownerId: string; actor: 'mike' | 'bast'; lane: string | null; setBy: 'front-session' | 'bast' | 'mike' } {
+  const { actor, lane } = questBoardActor(caller, auth);
+  return { ownerId: MIKE_USER_ID, actor, lane, setBy: caller === 'owner' ? 'mike' : caller === 'front' ? 'front-session' : 'bast' };
+}
