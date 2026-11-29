@@ -55,11 +55,16 @@ function linkKey(): Buffer {
   return createHmac('sha256', secret).update('citadel:secret-drop-link:v1').digest();
 }
 
-function sign(id: string): string {
-  return createHmac('sha256', linkKey()).update(id).digest('base64url');
+function signRaw(id: string): Buffer {
+  return createHmac('sha256', linkKey()).update(id).digest();
 }
 
-const TOKEN_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
+// New links carry the signature as hex: no "_" or "-" to be eaten by a task page's markdown or linkifier (the Iroh link of 2026-11-29).
+function sign(id: string): string {
+  return signRaw(id).toString('hex');
+}
+
+const TOKEN_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([0-9a-f]{64}|[A-Za-z0-9_-]{43})$/;
 
 export function dropToken(id: string): string {
   return `${id}.${sign(id)}`;
@@ -68,7 +73,8 @@ export function dropToken(id: string): string {
 export function verifyDropToken(token: string): string | null {
   const m = TOKEN_RE.exec(token);
   if (!m) return null;
-  const want = Buffer.from(sign(m[1]));
+  // Links minted before 2026-11-29 carry the base64url form; they still verify until they expire.
+  const want = Buffer.from(m[2].length === 64 ? sign(m[1]) : signRaw(m[1]).toString('base64url'));
   const got = Buffer.from(m[2]);
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   return m[1];

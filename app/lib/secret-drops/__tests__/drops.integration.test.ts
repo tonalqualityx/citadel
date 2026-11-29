@@ -98,7 +98,7 @@ describe.skipIf(!SCRATCH)('secret drops (real database)', () => {
 
     const m = await mint({ key_name: 'DATAFORSEO_PASSWORD', label: 'DataForSEO password', task_id: waiting, mike_task_id: mikeTask, replaces_existing: true });
     expect(m.status).toBe(201);
-    expect(m.json.url).toMatch(/\/api\/secret-drop-links\/[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
+    expect(m.json.url).toMatch(/\/api\/secret-drop-links\/[0-9a-f-]{36}\.[0-9a-f]{64}$/);
     const held = await prisma.task.findUnique({ where: { id: waiting }, select: { tags: true } });
     expect(held!.tags).toEqual(expect.arrayContaining(['awaiting-key', 'needs-mike']));
     const row0 = await prisma.secretDrop.findUnique({ where: { id: m.json.id } });

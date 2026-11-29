@@ -16,6 +16,14 @@ const ID = '0f36c806-90de-4a2c-914c-d32c191898ce';
 const N = 'A'.repeat(342);
 
 describe('drop tokens', () => {
+  it('signs in hex, so no underscore or hyphen can be eaten by a task page, and still accepts the older base64url form', async () => {
+    const t = dropToken(ID);
+    expect(t.split('.')[1]).toMatch(/^[0-9a-f]{64}$/);
+    const { createHmac } = await import('node:crypto');
+    const key = createHmac('sha256', process.env.QUESTION_LINK_SECRET || process.env.JWT_SECRET!).update('citadel:secret-drop-link:v1').digest();
+    const legacy = createHmac('sha256', key).update(ID).digest('base64url');
+    expect(verifyDropToken(`${ID}.${legacy}`)).toBe(ID);
+  });
   it('round trips and refuses an altered token', () => {
     const t = dropToken(ID);
     expect(verifyDropToken(t)).toBe(ID);
