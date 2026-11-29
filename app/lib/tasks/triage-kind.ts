@@ -32,7 +32,7 @@ export interface ReleaseInput {
   project: { id: string; name: string; status: string } | null;
   bast_id: string;
   /**
-   * The card has a why: what the work is for and what it lets us do (hasWhy in triage-why.ts, read from the description). False refuses
+   * The card has a why: the guiding principle the work serves (hasWhy in triage-why.ts, read from the description). False refuses
    * Release. Mike, 2026-11-28: "a triage card cannot be released without a clear why." Required, so no caller can leave it out.
    */
   has_why: boolean;
@@ -96,7 +96,7 @@ export interface ReleasePlan {
 /** Why a blocked release is refused: HTTP status, code and sentence (the quote sentence is the one the old Release plan used). */
 export const RELEASE_REFUSALS: Record<ReleaseBlock, { status: number; code: string; message: string }> = {
   unsorted: { status: 409, code: 'not_sorted', message: 'Not sorted yet. Nothing was released.' },
-  no_why: { status: 409, code: 'needs_why', message: 'This card needs a why first: what the work is for and what it lets us do. Nothing was released.' },
+  no_why: { status: 409, code: 'needs_why', message: 'This card needs a why first: the guiding principle the work serves, not the complaints that started it. Nothing was released.' },
   no_project: { status: 409, code: 'no_project', message: 'This card needs its project linked first. Nothing was released.' },
   still_quote: { status: 409, code: 'still_a_quote', message: 'That project is still a quote. Nothing was released.' },
   project_closed: { status: 409, code: 'project_closed', message: 'That project is closed. Nothing was released.' },
@@ -104,7 +104,7 @@ export const RELEASE_REFUSALS: Record<ReleaseBlock, { status: number; code: stri
 
 export const NOT_SORTED_LINE = 'Not sorted yet';
 /** The Release line on a card with no why, in place of the release sentence. */
-export const NEEDS_WHY_LINE = 'Needs a why: say what this work is for and what it lets us do. Talk about it and Bast will write one from the card and your words.';
+export const NEEDS_WHY_LINE = 'Needs a why: say the guiding principle this work serves, not just the problems that prompted it. Talk about it and Bast will write one from the card and your words.';
 
 const words = (status: string) => status.replace(/_/g, ' ');
 

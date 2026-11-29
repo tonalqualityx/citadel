@@ -1,5 +1,7 @@
 /**
- * The why of a Triage card: what the work is for and what it lets us do. Release is refused until the card has one.
+ * The why of a Triage card: the guiding principle the work serves, the north star agents decide by and Dox plans from, never only the
+ * complaints that started the card (Mike, 2026-11-28: "Think of the why as the guiding north star for any agent doing the work.").
+ * Release is refused until the card has one.
  *
  * Mike, 2026-11-28, front session chat: "We need to also update our processes (not memory!) so that a triage card cannot be released
  * without a clear why." and, correcting Bast: "No, it's not filing a triage card without a why - it's just releasing it. The idea can be
