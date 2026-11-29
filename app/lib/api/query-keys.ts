@@ -379,6 +379,19 @@ export const troubadorCalendarKeys = {
   bySite: (siteId: string) => [...troubadorCalendarKeys.all, 'site', siteId] as const,
 };
 
+export interface QuestPoolFilters {
+  kind?: 'finisher' | 'celebration';
+  scope?: 'card' | 'board_cleared';
+  include_inactive?: boolean;
+}
+
+// Quest Board (project ab249547). The pool keys are task 792d7a14; the board keys are added by task 95cfe4ed.
+export const questBoardKeys = {
+  all: ['quest-board'] as const,
+  pools: () => [...questBoardKeys.all, 'pool'] as const,
+  pool: (filters: QuestPoolFilters) => [...questBoardKeys.pools(), filters] as const,
+};
+
 // Consolidated query keys for convenience
 export const queryKeys = {
   clients: clientKeys,

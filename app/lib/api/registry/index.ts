@@ -76,6 +76,7 @@ import { kpiChecklistEndpoints } from './kpis-checklists';
 import { taskClaimEndpoints } from './task-claims';
 import { designEndpoints } from './design';
 import { bastChatEndpoints } from './bast-chat';
+import { questBoardEndpoints } from './quest-board';
 
 export const apiRegistry: ApiEndpoint[] = [
   ...authEndpoints,
@@ -120,6 +121,7 @@ export const apiRegistry: ApiEndpoint[] = [
   ...taskClaimEndpoints,
   ...designEndpoints,
   ...bastChatEndpoints,
+  ...questBoardEndpoints,
 ];
 
 /**

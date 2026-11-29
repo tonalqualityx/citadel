@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Mock } from 'vitest';
 
 // Front-session lane (project 1e374bad; Mike, 2026-11-24: "The bast session will need to be able to release triage cards"): born enforced, acts as
-// Bast, reaches exactly five routes (release a Triage card on Mike's words; sort a Triage card, its kind and project link, Mike, 2026-11-24: "The
+// Bast, reaches exactly six routes (read the Quest Board pool, task 792d7a14; release a Triage card on Mike's words; sort a Triage card, its kind and project link, Mike, 2026-11-24: "The
 // whole point of this chat is that we can triage and release things."; record his words on a card as a silent internal comment, Mike,
 // 2026-11-24: "every time you attach a comment from me on a card I get a slack notification. Would love for that to stop."; read a card's
 // questions and answer one with his words, Mike, 2026-11-24: "fix that issue in Citadel so we can answer questions from here") and is refused
@@ -50,6 +50,7 @@ const SORT = '/api/tasks/7f1c/triage';
 const COMMENT = '/api/tasks/7f1c/comments';
 const QUESTIONS = '/api/tasks/7f1c/questions';
 const ANSWER = '/api/tasks/7f1c/questions/9a/answer';
+const POOL = '/api/quest-board/pool';
 
 const DENIED: [string, string][] = [
   // every other way to move a card or a task
@@ -92,6 +93,10 @@ const DENIED: [string, string][] = [
   ['GET', '/api/clients'],
   ['GET', '/api/projects'],
   ['GET', '/api/api-keys'],
+  // Quest Board pool: read only (task 792d7a14); never add, retire or pick
+  ['POST', POOL],
+  ['PATCH', '/api/quest-board/pool/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
+  ['POST', '/api/quest-board/pool/pick'],
 ];
 
 describe('lane front-session', () => {
@@ -104,14 +109,16 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly five routes: POST release, PATCH a card\'s sort, POST a comment, GET a card\'s questions and POST an answer', () => {
+  it('holds exactly six routes: POST release, PATCH a card\'s sort, POST a comment, GET a card\'s questions, POST an answer and GET the Quest Board pool', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
       'POST /api/tasks/:id/comments',
       'GET /api/tasks/:id/questions',
       'POST /api/tasks/:id/questions/:qid/answer',
+      'GET /api/quest-board/pool',
     ]);
+    expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);
     expect(laneAllows('front-session', 'PATCH', SORT)).toBe(true);
     expect(laneAllows('front-session', 'POST', COMMENT)).toBe(true);
@@ -151,6 +158,14 @@ describe('lane front-session', () => {
     const auth = await requireAuth();
     expect(auth.lane).toBe('front-session');
     expect(auth.laneEnforced).toBe(true);
+    expect(createViolation).not.toHaveBeenCalled();
+  });
+
+  it('an enforced front-session key authenticates with its lane on the Quest Board pool read', async () => {
+    findKey.mockResolvedValue(key(['lane:front-session', 'scope-mode:enforce']));
+    request(`GET ${POOL}`);
+    const auth = await requireAuth();
+    expect(auth.lane).toBe('front-session');
     expect(createViolation).not.toHaveBeenCalled();
   });
 

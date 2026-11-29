@@ -1,0 +1,1012 @@
+{
+  "_note": "Quest Board pool seed (task 792d7a14; spec 6.4). Loaded once after deploy through POST /api/quest-board/pool; a rerun skips these as repeats. Copyright is not a concern: internal, one user (Mike, 2026-11-28).",
+  "entries": [
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "",
+      "character": null,
+      "art": {
+        "mark": "x",
+        "stamp": null,
+        "mark_color": "red"
+      },
+      "weight": 3,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "K.O.",
+      "character": null,
+      "art": {
+        "mark": null,
+        "stamp": {
+          "text": "K.O.",
+          "angle_deg": -18,
+          "color": "red",
+          "font": "impact"
+        }
+      },
+      "weight": 3,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "SNIKT!",
+      "character": "Wolverine",
+      "art": {
+        "mark": "claws",
+        "stamp": {
+          "text": "SNIKT!",
+          "angle_deg": -12,
+          "color": "gold",
+          "font": "impact"
+        },
+        "mark_color": "ink"
+      },
+      "weight": 2,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "HADOKEN!",
+      "character": "Ryu",
+      "art": {
+        "mark": "burst",
+        "stamp": {
+          "text": "HADOKEN!",
+          "angle_deg": 8,
+          "color": "red",
+          "font": "impact"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 2,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "SHORYUKEN!",
+      "character": "Ryu",
+      "art": {
+        "mark": "fist",
+        "stamp": {
+          "text": "SHORYUKEN!",
+          "angle_deg": -20,
+          "color": "orange",
+          "font": "impact"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "COWABUNGA!",
+      "character": "Leonardo",
+      "art": {
+        "mark": "cross_slash",
+        "stamp": {
+          "text": "COWABUNGA!",
+          "angle_deg": -10,
+          "color": "blue",
+          "font": "comic"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "COWABUNGA!",
+      "character": "Raphael",
+      "art": {
+        "mark": "sai_cross",
+        "stamp": {
+          "text": "COWABUNGA!",
+          "angle_deg": 12,
+          "color": "red",
+          "font": "comic"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "COWABUNGA!",
+      "character": "Donatello",
+      "art": {
+        "mark": "slash",
+        "stamp": {
+          "text": "COWABUNGA!",
+          "angle_deg": -14,
+          "color": "purple",
+          "font": "comic"
+        },
+        "mark_color": "purple"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "BOOYAKASHA!",
+      "character": "Michelangelo",
+      "art": {
+        "mark": "boom",
+        "stamp": {
+          "text": "BOOYAKASHA!",
+          "angle_deg": 10,
+          "color": "orange",
+          "font": "comic"
+        },
+        "mark_color": "orange"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "OPTIC BLAST!",
+      "character": "Cyclops",
+      "art": {
+        "mark": "beam",
+        "stamp": {
+          "text": "OPTIC BLAST!",
+          "angle_deg": -8,
+          "color": "red",
+          "font": "impact"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "THUNDER!",
+      "character": "Storm",
+      "art": {
+        "mark": "burst",
+        "stamp": {
+          "text": "THUNDER!",
+          "angle_deg": 14,
+          "color": "purple",
+          "font": "comic"
+        },
+        "mark_color": "purple"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "FASTBALL SPECIAL!",
+      "character": "Colossus",
+      "art": {
+        "mark": "fist",
+        "stamp": {
+          "text": "FASTBALL SPECIAL!",
+          "angle_deg": -15,
+          "color": "gold",
+          "font": "impact"
+        },
+        "mark_color": "ink"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "BAMF!",
+      "character": "Nightcrawler",
+      "art": {
+        "mark": "boom",
+        "stamp": {
+          "text": "BAMF!",
+          "angle_deg": 15,
+          "color": "ink",
+          "font": "comic"
+        },
+        "mark_color": "purple"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "ALL IN!",
+      "character": "Gambit",
+      "art": {
+        "mark": "burst",
+        "stamp": {
+          "text": "ALL IN!",
+          "angle_deg": -10,
+          "color": "purple",
+          "font": "brush"
+        },
+        "mark_color": "purple"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "PHOENIX!",
+      "character": "Jean Grey",
+      "art": {
+        "mark": "burst",
+        "stamp": {
+          "text": "PHOENIX!",
+          "angle_deg": 6,
+          "color": "gold",
+          "font": "impact"
+        },
+        "mark_color": "orange"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "TATSUMAKI!",
+      "character": "Ken",
+      "art": {
+        "mark": "fist",
+        "stamp": {
+          "text": "TATSUMAKI!",
+          "angle_deg": 16,
+          "color": "red",
+          "font": "impact"
+        },
+        "mark_color": "orange"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "KIKOKEN!",
+      "character": "Chun-Li",
+      "art": {
+        "mark": "burst",
+        "stamp": {
+          "text": "KIKOKEN!",
+          "angle_deg": -9,
+          "color": "blue",
+          "font": "impact"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "GET OVER HERE!",
+      "character": "Scorpion",
+      "art": {
+        "mark": "slash",
+        "stamp": {
+          "text": "GET OVER HERE!",
+          "angle_deg": -6,
+          "color": "gold",
+          "font": "impact"
+        },
+        "mark_color": "gold"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "FROZEN!",
+      "character": "Sub-Zero",
+      "art": {
+        "mark": "shuriken",
+        "stamp": {
+          "text": "FROZEN!",
+          "angle_deg": 11,
+          "color": "blue",
+          "font": "impact"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "FATALITY",
+      "character": null,
+      "art": {
+        "mark": null,
+        "stamp": {
+          "text": "FATALITY",
+          "angle_deg": -6,
+          "color": "red",
+          "font": "impact"
+        }
+      },
+      "weight": 2,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "FLAWLESS VICTORY",
+      "character": null,
+      "art": {
+        "mark": null,
+        "stamp": {
+          "text": "FLAWLESS VICTORY",
+          "angle_deg": 0,
+          "color": "gold",
+          "font": "impact"
+        }
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "PERFECT!",
+      "character": null,
+      "art": {
+        "mark": null,
+        "stamp": {
+          "text": "PERFECT!",
+          "angle_deg": -12,
+          "color": "gold",
+          "font": "impact"
+        }
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "HULK SMASH!",
+      "character": "Hulk",
+      "art": {
+        "mark": "fist",
+        "stamp": {
+          "text": "HULK SMASH!",
+          "angle_deg": -16,
+          "color": "green",
+          "font": "impact"
+        },
+        "mark_color": "green"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "FOR ASGARD!",
+      "character": "Thor",
+      "art": {
+        "mark": "beam",
+        "stamp": {
+          "text": "FOR ASGARD!",
+          "angle_deg": 9,
+          "color": "gold",
+          "font": "impact"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "KAMEHAMEHA!",
+      "character": "Goku",
+      "art": {
+        "mark": "beam",
+        "stamp": {
+          "text": "KAMEHAMEHA!",
+          "angle_deg": -7,
+          "color": "orange",
+          "font": "impact"
+        },
+        "mark_color": "blue"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "HYAAH!",
+      "character": "Link",
+      "art": {
+        "mark": "slash",
+        "stamp": {
+          "text": "HYAAH!",
+          "angle_deg": 13,
+          "color": "green",
+          "font": "comic"
+        },
+        "mark_color": "green"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "HERE WE GO!",
+      "character": "Mario",
+      "art": {
+        "mark": "boom",
+        "stamp": {
+          "text": "HERE WE GO!",
+          "angle_deg": -11,
+          "color": "red",
+          "font": "comic"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "DATTEBAYO!",
+      "character": "Naruto",
+      "art": {
+        "mark": "shuriken",
+        "stamp": {
+          "text": "DATTEBAYO!",
+          "angle_deg": 10,
+          "color": "orange",
+          "font": "impact"
+        },
+        "mark_color": "orange"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "YOU ARE ALREADY DEAD",
+      "character": "Kenshiro",
+      "art": {
+        "mark": "fist",
+        "stamp": {
+          "text": "YOU ARE ALREADY DEAD",
+          "angle_deg": -10,
+          "color": "red",
+          "font": "impact"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "MAXIMUM EFFORT!",
+      "character": "Deadpool",
+      "art": {
+        "mark": "cross_slash",
+        "stamp": {
+          "text": "MAXIMUM EFFORT!",
+          "angle_deg": 14,
+          "color": "ink",
+          "font": "comic"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "THWIP!",
+      "character": "Spider-Man",
+      "art": {
+        "mark": null,
+        "stamp": {
+          "text": "THWIP!",
+          "angle_deg": -14,
+          "color": "red",
+          "font": "comic"
+        }
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "BIFF!",
+      "character": "Batman",
+      "art": {
+        "mark": "boom",
+        "stamp": {
+          "text": "BIFF!",
+          "angle_deg": 12,
+          "color": "ink",
+          "font": "comic"
+        },
+        "mark_color": "gold"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "finisher",
+      "scope": "card",
+      "text": "POW!",
+      "character": null,
+      "art": {
+        "mark": "boom",
+        "stamp": {
+          "text": "POW!",
+          "angle_deg": -8,
+          "color": "gold",
+          "font": "comic"
+        },
+        "mark_color": "red"
+      },
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "One down. The board bleeds, Reshi.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Dead. Deader than a pixie in a salt circle.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Hell yes. Next.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "That card never stood a chance, and frankly it knew.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Beautiful. I've seen kings work slower and whine louder.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Struck from the ledger. The Overlook thanks you.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Another one for the trophy wall.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Done, dusted, buried at the crossroads.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Damn, Reshi. Showing off now?",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "That's how a fae prince likes it. Quick, clean, a little smug.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Card defeated. Nobody saw the knife.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "You absolute menace. Keep going.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Gone. I'll tell the bards.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Finished. The inn runs a little smoother tonight.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "One fewer thing rattling around your head. That's the whole point.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Cross it off and pour yourself something nice.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Bloody marvelous.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Slain. I'd sing about it, but you'd make me stop.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Look at that. Done before it could get clever.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Hell of a swing.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Another quest down. The bards are running out of rhymes.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "That one's not coming back. I checked the body.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Shit, that was fast.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Reshi one, chaos zero.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Clean kill. No witnesses, no follow up email.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Done. Your future self just bowed a little.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Off the board and out of your hair.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Fuck yes. That's the one you kept dodging, isn't it?",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Handled. Like a prince. Mostly.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Another notch on the hilt.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Down it goes. Who's next?",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "I've waited a century for work that tidy.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Finished, and you barely swore at it. Barely.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "That card has been returned to the void, where it belongs.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Ha. Flawless.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Excellent. Now drink some water, you heroic idiot.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "One more stone off the pile.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Damn fine work, Reshi.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "The board trembles. As it should.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "card",
+      "text": "Victory. Small, sure, but they stack.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "BOARD CLEARED. Every last one of the bastards. Go outside, Reshi. That's an order from your prince.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "Nothing left standing. I'd knight you, but you'd only make it weird.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "Clean sweep. Not a single damn card survived. The Overlook will speak of this day.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "That's the whole board, Reshi. Close the laptop. The quests will keep. You've earned the quiet.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "Total victory. Bards summoned. Ale poured. You are, briefly, unstoppable.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "Holy hell, you did all of it. Every one. I'm proud of you, and I don't say that lightly in any century.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    },
+    {
+      "kind": "celebration",
+      "scope": "board_cleared",
+      "text": "The board is empty and the day is yours. Go be a person for a while.",
+      "character": null,
+      "art": null,
+      "weight": 1,
+      "source": "seed"
+    }
+  ]
+}

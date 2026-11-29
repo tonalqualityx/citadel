@@ -78,7 +78,7 @@ export const LANE_IDENTITY: Record<Lane, 'bast' | 'troubador' | 'oracle' | 'desi
   'design-notes': 'bast', // the meeting intake's design statements (portal v2, SPEC 8.1); never the design worker
   dox: 'dox', // the office manager (operating model, PLAN-dox-office-manager): his own user, dox@indelible.bot (migration 20261121090000_dox_user), stamped as lane dox
   'triage-desk': 'bast', // a Claude session reading a card's chat and editing the card (PLAN-triage-investigations decision 5): Bast user, stamped as lane triage-desk
-  'front-session': 'bast', // the front session Mike talks to from his phone (project 1e374bad): Bast user, stamped as lane front-session; it releases a Triage card on Mike's quoted words, records his words on a card as a silent internal comment, answers a card's question with his words, and sorts a Triage card (kind and project link), nothing else
+  'front-session': 'bast', // the front session Mike talks to from his phone (project 1e374bad): Bast user, stamped as lane front-session; it releases a Triage card on Mike's quoted words, records his words on a card as a silent internal comment, answers a card's question with his words, sorts a Triage card (kind and project link), and reads the Quest Board pool, nothing else
 };
 
 export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
@@ -266,6 +266,10 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('PUT', '/api/tasks/:id/waiting'),
     r('PATCH', '/api/tasks/:id/waiting'),
     r('DELETE', '/api/tasks/:id/waiting'),
+    // Quest Board pool (task 792d7a14; spec 4.2): the weekly finisher hunt reads the pool and adds entries; an entry is retired by PATCH, never deleted
+    r('GET', '/api/quest-board/pool'),
+    r('POST', '/api/quest-board/pool'),
+    r('PATCH', '/api/quest-board/pool/:id'),
   ],
   // Audit lane (free-audit campaign). audit-lane/lane_citadel.py
   'audit-lane': [
@@ -615,6 +619,8 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('POST', '/api/tasks/:id/comments'),
     r('GET', '/api/tasks/:id/questions'),
     r('POST', '/api/tasks/:id/questions/:qid/answer'),
+    // Quest Board pool, read only (task 792d7a14; spec 3.11): the finishers and celebrations the board draws from
+    r('GET', '/api/quest-board/pool'),
   ],
 };
 
@@ -643,6 +649,7 @@ const PARAM_EXCEPT: Record<string, readonly string[]> = {
   '/api/oracle/projects/:id': ['nudge-draft', 'refresh', 'refresh-requests'],
   '/api/oracle/sessions/:id': ['stale-asks'],
   '/api/projects/:id': ['wizard'],
+  '/api/quest-board/pool/:id': ['pick'],
   '/api/sites/:id': ['bulk'],
   '/api/sops/:id': ['bulk', 'tags'],
   '/api/tasks/:id': ['bulk', 'claims', 'unblock-sweep', 'waiting'],

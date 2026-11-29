@@ -6485,3 +6485,30 @@ model SecretDrop {
   @@index([task_id])
   @@map("secret_drops")
 }
+
+// QUEST BOARD (project ab249547; spec ~/Documents/projects/quest-board/architecture.md)
+
+/// Quest Board finishers and celebrations pool (task 792d7a14; spec 2.4). What the board draws from when Mike finishes a card:
+/// finishers are the defeated overlays (a closed set of our own vector marks plus a stamp, never markup), celebrations are short lines
+/// in Bast's voice. Entries are switched off, never deleted. New entries arrive through POST /api/quest-board/pool with no deploy.
+model QuestFlourish {
+  id               String    @id @default(uuid()) @db.Uuid
+  kind             String    @db.VarChar(12) // finisher | celebration
+  scope            String    @db.VarChar(16) // card | board_cleared (finishers are always card)
+  text             String    @db.VarChar(200)
+  character        String?   @db.VarChar(80)
+  art              Json? // finishers only: FinisherArt (lib/quest-board/pool/format.ts)
+  weight           Int       @default(1) // 1 to 5, higher is picked more often
+  active           Boolean   @default(true)
+  source           String    @db.VarChar(12) // seed | weekly | bast | mike
+  added_by_user_id String?   @db.Uuid
+  added_by_lane    String?   @db.VarChar(40)
+  content_hash     String    @unique @db.VarChar(64)
+  times_picked     Int       @default(0)
+  last_picked_at   DateTime?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  @@index([kind, scope, active])
+  @@map("quest_flourishes")
+}
