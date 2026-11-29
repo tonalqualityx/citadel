@@ -20,6 +20,7 @@ import { appendWorkerEvents } from './events';
 import { loadTrack, lockTrack, queueJob, trackTx, type TrackScope, type Tx } from './track-core';
 import { rebuildHome, signDirection, usableDesignReferenceIds, type HomeBuildInput, type HomeStart } from './track-stage';
 import { clientStatementsFor, stripForbidden } from './track-board';
+import { MEASURE_RANGE_TEXT, measureOk } from './measure';
 
 export const MAX_DIRECTION_BYTES = 128 * 1024;
 /** 120 words is the rule; the character cap stops one 100,000-character "word" (W6.2 F10). A refine, like the daemon's. */
@@ -162,6 +163,7 @@ export function signGaps(body: DirectionBody): string[] {
   if (!body.nav?.desktop?.pattern) gaps.push('nav.desktop');
   if (!body.nav?.mobile?.pattern) gaps.push('nav.mobile');
   if (!body.container?.max_content_px) gaps.push('container');
+  if (!measureOk(body.container?.measure_px)) gaps.push('container.measure_px');
   return gaps;
 }
 
@@ -325,6 +327,7 @@ export async function signArtDirection(trackId: string, designerId: string, inpu
   if (!parsed.success) throw new ApiError('The art direction draft is not valid', 409, 'direction_incomplete');
   const body = parsed.data;
   const gaps = signGaps(body);
+  if (gaps.includes('container.measure_px')) throw new ApiError(`The longest line of reading text must be ${MEASURE_RANGE_TEXT} before signing`, 409, 'direction_incomplete');
   if (gaps.length > 0) throw new ApiError(`Fill in ${gaps.join(', ')} before signing`, 409, 'direction_incomplete');
   const missing = await missingClientRequests(track, body);
   if (missing.length > 0) throw new ApiError(`${missing.length} client request(s) are not answered yet`, 409, 'client_requests_missing');

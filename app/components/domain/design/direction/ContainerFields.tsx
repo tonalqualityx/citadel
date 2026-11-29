@@ -2,6 +2,7 @@
 
 import type { DirectionBody } from '@/lib/hooks/use-design-direction';
 import { NumberInput, SelectInput, TextInput, LinesInput } from './fields';
+import { MEASURE_BODY_PX, MEASURE_MAX_CHARS, MEASURE_MIN_CHARS, charsToPx, pxToChars } from '@/lib/design/measure';
 
 export type ContainerValue = NonNullable<DirectionBody['container']>;
 
@@ -12,6 +13,12 @@ export interface ContainerFieldsProps {
 }
 
 const BASE = ['container'];
+
+/** The width in em that the build writes for a stored px value (Mike, 2026-11-28, text width decision). */
+export function measureHint(px: number | undefined): string {
+  const em = px ? Math.round((px / MEASURE_BODY_PX) * 10) / 10 : null;
+  return `${MEASURE_MIN_CHARS} to ${MEASURE_MAX_CHARS}. The build sets it in em${em ? ` (${em}em)` : ''}, so it grows with the body size.`;
+}
 
 /** Page width: how wide the content runs and how the edges behave (SPEC 4.4, `container`). */
 export function ContainerFields({ value, onChange }: ContainerFieldsProps) {
@@ -31,7 +38,7 @@ export function ContainerFields({ value, onChange }: ContainerFieldsProps) {
         onChange={(s) => onChange(['method'], s)}
       />
       <NumberInput path={p('wide_px')} label="Widest for wide sections" min={320} max={3840} value={v.wide_px} onChange={(n) => onChange(['wide_px'], n)} />
-      <NumberInput path={p('measure_px')} label="Longest line of reading text" min={200} max={1400} value={v.measure_px} onChange={(n) => onChange(['measure_px'], n)} />
+      <NumberInput path={p('measure_px')} label="Longest line of reading text" unit="characters" min={MEASURE_MIN_CHARS} max={MEASURE_MAX_CHARS} value={v.measure_px === undefined ? undefined : pxToChars(v.measure_px)} onChange={(n) => onChange(['measure_px'], n === null ? null : charsToPx(n))} hint={measureHint(v.measure_px)} />
       <NumberInput path={p('gutters_px', 'phone')} label="Side space on phones" min={0} max={200} value={v.gutters_px?.phone} onChange={(n) => onChange(['gutters_px', 'phone'], n)} />
       <NumberInput path={p('gutters_px', 'tablet')} label="Side space on tablets" min={0} max={200} value={v.gutters_px?.tablet} onChange={(n) => onChange(['gutters_px', 'tablet'], n)} />
       <NumberInput path={p('gutters_px', 'desktop')} label="Side space on desktop" min={0} max={200} value={v.gutters_px?.desktop} onChange={(n) => onChange(['gutters_px', 'desktop'], n)} />

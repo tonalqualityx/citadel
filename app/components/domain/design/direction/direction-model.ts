@@ -1,4 +1,5 @@
 import type { DirectionBody } from '@/lib/hooks/use-design-direction';
+import { MEASURE_RANGE_TEXT, measureOk } from '@/lib/design/measure';
 
 export type Path = string[];
 export const keyOf = (path: Path) => path.join('.');
@@ -88,5 +89,6 @@ export function signReasons(body: DirectionBody | undefined, missingCount: numbe
   if (!body?.nav?.desktop?.pattern) reasons.push('Choose the desktop navigation.');
   if (!body?.nav?.mobile?.pattern) reasons.push('Choose the phone navigation.');
   if (!body?.container?.max_content_px) reasons.push('Set the page width.');
+  if (!measureOk(body?.container?.measure_px)) reasons.push(`Set the longest line of reading text to ${MEASURE_RANGE_TEXT}.`);
   return reasons;
 }

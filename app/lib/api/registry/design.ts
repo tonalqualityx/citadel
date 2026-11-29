@@ -1472,7 +1472,7 @@ export const designEndpoints: ApiEndpoint[] = [
           direction: { id: 'uuid', version: 'number', status: 'draft|signed|superseded', revision: 'string (opaque; moves on every write)', body: 'object (SPEC 4.4; free text is named detail)', drafted_by: 'worker|designer|job', signed_at: 'ISO-8601|null' },
           signed: { id: 'uuid', version: 'number', signed_at: 'ISO-8601' },
           missing_client_requests: [{ id: 'uuid', quote: 'string', subject: 'string', polarity: 'require|avoid' }],
-          sign_gaps: ['nav.desktop|nav.mobile|container'],
+          sign_gaps: ['nav.desktop|nav.mobile|container|container.measure_px'],
         },
         responseNotes: 'direction is null before any draft exists.',
       },
