@@ -22,6 +22,9 @@ import { onTaskProgress } from '@/lib/portal/waits';
 import { clearPreviewClaims } from '@/lib/sends/claims';
 import { assertClaimHeld, CLEAR_CLAIM_DATA } from '@/lib/tasks/claims';
 import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
+import { cardTextHash } from '@/lib/tasks/triage-version';
+import { whyOf } from '@/lib/tasks/triage-why';
+import { actorOf, recordTriageChange } from '@/lib/tasks/triage-rev';
 import { assertNoReviewStampOnCard } from '@/lib/tasks/review-card';
 import { isReviewStep } from '@/lib/tasks/review-coverage';
 import { approveCoveredByReview, dropStampsCoveredBy, isCovered } from '@/lib/tasks/review-coverage-db';
@@ -931,6 +934,19 @@ export async function patchTask(input: PatchTaskInput) {
     },
   }).catch(writeMiss(auth, expect));
   if (!task) return changedSince([]);
+  // A text edit on a Triage card is a change Mike must see before releasing: the release version already covers the text (cardTextHash), and
+  // this change line raises triage_rev and says what moved ("Why changed by the chat"). Logged, never fails the patch (task b6ba58b0).
+  if (existingTask.status === 'triage' && (data.title !== undefined || data.description !== undefined || data.requirements !== undefined)) {
+    try {
+      if (cardTextHash(existingTask) !== cardTextHash(task)) {
+        const actor = await actorOf(auth);
+        const line = whyOf(existingTask.description) !== whyOf(task.description) ? `Why changed by ${actor.by}` : `Card text changed by ${actor.by}`;
+        await recordTriageChange(prisma, id, 'text', line, actor);
+      }
+    } catch (e) {
+      console.error('[task-patch] triage text change line not written', { id, e });
+    }
+  }
   if (existingTask.status === 'review' && updateData.status && updateData.status !== 'review' && updateData.status !== 'done') await clearPreviewClaims(id);
   await claimCheck?.logOverride();
 

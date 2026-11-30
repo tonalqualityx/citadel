@@ -163,7 +163,8 @@ describe('matching', () => {
         // The triage desk edits a card too (its own list and refusals are pinned in lane-triage-desk.test.ts).
         if (lane === 'triage-desk') continue;
         // The front session sorts a card (kind and project link only; its list is pinned in lane-front-session.test.ts).
-        if (lane === 'front-session' && m === 'PATCH') continue;
+        // and reads one, for its why and release_version before it asks Mike "Should I release it?" (task b6ba58b0).
+        if (lane === 'front-session' && (m === 'PATCH' || m === 'GET')) continue;
         expect(laneAllows(lane, m, path), `${lane} ${m} ${path}`).toBe(false);
       }
     }

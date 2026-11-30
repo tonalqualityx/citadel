@@ -196,7 +196,8 @@ describe('lane dox', () => {
 
   it('only Dox, bast-chat and bast reach what they should of the Triage card read and the question write', () => {
     expect(laneAllows('dox', 'GET', '/api/tasks/7f1c/triage')).toBe(true);
-    for (const lane of LANES.filter((l) => l !== 'bast-chat' && l !== 'dox' && l !== 'triage-desk')) {
+    // The front session reads a card for its why and release_version before it asks Mike (task b6ba58b0).
+    for (const lane of LANES.filter((l) => l !== 'bast-chat' && l !== 'dox' && l !== 'triage-desk' && l !== 'front-session')) {
       expect(laneAllows(lane, 'GET', '/api/tasks/7f1c/triage'), lane).toBe(false);
     }
     // The worker lane logs the questions we send a client (Mike, 2026-11-19); it never answers.

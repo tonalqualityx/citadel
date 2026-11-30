@@ -34,7 +34,7 @@ import { appendHomeAction, type HomeDb } from '@/lib/home/state';
 import type { HomeActResponse, HomeTriage, HomeTriageGroup, HomeTriageLooksDone, HomeTriageTask } from '@/lib/home/types';
 import { CLOSE_UNDONE_COMMENT, NOT_DONE_COMMENT, TRIAGE_MESSAGES, TRIAGE_UNDO_HOURS, closedDoneComment, closedDoneLine, droppedLine, notDoneLine, questionsLine, releasedLine, releasedPlanLine } from './triage-copy';
 import { askedAfterRelease, clientTextTaskIds, evidenceFor, loadCards, openQuestionRows, questionSplit, summariesFor } from './triage-card';
-import { CARD_CHANGED_MESSAGE, releaseVersion } from './triage-version';
+import { CARD_CHANGED_MESSAGE, cardTextHash, releaseVersion } from './triage-version';
 import { recentChanges, whatChanged } from './triage-rev';
 import { LOOKS_DONE_TAG } from './looks-done';
 import { PROPOSAL_SELECT, clientProposalWhere, toClientProposal } from './client-proposals';
@@ -72,6 +72,8 @@ const ROW_SELECT = {
   triage_rev: true,
   // Release is refused on a card with no why (triage-why.ts).
   description: true,
+  // The release version covers the card's text (triage-version.ts cardTextHash).
+  requirements: true,
   assignee_id: true,
   assignee: { select: { name: true } },
   site_id: true,
@@ -353,6 +355,7 @@ async function run(
       client_id: row.client_id,
       questions: openByTask.get(row.id) ?? [],
       triage_rev: row.triage_rev,
+      text_hash: cardTextHash(row),
     });
     if (now_ !== opts.expectVersion) {
       // Say what moved: the last change lines of this card ("Plan: Billing model updated by the chat").

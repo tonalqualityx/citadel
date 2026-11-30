@@ -25,6 +25,7 @@ const card = (n: number, over: Partial<HomeTriageCard> = {}): HomeTriageCard => 
   release_line: 'Hands this to Bast to do.',
   release_details: ['Status: Not started', 'Assigned to Bast', 'Tags added: from-triage'],
   release_version: `v${n}`,
+  why: 'It lets the test show a card.',
   release_ready: true,
   release_block: null,
   open_questions: 0,

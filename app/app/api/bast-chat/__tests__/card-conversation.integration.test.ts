@@ -26,6 +26,9 @@ import * as workerOps from '../worker/ops/route';
 import * as inboxRoute from '../worker/inbox/route';
 import { runHomeUndo } from '@/lib/home/act';
 import { WHY_DESCRIPTION } from '@/lib/tasks/__tests__/fixtures/why';
+import { loadCards } from '@/lib/tasks/triage-card';
+import { RELEASE_YES_MESSAGES } from '@/lib/tasks/release-yes';
+import { patchTask } from '@/lib/services/task-patch';
 
 const authMock = requireAuth as Mock;
 const MIKE: AuthPayload = { userId: MIKE_USER_ID, email: 'mike@example.test', role: 'admin', via: 'session' };
@@ -59,6 +62,25 @@ describe.skipIf(!SCRATCH)('one chat per card (real database)', () => {
   const ops = async (conversationId: string, input: unknown, auth: AuthPayload = WORKER) => {
     const r = await as(auth, () => workerOps.POST(post('/api/bast-chat/worker/ops', { conversation_id: conversationId, op: 'home', input })));
     return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+  };
+
+  const WHY = 'It lets the test release the card.';
+  /** One text message in the conversation, as the daemon (assistant) or Mike (delivered to the daemon) wrote it. */
+  const say = async (conversationId: string, role: 'mike' | 'assistant', text: string, delivered = true) => {
+    const c = await prisma.bastChatConversation.update({ where: { id: conversationId }, data: { last_seq: { increment: 1 } } });
+    await prisma.bastChatEvent.create({ data: { conversation_id: conversationId, seq: c.last_seq, role, kind: 'text', payload: { text }, delivered_at: role === 'mike' && delivered ? new Date() : null } });
+    return c.last_seq;
+  };
+  const versionOf = async (taskId: string) => (await loadCards(prisma, [taskId]))[0].release_version;
+  /** A running card conversation where Bast showed the why and asked, and Mike answered `answer`. */
+  const askedAndAnswered = async (t: string, answer: string, question = `Here is why it matters:\n\n${WHY}\n\nShould I release it?`) => {
+    await prisma.task.update({ where: { id: t }, data: { triage_kind: 'task' } }); // triage_release_card releases a sorted card
+    const id = (await openCard(t)).body.id;
+    await prisma.bastChatConversation.update({ where: { id }, data: { status: 'running' } });
+    const version = await versionOf(t);
+    const qSeq = await say(id, 'assistant', question);
+    const aSeq = await say(id, 'mike', answer);
+    return { id, version, qSeq, aSeq, question };
   };
 
   beforeAll(async () => {
@@ -173,17 +195,25 @@ describe.skipIf(!SCRATCH)('one chat per card (real database)', () => {
     expect(r.status).toBe(200);
   });
 
-  it('release it from a card conversation releases that card at once, with the same undo window', async () => {
+  it('release it from a card conversation, on his yes to "Should I release it?" with the why shown, releases that card with the same undo window and records the question and answer', async () => {
     const t = await mkTask('release me');
-    const id = (await openCard(t)).body.id;
-    await prisma.bastChatConversation.update({ where: { id }, data: { status: 'running' } });
-    const r = await ops(id, { action: 'triage_release', task_ids: [t] });
+    const { id, version, qSeq, aSeq, question } = await askedAndAnswered(t, 'Yes');
+    const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
     expect(r.status).toBe(200);
     expect(r.body.status).toBe('applied');
     expect(r.body.can_undo).toBe(true);
     // The chat line and the home action both keep Triage's 72 hours (not the chat's usual 24).
     expect(Date.parse(r.body.undo_until as string) - Date.now()).toBeGreaterThan(71 * 3600 * 1000);
     expect(await taskStatus(t)).toBe('not_started');
+    // The question and his answer, from Citadel's own record of the conversation, are on the card.
+    const [c] = await prisma.comment.findMany({ where: { task_id: t } });
+    expect(c.content).toMatch(/^Released from Triage by the chat on Mike's yes\./);
+    expect(c.content).toContain(`"${question}"`);
+    expect(c.content).toContain('Mike answered (Citadel chat, ');
+    expect([c.is_internal, c.client_visible, c.actor_lane]).toEqual([true, false, 'bast-chat']);
+    const line = await prisma.triageChange.findFirstOrThrow({ where: { task_id: t, area: 'release' } });
+    expect(line.line).toBe("Released by the chat on Mike's yes");
+    expect(line.detail).toMatchObject({ door: 'chat', question, answer: 'Yes', said_where: 'Citadel chat', release_version: version, conversation_id: id, question_seq: qSeq, answer_seq: aSeq });
     // The home action it recorded undoes as every release does.
     const action = await prisma.bastChatAction.findUniqueOrThrow({ where: { id: r.body.action_id as string } });
     const homeActionId = (action.after as { home_action_id: string }).home_action_id;
@@ -191,11 +221,67 @@ describe.skipIf(!SCRATCH)('one chat per card (real database)', () => {
     expect(await taskStatus(t)).toBe('triage');
   });
 
+  it('his own "Release it" right after a message that showed the why releases at once', async () => {
+    const t = await mkTask('release it instruction');
+    const { id, version } = await askedAndAnswered(t, 'Release it', `The card's why: ${WHY}`);
+    const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
+    expect(r.status).toBe(200);
+    expect(await taskStatus(t)).toBe('not_started');
+  });
+
+  it('refuses a release when the why was not in the last message, his words describe the work, a newer message says wait, or the yes answers another question; nothing is written', async () => {
+    const cases: [string, string, string | undefined, keyof typeof RELEASE_YES_MESSAGES][] = [
+      ['why missing', 'Yes', 'Should I release it?', 'why_not_shown'],
+      ['describes the work', "That's the project, it should cover billing too", undefined, 'not_clear_yes'],
+      ['yes with changes', 'yes but change the title', undefined, 'not_clear_yes'],
+      ['other question', 'Yes', `${WHY}\n\nShould I release it? Also want me to add billing?`, 'question_not_release'],
+    ];
+    for (const [title, answer, question, code] of cases) {
+      const t = await mkTask(title);
+      const { id, version } = await askedAndAnswered(t, answer, question);
+      const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
+      expect(r.status, title).toBe(409);
+      expect(r.body.error, title).toBe(RELEASE_YES_MESSAGES[code]);
+      expect(await taskStatus(t), title).toBe('triage');
+      expect(await prisma.comment.count({ where: { task_id: t } }), title).toBe(0);
+    }
+    // a newer "wait" from Mike becomes the answer
+    const t = await mkTask('wait');
+    const { id, version } = await askedAndAnswered(t, 'Yes');
+    await say(id, 'mike', 'wait, not yet');
+    const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe(RELEASE_YES_MESSAGES.not_clear_yes);
+    expect(await taskStatus(t)).toBe('triage');
+    // a why sent in an earlier message does not count: the question is the last thing Bast sent before his answer
+    const t2 = await mkTask('why earlier');
+    await prisma.task.update({ where: { id: t2 }, data: { triage_kind: 'task' } });
+    const id2 = (await openCard(t2)).body.id;
+    await prisma.bastChatConversation.update({ where: { id: id2 }, data: { status: 'running' } });
+    await say(id2, 'assistant', `The why: ${WHY}`);
+    await say(id2, 'mike', 'Hmm');
+    await say(id2, 'assistant', 'Should I release it?');
+    await say(id2, 'mike', 'Yes');
+    const r2 = await ops(id2, { action: 'triage_release_card', task_ids: [t2], release_version: await versionOf(t2) });
+    expect(r2.status).toBe(409);
+    expect(r2.body.error).toBe(RELEASE_YES_MESSAGES.why_not_shown);
+    expect(await taskStatus(t2)).toBe('triage');
+  });
+
+  it('a change to the card after the question is refused as changed, carrying the new why', async () => {
+    const t = await mkTask('changed after');
+    const { id, version } = await askedAndAnswered(t, 'Yes');
+    await patchTask({ actor: MIKE, id: t, body: { description: WHY_DESCRIPTION.replace(WHY, 'It lets the test release a changed card.') } });
+    const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatch(/changed after you read it/);
+    expect(await taskStatus(t)).toBe('triage');
+  });
+
   it('release from the chat on a card with no why is refused with the same reason, and the card stays in Triage (Mike, 2026-11-28)', async () => {
     const t = await mkTask('no why', 'triage', JSON.stringify([{ type: 'paragraph', content: [{ type: 'text', text: 'One sentence idea.' }], children: [] }]));
-    const id = (await openCard(t)).body.id;
-    await prisma.bastChatConversation.update({ where: { id }, data: { status: 'running' } });
-    const r = await ops(id, { action: 'triage_release', task_ids: [t] });
+    const { id, version } = await askedAndAnswered(t, 'Yes', 'One sentence idea.\n\nShould I release it?');
+    const r = await ops(id, { action: 'triage_release_card', task_ids: [t], release_version: version });
     expect(r.status).toBe(409);
     expect(JSON.stringify(r.body)).toContain('needs a why');
     expect(await taskStatus(t)).toBe('triage');
@@ -232,15 +318,18 @@ describe.skipIf(!SCRATCH)('one chat per card (real database)', () => {
     expect(await taskStatus(other)).toBe('triage');
   });
 
-  it('the general chat still releases any ids, as before', async () => {
+  it('the chat releases one card at a time: triage_release and triage_release_plan are refused from the general chat too, and nothing moves', async () => {
     const a = await mkTask('general a');
     const b = await mkTask('general b');
     const general = (await startConversation(MIKE_USER_ID)).id;
     await prisma.bastChatConversation.update({ where: { id: general }, data: { status: 'running' } });
-    const r = await ops(general, { action: 'triage_release', task_ids: [a, b] });
-    expect(r.status).toBe(200);
-    expect(await taskStatus(a)).toBe('not_started');
-    expect(await taskStatus(b)).toBe('not_started');
+    for (const input of [{ action: 'triage_release', task_ids: [a, b] }, { action: 'triage_release', task_ids: [a] }, { action: 'triage_release_plan', group_key: 'none' }]) {
+      const r = await ops(general, input);
+      expect(r.status).toBe(409);
+      expect(r.body.error).toMatch(/one card at a time/);
+    }
+    expect(await taskStatus(a)).toBe('triage');
+    expect(await taskStatus(b)).toBe('triage');
   });
 
   it('only Mike can use any of it', async () => {

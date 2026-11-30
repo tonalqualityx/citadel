@@ -12,8 +12,8 @@ import { BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import type { HomeAskedAfterRelease, HomeTriageCard, HomeTriageProject } from '@/lib/home/types';
 import { LOOKS_DONE_PREFIX, LOOKS_DONE_TAG, evidenceOf, evidenceParts } from './looks-done';
 import { FROM_TRIAGE_TAG, planRelease, type TriageKindName } from './triage-kind';
-import { hasWhy } from './triage-why';
-import { releaseVersion } from './triage-version';
+import { whyOf } from './triage-why';
+import { cardTextHash, releaseVersion } from './triage-version';
 import { openQuestionCounts } from './questions';
 import { recentChanges } from './triage-rev';
 import { planLine } from './plan-summary';
@@ -157,6 +157,8 @@ export async function loadCards(db: Db, taskIds: string[], now: Date = new Date(
       client_id: true,
       // Release reads the card's why (triage-why.ts). Triage holds dozens of cards, not hundreds, so the whole body is read here.
       description: true,
+      // The release version covers the card's text (triage-version.ts cardTextHash): title, description and checklist lines.
+      requirements: true,
       site: { select: { id: true, name: true } },
       assignee: { select: { name: true } },
       project: { select: { id: true, name: true, status: true, start_date: true, target_date: true } },
@@ -177,7 +179,7 @@ export async function loadCards(db: Db, taskIds: string[], now: Date = new Date(
       assignee_name: t.assignee?.name ?? null,
       project: t.project ? { id: t.project.id, name: t.project.name, status: t.project.status } : null,
       bast_id: BAST_USER_ID,
-      has_why: hasWhy(t.description),
+      has_why: whyOf(t.description) !== null,
       site: t.site ? { id: t.site.id, name: t.site.name } : null,
       noted_items: planRows.filter((r) => r.task_id === t.id && r.section === 'planned_tasks' && countsAsNoted(r)).length,
       open_go: questionSplit(openQs.get(t.id)).go,
@@ -204,7 +206,9 @@ export async function loadCards(db: Db, taskIds: string[], now: Date = new Date(
         client_id: t.client_id,
         questions: openQs.get(t.id) ?? [],
         triage_rev: t.triage_rev,
+        text_hash: cardTextHash(t),
       }),
+      why: whyOf(t.description),
       release_ready: plan.ready,
       release_block: plan.block,
       open_questions: qCounts.get(t.id) ?? 0,

@@ -9,6 +9,7 @@ import { getSettings } from '@/lib/bast-chat/settings';
 import { getRunnableOp, OP_NAMES } from '@/lib/bast-chat/ops';
 import { applyChatOp } from '@/lib/bast-chat/ops/apply';
 import { assertCardConversationOp } from '@/lib/bast-chat/card-conversation';
+import { assertChatReleaseYes, recordChatRequest, settleChatRelease } from '@/lib/bast-chat/release-yes';
 
 const bodySchema = z.object({ conversation_id: z.string().uuid(), op: z.string().min(1).max(40), input: z.record(z.string(), z.unknown()) }).strict();
 
@@ -21,6 +22,9 @@ const bodySchema = z.object({ conversation_id: z.string().uuid(), op: z.string()
  * after, one write counted. 202 `{action_id, status: 'proposed', proposal_kind, line}` with `X-Bast-Chat-Action`:
  * it would start Bast or show a client something, so a proposal waits for Mike's tap, nothing else is written (one
  * write is counted). Every failure is `{error: "<plain sentence>"}`.
+ * A Triage release (home triage_release_card) runs only on Mike's clear yes to Bast's last message, which must hold the card's why and end
+ * with "Should I release it?" (or be followed by his own "release it"); both are read from this conversation, never from the request.
+ * home triage_release and triage_release_plan answer 409 from the chat.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
@@ -38,8 +42,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     if (!isChatUuid(conv.id)) throw new ApiError('Chat not found', 404, 'not_found');
     assertCardConversationOp(conv.task_id, op.name, body.input);
+    // A release from the chat only on Mike's clear yes to the question Bast asked with the card's why in it, read from Citadel's own record of
+    // this conversation (lib/bast-chat/release-yes.ts, task b6ba58b0). triage_release and triage_release_plan are refused from the chat.
+    const now = new Date();
+    const release = await assertChatReleaseYes(prisma, conv.id, op.name, body.input, now);
+    const requestComment = release ? await recordChatRequest(prisma, release) : null;
 
-    const r = await applyChatOp({ ownerId, conversationId: conv.id, op, rawInput: body.input, dailyWriteCap: settings.daily_write_cap, now: new Date(), db: prisma });
+    let r: Awaited<ReturnType<typeof applyChatOp>>;
+    try {
+      r = await applyChatOp({ ownerId, conversationId: conv.id, op, rawInput: body.input, dailyWriteCap: settings.daily_write_cap, now, db: prisma });
+    } catch (error) {
+      if (release && requestComment) await settleChatRelease(prisma, release, requestComment.id, error instanceof ApiError && error.code ? error.code : 'error');
+      throw error;
+    }
+    if (release && requestComment) await settleChatRelease(prisma, release, requestComment.id);
     if (r.kind === 'proposed') {
       const res = chatJson({ action_id: r.proposal.id, status: 'proposed', proposal_kind: r.proposal.proposal_kind, line: r.proposal.line }, 202);
       res.headers.set('X-Bast-Chat-Action', r.proposal.id);

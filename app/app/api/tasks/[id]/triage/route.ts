@@ -26,13 +26,15 @@ async function cardOr404(id: string) {
 /**
  * GET /api/tasks/:id/triage
  * One Triage card as the Triage tab shows it (kind, age, summary, release_line, release_ready, open questions, looks done, project block).
- * Mike's session, his own un-laned API key (his standalone work sessions) or the chat lane only; a card that is not in Triage is 404.
+ * Mike's session, his own un-laned API key (his standalone work sessions), the chat lane, Dox, the triage desk or the front session (which reads
+ * the card's why and release_version to ask Mike "Should I release it?"); a card that is not in Triage is 404. The card carries `why`.
  */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await requireAuth();
     // Dox reads a Triage card (its dates especially) and can never sort one: only GET lets it in. The triage desk reads it too and edits it below.
-    if (!isDoxLane(auth) && !isTriageDeskLane(auth) && !isMikeOwnKey(auth)) requireTriageOwner(auth);
+    // The front session reads a card to show Mike its why and release_version before it asks "Should I release it?" (task b6ba58b0).
+    if (!isDoxLane(auth) && !isTriageDeskLane(auth) && !isMikeOwnKey(auth) && !isFrontSessionCaller(auth)) requireTriageOwner(auth);
     const { id } = await params;
     const card = await cardOr404(id);
     // The deal's items carry prices: only the owner's session, the chat lane and Dox inside its binding keep them.

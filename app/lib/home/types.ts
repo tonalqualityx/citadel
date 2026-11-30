@@ -888,6 +888,9 @@ export interface HomeTriageCard {
   /** False when Release would be refused (kind null, project missing or still a quote). release_line then says why. */
   /** Everything Release depends on, hashed. triage_release_card must send the one the owner read; a mismatch answers 409 card_changed. */
   release_version: string;
+  /** The card's why as Citadel reads it (lib/tasks/triage-why.ts whyOf); null when it has none. A session quotes this, word for word, above
+   * every release question; the release check refuses a release whose question does not hold it (lib/tasks/release-yes.ts). */
+  why: string | null;
   release_ready: boolean;
   release_block: 'unsorted' | 'no_why' | 'no_project' | 'still_quote' | 'project_closed' | null;
   open_questions: number;

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Mock } from 'vitest';
 
 // Front-session lane (project 1e374bad; Mike, 2026-11-24: "The bast session will need to be able to release triage cards"): born enforced, acts as
-// Bast, reaches exactly fourteen routes (read the Quest Board pool, task 792d7a14; write Mike's Quest Board, task 95cfe4ed; release a Triage card on Mike's words; sort a Triage card, its kind and project link, Mike, 2026-11-24: "The
+// Bast, reaches exactly fifteen routes (read one Triage card for its why and release_version, task b6ba58b0; read the Quest Board pool, task 792d7a14; write Mike's Quest Board, task 95cfe4ed; release a Triage card on Mike's words; sort a Triage card, its kind and project link, Mike, 2026-11-24: "The
 // whole point of this chat is that we can triage and release things."; record his words on a card as a silent internal comment, Mike,
 // 2026-11-24: "every time you attach a comment from me on a card I get a slack notification. Would love for that to stop."; read a card's
 // questions and answer one with his words, Mike, 2026-11-24: "fix that issue in Citadel so we can answer questions from here") and is refused
@@ -61,7 +61,6 @@ const DENIED: [string, string][] = [
   ['PUT', '/api/tasks/7f1c/triage/shape'],
   ['DELETE', '/api/tasks/7f1c/triage'],
   ['POST', '/api/tasks/7f1c/triage'],
-  ['GET', '/api/tasks/7f1c/triage'],
   ['GET', RELEASE],
   ['PUT', RELEASE],
   ['PATCH', RELEASE],
@@ -115,10 +114,11 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly fourteen routes: POST release, PATCH a card\'s sort, POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool and the eight Quest Board board routes', () => {
+  it('holds exactly fifteen routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool and the eight Quest Board board routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
+      'GET /api/tasks/:id/triage',
       'POST /api/tasks/:id/comments',
       'GET /api/tasks/:id/questions',
       'POST /api/tasks/:id/questions/:qid/answer',
@@ -136,6 +136,7 @@ describe('lane front-session', () => {
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);
     expect(laneAllows('front-session', 'PATCH', SORT)).toBe(true);
+    expect(laneAllows('front-session', 'GET', SORT)).toBe(true);
     expect(laneAllows('front-session', 'POST', COMMENT)).toBe(true);
     expect(laneAllows('front-session', 'GET', QUESTIONS)).toBe(true);
     expect(laneAllows('front-session', 'POST', ANSWER)).toBe(true);
