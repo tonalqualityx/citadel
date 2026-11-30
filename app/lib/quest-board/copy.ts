@@ -44,6 +44,91 @@ export const QUEST_COPY = {
   },
 } as const;
 
+/**
+ * The screen's own words (task e9886593): what every version of the board says around the cards. Versions theme the look,
+ * never these words, except the battle lines each themed bar owns below.
+ */
+export const QUEST_SCREEN_COPY = {
+  askKind: {
+    decide: 'A call to make',
+    answer: 'Needs your words',
+    review: 'Look it over',
+    send: 'Ready to send',
+    do: 'Yours to do',
+    read: 'Worth a read',
+  },
+  emergency: 'Emergency',
+  finished: 'Finished',
+  later: 'Not today',
+  talkRequested: 'Talk it through asked',
+  due: (date: string) => `Due ${date}`,
+  tiles: {
+    money: 'Owed to us',
+    moneyLine: (count: number) => (count === 1 ? '1 invoice' : `${count} invoices`),
+    moneyOldest: (days: number) => `oldest ${days} days`,
+    pipeline: 'Sales pipeline',
+    pipelineLine: (lead: number, proposal: number, contract: number) => `${lead} lead, ${proposal} proposal, ${contract} contract`,
+    projects: 'Projects',
+    projectsLine: (queue: number, suspended: number) => `${queue} queued, ${suspended} paused`,
+    triage: 'Triage',
+    triageLine: 'waiting for your release',
+  },
+  calendar: {
+    title: 'Today',
+    none: 'No meetings today',
+    allDay: 'All day',
+    join: 'Join',
+    now: 'Now',
+    span: (start: string, end: string) => `${start} to ${end}`,
+    free: (minutes: number) => (minutes >= 60 ? `${Math.round((minutes / 60) * 2) / 2} hours free` : `${minutes} minutes free`),
+  },
+  text: {
+    answerTitle: 'Your answer',
+    rejectTitle: 'What should change?',
+    submitAnswer: 'Send the answer',
+    submitReject: 'Send it back',
+    cancel: 'Cancel',
+    placeholder: 'Type it the way you would say it',
+  },
+  toast: {
+    talk: 'Bast will talk it through with you.',
+    notToday: 'Moved to the end for today.',
+    tomorrow: 'Off today. It comes back first tomorrow.',
+    notEmergency: 'Back in line.',
+    failed: 'That did not go through',
+  },
+  progress: (done: number, total: number) => `${done} of ${total} down`,
+  loadFailed: 'Could not read the board.',
+  nav: { board: 'Quest Board', jump: 'Jump to a card', back: 'Back', forward: 'Forward' },
+  retry: 'Try again',
+  /** The themed battle bars (spec 4.3): the numbers are the shared minutes; only these words change per theme. */
+  battle: {
+    ring: {
+      title: 'The Ring resists',
+      progress: (done: number, goal: number) => `${done} of ${goal} minutes toward the fire`,
+      left: (m: number) => `${m} minutes of shadow left`,
+      won: 'Into the fire. The Ring is unmade today.',
+      freeUnknown: 'Calendar unread, so the goal is the whole board',
+    },
+    arcade: {
+      you: 'RESHI',
+      foe: 'THE BACKLOG',
+      ko: 'K.O.',
+      combo: (n: number) => (n === 1 ? '1 HIT' : `${n} HIT COMBO`),
+      timer: 'FREE',
+      left: (m: number) => `${m} min to win`,
+      won: 'YOU WIN',
+    },
+  },
+  versions: {
+    a: 'The Deck',
+    b: 'The Ring',
+    c: 'The Arcade',
+    d: 'The Ledger',
+  },
+  minutes: (n: number) => (n >= 60 ? `${Math.floor(n / 60)}h ${n % 60 ? `${n % 60}m` : ''}`.trim() : `${n}m`),
+} as const;
+
 export interface CardNames {
   client?: { name: string } | null;
   project?: { name: string } | null;

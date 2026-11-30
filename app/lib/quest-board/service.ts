@@ -354,12 +354,15 @@ export function planAct(
     case 'drop':
       if (!active) throw notOpen();
       return to('dropped');
-    case 'handled':
+    case 'handled': {
+      // Handled is Mike's own finishing tap, so it keeps the finisher and celebration the screen picked (spec 3.12).
+      const handled = { outcome: 'handled', emergency_outcome: 'handled', finisher_id: body.finisher_id ?? null, celebration_id: body.celebration_id ?? null };
       if (sourceDone && item.emergency_at !== null && item.emergency_outcome === null) {
-        return { ...to('finished', { outcome: 'handled', emergency_outcome: 'handled' }), fromSource: true };
+        return { ...to('finished', handled), fromSource: true };
       }
       if (!isOpenEmergency(item)) throw notOpen();
-      return to('finished', { outcome: 'handled', emergency_outcome: 'handled' });
+      return to('finished', handled);
+    }
     case 'not_emergency':
       if (!isOpenEmergency(item)) throw notOpen();
       return { data: { emergency_outcome: 'not_emergency' }, state: 'open', stateChanged: false, toEnd: item.added_by === 'rule' };

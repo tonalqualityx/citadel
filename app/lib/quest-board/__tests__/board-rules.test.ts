@@ -342,7 +342,8 @@ describe('the act table (spec 3.6)', () => {
 
   it('Handled finishes an emergency; Not an emergency keeps it open, and a rule card goes to the end', () => {
     const em = item({ emergency_at: at(-3) });
-    expect(act(em, 'handled').data).toMatchObject({ state: 'finished', outcome: 'handled', emergency_outcome: 'handled' });
+    expect(act(em, 'handled').data).toMatchObject({ state: 'finished', outcome: 'handled', emergency_outcome: 'handled', finisher_id: null });
+    expect(act(em, 'handled', { finisher_id: U(9), celebration_id: U(8) }).data).toMatchObject({ outcome: 'handled', finisher_id: U(9), celebration_id: U(8) });
     const ne = act(em, 'not_emergency');
     expect(ne).toMatchObject({ state: 'open', stateChanged: false, toEnd: false, data: { emergency_outcome: 'not_emergency' } });
     expect(act(item({ emergency_at: at(-3), added_by: 'rule' }), 'not_emergency').toEnd).toBe(true);

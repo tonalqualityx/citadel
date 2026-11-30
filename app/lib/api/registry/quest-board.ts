@@ -48,7 +48,7 @@ const card = {
   send: { item_key: 'string', draft_id: 'string|null', short_draft_id: 'string|null' },
   due: 'YYYY-MM-DD|null',
   finished: { at: 'ISO-8601', outcome: 'string', finisher_id: 'uuid|null' },
-  source: { task_id: 'uuid|null', question_id: 'uuid|null', task_status: 'string|null' },
+  source: { task_id: 'uuid|null', question_id: 'uuid|null', task_status: 'string|null', review_of_task_id: 'uuid|null' },
 };
 
 const board = {

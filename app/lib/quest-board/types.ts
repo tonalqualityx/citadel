@@ -72,7 +72,8 @@ export interface QuestCard {
   send: { item_key: string; draft_id: string | null; short_draft_id: string | null } | null;
   due: string | null;
   finished: { at: string; outcome: string; finisher_id: string | null } | null;
-  source: { task_id: string | null; question_id: string | null; task_status: string | null };
+  /** review_of_task_id: the work a review card is about, so Send it back comments there (spec 3.17); null when not a review. */
+  source: { task_id: string | null; question_id: string | null; task_status: string | null; review_of_task_id: string | null };
 }
 
 export interface QuestBattle {

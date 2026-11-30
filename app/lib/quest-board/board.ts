@@ -189,7 +189,7 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
     send,
     due: ctx.task?.due_date ? getZonedDateString(ctx.task.due_date, x.timezone) : null,
     finished: state === 'finished' && item.state_at ? { at: item.state_at.toISOString(), outcome: item.outcome ?? 'done', finisher_id: item.finisher_id } : null,
-    source: { task_id: item.task_id, question_id: item.question_id, task_status: ctx.task?.status ?? null },
+    source: { task_id: item.task_id, question_id: item.question_id, task_status: ctx.task?.status ?? null, review_of_task_id: item.review_of_task_id ?? null },
   };
 }
 

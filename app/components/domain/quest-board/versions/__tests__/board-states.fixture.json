@@ -1,0 +1,654 @@
+{
+ "date": "2026-11-29",
+ "timezone": "America/New_York",
+ "version": 1,
+ "set_at": null,
+ "carried_from": null,
+ "cleared_at": null,
+ "items": [
+  {
+   "id": "00000000-0000-4000-8000-000000000000",
+   "ref_key": "note:sample-0",
+   "slot": "emergency",
+   "state": "open",
+   "title": "Check the site that went down",
+   "reason": null,
+   "ask_kind": "do",
+   "minutes": 30,
+   "size_words": "About half an hour",
+   "client": null,
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-0",
+    "alt": ""
+   },
+   "links": [
+    {
+     "label": "Open the card",
+     "href": "/tasks/00000000-0000-4000-8000-0000000000aa"
+    }
+   ],
+   "actions": [
+    {
+     "id": "handled",
+     "label": "Handled"
+    },
+    {
+     "id": "not_emergency",
+     "label": "Not an emergency"
+    },
+    {
+     "id": "done",
+     "label": "Done"
+    },
+    {
+     "id": "open",
+     "label": "Open",
+     "href": "/tasks/00000000-0000-4000-8000-0000000000aa"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": {
+    "at": "2026-11-29T21:14:04.038Z",
+    "by": "rule"
+   },
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "ref_key": "note:sample-1",
+   "slot": "open",
+   "state": "open",
+   "title": "Which Quest Board becomes your home screen?",
+   "reason": "The four versions are live; the pick unblocks the home switch.",
+   "ask_kind": "decide",
+   "minutes": 10,
+   "size_words": "About 15 minutes",
+   "client": {
+    "id": "c1",
+    "name": "Indelible"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Mike's Quest Board home screen"
+   },
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-1",
+    "alt": ""
+   },
+   "links": [
+    {
+     "label": "Open the card",
+     "href": "/tasks/x"
+    },
+    {
+     "label": "The project",
+     "href": "/projects/p1"
+    }
+   ],
+   "actions": [
+    {
+     "id": "answer",
+     "label": "The Deck",
+     "option_id": "a"
+    },
+    {
+     "id": "answer",
+     "label": "The Ring",
+     "option_id": "b"
+    },
+    {
+     "id": "answer",
+     "label": "The Arcade",
+     "option_id": "c"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "ref_key": "note:sample-2",
+   "slot": "open",
+   "state": "open",
+   "title": "Approve the Hollow Pines homepage copy",
+   "reason": "Client wants it live Friday and the second check passed.",
+   "ask_kind": "review",
+   "minutes": 25,
+   "size_words": "About half an hour",
+   "client": {
+    "id": "c2",
+    "name": "Hollow Pines Retreat"
+   },
+   "project": null,
+   "site": {
+    "id": "s2",
+    "name": "hollowpines.com",
+    "url": "https://hollowpines.com"
+   },
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Globe",
+    "tint": "--quest-tint-1",
+    "alt": "hollowpines.com"
+   },
+   "links": [
+    {
+     "label": "Open the card",
+     "href": "/tasks/y"
+    },
+    {
+     "label": "The site",
+     "href": "https://hollowpines.com"
+    },
+    {
+     "label": "The preview",
+     "href": "https://review.hollowpines.pages.dev"
+    }
+   ],
+   "actions": [
+    {
+     "id": "accept",
+     "label": "Accept"
+    },
+    {
+     "id": "reject",
+     "label": "Send it back",
+     "needs_text": true
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": "2026-12-03",
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "ref_key": "note:sample-3",
+   "slot": "open",
+   "state": "open",
+   "title": "Reply to Dana about the retainer hours",
+   "reason": "Drafted from her Tuesday note; it answers the two questions she asked.",
+   "ask_kind": "send",
+   "minutes": 5,
+   "size_words": "A few minutes",
+   "client": {
+    "id": "c3",
+    "name": "Marlowe Dental"
+   },
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-3",
+    "alt": ""
+   },
+   "links": [
+    {
+     "label": "The draft",
+     "href": "https://mail.google.com/x"
+    }
+   ],
+   "actions": [
+    {
+     "id": "send",
+     "label": "Send"
+    },
+    {
+     "id": "send_short",
+     "label": "Send the short one"
+    },
+    {
+     "id": "open",
+     "label": "Open",
+     "href": "https://mail.google.com/x"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": {
+    "item_key": "thread:abc",
+    "draft_id": "d1",
+    "short_draft_id": "d2"
+   },
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000004",
+   "ref_key": "note:sample-4",
+   "slot": "open",
+   "state": "open",
+   "title": "What should the kava finder say when no bar is nearby?",
+   "reason": "Bast needs your words for the empty state before launch.",
+   "ask_kind": "answer",
+   "minutes": 10,
+   "size_words": "About 15 minutes",
+   "client": null,
+   "project": null,
+   "site": {
+    "id": "s4",
+    "name": "herbapumps.com",
+    "url": "https://herbapumps.com"
+   },
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Globe",
+    "tint": "--quest-tint-3",
+    "alt": "herbapumps.com"
+   },
+   "links": [
+    {
+     "label": "Open the card",
+     "href": "/tasks/z"
+    }
+   ],
+   "actions": [
+    {
+     "id": "answer",
+     "label": "Answer",
+     "needs_text": true
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "ref_key": "note:sample-5",
+   "slot": "open",
+   "state": "open",
+   "title": "Get the Wild Beauty domain into Cloudflare",
+   "reason": "Only you can do this step; launch waits on it.",
+   "ask_kind": "do",
+   "minutes": 20,
+   "size_words": "About half an hour",
+   "client": {
+    "id": "c5",
+    "name": "Wild Beauty"
+   },
+   "project": {
+    "id": "p5",
+    "name": "Wild Beauty site build"
+   },
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-5",
+    "alt": ""
+   },
+   "links": [
+    {
+     "label": "Open the card",
+     "href": "/tasks/w"
+    },
+    {
+     "label": "The project",
+     "href": "/projects/p5"
+    }
+   ],
+   "actions": [
+    {
+     "id": "done",
+     "label": "Done"
+    },
+    {
+     "id": "open",
+     "label": "Open",
+     "href": "/tasks/w"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": true,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000006",
+   "ref_key": "note:sample-6",
+   "slot": "open",
+   "state": "open",
+   "title": "Read the November ads research",
+   "reason": null,
+   "ask_kind": "read",
+   "minutes": 12,
+   "size_words": "About 15 minutes",
+   "client": null,
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-6",
+    "alt": ""
+   },
+   "links": [
+    {
+     "label": "The report",
+     "href": "https://reports.becomeindelible.com/r/x"
+    }
+   ],
+   "actions": [
+    {
+     "id": "done",
+     "label": "Done"
+    },
+    {
+     "id": "open",
+     "label": "Open",
+     "href": "https://reports.becomeindelible.com/r/x"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "not_today",
+     "label": "Not today"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "ref_key": "note:sample-7",
+   "slot": "later",
+   "state": "not_today",
+   "title": "Sort the old Drive folders",
+   "reason": "Pushed once already.",
+   "ask_kind": "do",
+   "minutes": 45,
+   "size_words": "About an hour",
+   "client": null,
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-7",
+    "alt": ""
+   },
+   "links": [],
+   "actions": [
+    {
+     "id": "done",
+     "label": "Done"
+    },
+    {
+     "id": "talk",
+     "label": "Talk it through"
+    },
+    {
+     "id": "tomorrow",
+     "label": "Tomorrow"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": null,
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000008",
+   "ref_key": "note:sample-8",
+   "slot": "finished",
+   "state": "finished",
+   "title": "Answer Kue about the Nerd Herd launch date",
+   "reason": null,
+   "ask_kind": "answer",
+   "minutes": 15,
+   "size_words": "About 15 minutes",
+   "client": {
+    "id": "c8",
+    "name": "Nerd Herd"
+   },
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-0",
+    "alt": ""
+   },
+   "links": [],
+   "actions": [
+    {
+     "id": "reopen",
+     "label": "Undo"
+    }
+   ],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": {
+    "at": "2026-11-29T15:00:00Z",
+    "outcome": "answered",
+    "finisher_id": "7c9d5a82-1505-4a99-8884-2dbfdf810157"
+   },
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "ref_key": "note:sample-9",
+   "slot": "finished",
+   "state": "finished",
+   "title": "Sign off the Stronghold shop shipping rate",
+   "reason": null,
+   "ask_kind": "decide",
+   "minutes": 15,
+   "size_words": "About 15 minutes",
+   "client": null,
+   "project": null,
+   "site": null,
+   "picture": {
+    "kind": "icon",
+    "url": null,
+    "url_dark": null,
+    "icon": "Building2",
+    "tint": "--quest-tint-1",
+    "alt": ""
+   },
+   "links": [],
+   "actions": [],
+   "emergency": null,
+   "talk_requested": false,
+   "send": null,
+   "due": null,
+   "finished": {
+    "at": "2026-11-29T14:00:00Z",
+    "outcome": "done",
+    "finisher_id": null
+   },
+   "source": {
+    "task_id": null,
+    "question_id": null,
+    "task_status": null,
+    "review_of_task_id": null
+   }
+  }
+ ],
+ "counts": {
+  "open": 7,
+  "finished": 2,
+  "not_today": 1,
+  "emergencies": 1
+ },
+ "battle": {
+  "free_minutes": 300,
+  "goal_minutes": 180,
+  "done_minutes": 75,
+  "open_minutes": 172,
+  "won": false
+ }
+}
