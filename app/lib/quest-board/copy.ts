@@ -3,6 +3,8 @@
  * screen says the same thing. The writing standard applies: no dashes in UI copy.
  */
 
+import type { AskKind } from './types';
+
 /** Size words for a card's minutes (spec 6.2). */
 export function sizeWords(minutes: number): string {
   if (minutes < 8) return 'A few minutes';
@@ -49,14 +51,15 @@ export const QUEST_COPY = {
  * never these words, except the battle lines each themed bar owns below.
  */
 export const QUEST_SCREEN_COPY = {
+  /** What a card asks of Mike. A plain to-do carries no label: every card on his board is his (task 3d0e45c7). */
   askKind: {
     decide: 'A call to make',
     answer: 'Needs your words',
     review: 'Look it over',
     send: 'Ready to send',
-    do: 'Yours to do',
+    do: null,
     read: 'Worth a read',
-  },
+  } as Record<AskKind, string | null>,
   emergency: 'Emergency',
   finished: 'Finished',
   later: 'Not today',

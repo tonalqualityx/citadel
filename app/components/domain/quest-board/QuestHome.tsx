@@ -228,6 +228,8 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
   const busy = ctl.busyId === card.id;
   const finisher = finished ? finisherEntryFor(card, finishers) : null;
   const tap = (a: QuestAction) => void ctl.run(card, a);
+  const askLabel = C.askKind[card.ask_kind];
+  const badge = emergency ? C.emergency : finished ? C.finished : card.slot === 'later' ? C.later : askLabel;
 
   return (
     <article
@@ -246,11 +248,13 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
           <span className="absolute left-0 top-0 bg-text-main px-2 py-0.5 text-lg leading-tight text-surface" style={{ fontFamily: PUNCH }}>
             {index}
           </span>
-          <span
-            className={cn('absolute bottom-0 right-0 px-2 py-0.5 text-xs font-bold uppercase tracking-wide', emergency ? 'bg-red-600 text-white' : 'bg-surface text-text-main')}
-          >
-            {emergency ? C.emergency : finished ? C.finished : card.slot === 'later' ? C.later : C.askKind[card.ask_kind]}
-          </span>
+          {badge ? (
+            <span
+              className={cn('absolute bottom-0 right-0 px-2 py-0.5 text-xs font-bold uppercase tracking-wide', emergency ? 'bg-red-600 text-white' : 'bg-surface text-text-main')}
+            >
+              {badge}
+            </span>
+          ) : null}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden p-3 *:shrink-0">
           <p className="truncate text-xs text-text-sub" title={names.join(' · ')}>
@@ -260,7 +264,7 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
           {card.reason ? <p className="line-clamp-3 text-sm text-text-sub">{card.reason}</p> : null}
           <p className="flex flex-wrap gap-x-3 text-xs text-text-sub">
             <span>{card.size_words}</span>
-            {emergency || finished || card.slot === 'later' ? <span>{C.askKind[card.ask_kind]}</span> : null}
+            {(emergency || finished || card.slot === 'later') && askLabel ? <span>{askLabel}</span> : null}
             {card.due ? <span>{C.due(formatDue(card.due))}</span> : null}
             {card.talk_requested ? (
               <span className="inline-flex items-center gap-1">

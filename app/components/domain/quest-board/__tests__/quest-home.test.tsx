@@ -62,6 +62,19 @@ describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcad
     expect([...sizes][0]).not.toBe('');
   });
 
+  it('labels what a card asks except a plain to-do, since every card on the board is his (task 3d0e45c7)', () => {
+    const { container } = render(<QuestHome />);
+    expect(container.textContent).not.toMatch(/yours to do/i);
+    const cards = Array.from(container.querySelectorAll<HTMLElement>('article[data-slot]'));
+    const open = board.items.map((item, i) => ({ item, el: cards[i] })).filter(({ item }) => item.slot !== 'emergency' && item.slot !== 'later' && item.state !== 'finished');
+    const decide = open.find(({ item }) => item.ask_kind === 'decide');
+    expect(decide).toBeTruthy();
+    expect(within(decide!.el).getByText('A call to make')).toBeTruthy();
+    const todo = open.find(({ item }) => item.ask_kind === 'do');
+    expect(todo).toBeTruthy();
+    expect(todo!.el.querySelector('.absolute.bottom-0.right-0')).toBeNull();
+  });
+
   it('puts the emergency first with Handled and Not an emergency', () => {
     const { container } = render(<QuestHome />);
     const first = container.querySelector<HTMLElement>('article[data-slot]')!;
