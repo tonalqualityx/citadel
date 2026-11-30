@@ -1,4 +1,5 @@
 import type { ApiEndpoint } from './index';
+import { entityImageExample } from './images';
 import { DEAL_RESPONSE_NOTE, DEAL_RESPONSE_SHAPE } from './deal-shape';
 
 // Waiting on someone (task 23cd54cf). null on a card with no mark.
@@ -164,6 +165,7 @@ export const taskEndpoints: ApiEndpoint[] = [
         responseExample: {
           deal: DEAL_RESPONSE_SHAPE,
           id: 'uuid',
+          image: entityImageExample,
           title: 'string',
           description: 'object|null',
           status: 'string',

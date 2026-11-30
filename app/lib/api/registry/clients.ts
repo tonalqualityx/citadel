@@ -1,4 +1,5 @@
 import type { ApiEndpoint } from './index';
+import { entityImageExample, clientImageFieldsExample } from './images';
 import { DEAL_RESPONSE_NOTE, DEAL_RESPONSE_SHAPE } from './deal-shape';
 
 export const clientEndpoints: ApiEndpoint[] = [
@@ -20,6 +21,7 @@ export const clientEndpoints: ApiEndpoint[] = [
         responseExample: {
           clients: [{
             id: 'uuid',
+            image: entityImageExample,
             name: 'string',
             type: 'direct|agency_partner|sub_client',
             status: 'active|inactive|delinquent',
@@ -80,6 +82,8 @@ export const clientEndpoints: ApiEndpoint[] = [
         responseExample: {
           deal: DEAL_RESPONSE_SHAPE,
           id: 'uuid',
+          image: entityImageExample,
+          ...clientImageFieldsExample,
           name: 'string',
           type: 'string',
           status: 'string',

@@ -77,6 +77,7 @@ import { taskClaimEndpoints } from './task-claims';
 import { designEndpoints } from './design';
 import { bastChatEndpoints } from './bast-chat';
 import { questBoardEndpoints } from './quest-board';
+import { imageEndpoints } from './images';
 
 export const apiRegistry: ApiEndpoint[] = [
   ...authEndpoints,
@@ -122,6 +123,7 @@ export const apiRegistry: ApiEndpoint[] = [
   ...designEndpoints,
   ...bastChatEndpoints,
   ...questBoardEndpoints,
+  ...imageEndpoints,
 ];
 
 /**

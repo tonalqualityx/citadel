@@ -188,6 +188,8 @@ vi.mock('@/components/domain/projects/milestone-list', () => ({
 }));
 
 vi.mock('@/components/domain/projects/project-plan-link', () => ({ ProjectPlanLink: () => null }));
+// The picture swap control (project 976f672f) has its own data hooks; this page test does not render it.
+vi.mock('@/components/domain/image-swap', () => ({ ImageSwap: () => null }));
 vi.mock('@/components/domain/projects/project-report-line', () => ({ ProjectReportLine: () => null }));
 vi.mock('@/components/domain/projects/resource-links', () => ({
   ResourceLinks: () => <div data-testid="resource-links">Resource Links</div>,

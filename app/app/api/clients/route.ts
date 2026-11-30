@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatClientResponse } from '@/lib/api/formatters';
 import { redactForDox } from '@/lib/dox/guard';
+import { resolveImages } from '@/lib/images/lookup';
 
 const createClientSchema = z.object({
   name: z.string().min(1).max(255),
@@ -61,8 +62,10 @@ export async function GET(request: NextRequest) {
       prisma.client.count({ where }),
     ]);
 
+    // Images (project 976f672f; spec 3.2): one batched lookup for the page of rows.
+    const images = await resolveImages(prisma, clients.map((c) => ({ client_id: c.id })));
     return NextResponse.json(redactForDox(auth, {
-      clients: clients.map(formatClientResponse),
+      clients: clients.map((c, i) => ({ ...formatClientResponse(c), image: images[i] })),
       total,
       page,
       limit,

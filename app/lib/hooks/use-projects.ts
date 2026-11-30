@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api/client';
 import { projectKeys, ProjectFilters } from '@/lib/api/query-keys';
 import { showToast } from '@/lib/hooks/use-toast';
+import type { EntityImage } from '@/lib/images/lookup';
 
 export interface ProjectCalculated {
   estimated_hours_min: number;
@@ -28,6 +29,10 @@ export interface ProjectHealth {
 }
 
 export interface Project {
+  /** Picture (project 976f672f; spec 3.2): the looked-up picture and the project's own icon. */
+  image?: EntityImage;
+  icon?: string | null;
+  icon_source?: 'agent' | 'person' | null;
   id: string;
   name: string;
   description: string | null;

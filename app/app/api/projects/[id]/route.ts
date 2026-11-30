@@ -13,6 +13,8 @@ import { changedDates, recordDateChanges } from '@/lib/tasks/date-changes';
 import { dateSourceSchema } from '@/lib/tasks/plan-schema';
 import { mayReadDeal } from '@/lib/deals/access';
 import { readDeals } from '@/lib/deals/read';
+import { resolveImage } from '@/lib/images/lookup';
+import { PROJECT_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
 
 const updateProjectSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -124,7 +126,10 @@ export async function GET(
 
     // The signed deal (read-only), for the chat lane and for Dox inside its project binding. Nobody else gets the key.
     const deal = (await mayReadDeal(auth, request.headers, { projectId: id })) ? await readDeals(prisma, { projectId: id }) : undefined;
-    return NextResponse.json(deal ? { ...formatProjectResponse(project), deal } : formatProjectResponse(project));
+    // Images (project 976f672f; spec 3.2): the raw icon columns for the swap control and the picture from the one lookup.
+    const image = await resolveImage(prisma, { project_id: id });
+    const body = { ...formatProjectResponse(project), ...imageFieldsOf(project, PROJECT_IMAGE_FIELDS), image };
+    return NextResponse.json(deal ? { ...body, deal } : body);
   } catch (error) {
     return handleApiError(error);
   }

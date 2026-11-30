@@ -1,10 +1,25 @@
+import type { EntityImage } from '@/lib/images/lookup';
+
+/** Picture columns and the looked-up picture (project 976f672f; spec 3.2). Present on the single reads; lists carry `image` only. */
+export interface EntityImageColumns {
+  image?: EntityImage;
+  logo_url?: string | null;
+  logo_dark_url?: string | null;
+  logo_source?: 'agent' | 'person' | null;
+  icon?: string | null;
+  icon_source?: 'agent' | 'person' | null;
+  thumbnail_url?: string | null;
+  image_fetch_status?: string | null;
+  image_fetch_note?: string | null;
+}
+
 // Client types
 export type ClientType = 'direct' | 'agency_partner' | 'sub_client';
 export type ClientStatus = 'active' | 'inactive' | 'delinquent';
 export type RetainerUsageMode = 'low' | 'medium' | 'high' | 'actual';
 export type HostedBy = 'indelible' | 'client' | 'other';
 
-export interface Client {
+export interface Client extends EntityImageColumns {
   id: string;
   name: string;
   type: ClientType;
@@ -88,7 +103,7 @@ export interface SitePublishingConfig {
   auto_deploy: boolean;
 }
 
-export interface Site extends SitePublishingConfig {
+export interface Site extends SitePublishingConfig, EntityImageColumns {
   id: string;
   name: string;
   url: string | null;

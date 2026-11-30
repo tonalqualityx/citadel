@@ -1,4 +1,5 @@
 import type { ApiEndpoint } from './index';
+import { entityImageExample, siteImageFieldsExample } from './images';
 
 export const siteEndpoints: ApiEndpoint[] = [
   {
@@ -18,6 +19,7 @@ export const siteEndpoints: ApiEndpoint[] = [
         responseExample: {
           sites: [{
             id: 'uuid',
+            image: entityImageExample,
             name: 'string',
             url: 'string|null',
             client_id: 'uuid',
@@ -78,6 +80,8 @@ export const siteEndpoints: ApiEndpoint[] = [
         auth: 'required',
         responseExample: {
           id: 'uuid',
+          image: entityImageExample,
+          ...siteImageFieldsExample,
           name: 'string',
           url: 'string|null',
           client_id: 'uuid',

@@ -280,6 +280,13 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('POST', '/api/quest-board/items/:id/act'),
     r('GET', '/api/quest-board/skips'),
     r('GET', '/api/quest-board/summary'),
+    // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
+    // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
+    r('GET', '/api/images/targets'),
+    r('GET', '/api/images/icons'),
+    r('POST', '/api/images/resolve'),
+    r('POST', '/api/images/:type/:id'),
+    r('PATCH', '/api/images/:type/:id'),
   ],
   // Audit lane (free-audit campaign). audit-lane/lane_citadel.py
   'audit-lane': [
@@ -664,6 +671,7 @@ export function normalizePath(pathname: string): string {
 const PARAM_EXCEPT: Record<string, readonly string[]> = {
   '/api/clients/:id': ['bulk'],
   '/api/decisions/:id': ['import', 'in-scope'],
+  '/api/images/:type': ['icons', 'resolve', 'targets'],
   '/api/initiatives/:id': ['board'],
   '/api/meetings/:id': ['incomplete'],
   '/api/oracle/projects/:id': ['nudge-draft', 'refresh', 'refresh-requests'],

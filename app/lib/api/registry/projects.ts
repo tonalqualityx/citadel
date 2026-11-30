@@ -1,4 +1,5 @@
 import type { ApiEndpoint } from './index';
+import { entityImageExample, projectImageFieldsExample } from './images';
 import { DEAL_RESPONSE_NOTE, DEAL_RESPONSE_SHAPE } from './deal-shape';
 
 export const projectEndpoints: ApiEndpoint[] = [
@@ -96,6 +97,8 @@ export const projectEndpoints: ApiEndpoint[] = [
         responseExample: {
           deal: DEAL_RESPONSE_SHAPE,
           id: 'uuid',
+          image: entityImageExample,
+          ...projectImageFieldsExample,
           name: 'string',
           description: 'string|null',
           status: 'string',

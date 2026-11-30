@@ -14,6 +14,7 @@ import { mayReadDeal } from '@/lib/deals/access';
 import { guardDeskTaskPatch } from '@/lib/triage-desk/guard';
 import { recordSessionChange } from '@/lib/triage-desk/changes';
 import { readDeals } from '@/lib/deals/read';
+import { resolveImage } from '@/lib/images/lookup';
 
 export async function GET(
   request: NextRequest,
@@ -88,7 +89,12 @@ export async function GET(
     const deal = dealAbout && (dealAbout.projectId || dealAbout.clientId) && (await mayReadDeal(auth, request.headers, dealAbout))
       ? await readDeals(prisma, dealAbout)
       : undefined;
-    const withDeal = <T extends object>(o: T): T | (T & { deal: typeof deal }) => (deal ? { ...o, deal } : o);
+    // Images (project 976f672f; spec 3.2): the task's picture, from its site, else its client, else its project.
+    const image = task ? await resolveImage(prisma, { site_id: task.site_id, client_id: task.client_id, project_id: task.project_id }) : null;
+    const withDeal = <T extends object>(o: T) => {
+      const withImage = image ? { ...o, image } : o;
+      return deal ? { ...withImage, deal } : withImage;
+    };
 
     // A Triage card shows what Release will do (Mike's session or the chat lane only; nobody else gets these fields).
     if (task && task.status === 'triage' && mayLeaveTriage(auth)) {

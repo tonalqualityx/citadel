@@ -23,6 +23,7 @@ import {
   GripVertical,
   HelpCircle,
 } from 'lucide-react';
+import { ImageSwap } from '@/components/domain/image-swap';
 import {
   DndContext,
   closestCenter,
@@ -454,6 +455,13 @@ export default function ProjectDetailPage() {
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
+          <ImageSwap
+            type="projects"
+            id={project.id}
+            name={project.name}
+            image={project.image}
+            currentIcon={project.icon ?? null}
+          />
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold text-text-main">{project.name}</h1>

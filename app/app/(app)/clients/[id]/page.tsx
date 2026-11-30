@@ -27,6 +27,7 @@ import { ClientRetainerTab } from '@/components/domain/clients/client-retainer-t
 import { ClientContactsTab } from '@/components/domain/clients/client-contacts-tab';
 import { BrandTab } from '@/components/domain/brand/brand-tab';
 import { MeetingList } from '@/components/domain/meetings/MeetingList';
+import { ImageSwap } from '@/components/domain/image-swap';
 import type { UpdateClientInput, ClientType, ClientStatus, RetainerUsageMode } from '@/types/entities';
 
 interface Props {
@@ -121,9 +122,17 @@ export default function ClientDetailPage({ params }: Props) {
       </div>
 
       <div className="flex items-start justify-between">
+        <div className="flex items-start gap-3">
+          <ImageSwap
+            type="clients"
+            id={client.id}
+            name={client.name}
+            image={client.image}
+            hasLogo={!!client.logo_url}
+            currentIcon={client.icon ?? null}
+          />
         <div>
           <h1 className="text-2xl font-semibold text-text-main flex items-center gap-3">
-            <Building2 className="h-6 w-6" />
             <InlineText
               value={client.name}
               onChange={(name) => name && handleUpdate({ name })}
@@ -158,6 +167,7 @@ export default function ClientDetailPage({ params }: Props) {
               className="text-text-sub"
             />
           </div>
+        </div>
         </div>
         {isAdmin && (
           <div className="flex items-start gap-3">

@@ -722,6 +722,18 @@ model Client {
   checklists   Checklist[]
   design_notes DesignNote[]
 
+  // Images (project 976f672f; spec ~/Documents/projects/citadel-client-logos/architecture.md)
+  logo_url                 String?           @db.VarChar(1000)
+  logo_dark_url            String?           @db.VarChar(1000)
+  logo_source              ImageSource?
+  logo_source_url          String?           @db.VarChar(1000)
+  icon                     String?           @db.VarChar(40)
+  icon_source              ImageSource?
+  image_fetch_requested_at DateTime?         @default(now())
+  image_fetched_at         DateTime?
+  image_fetch_status       ImageFetchStatus?
+  image_fetch_note         String?           @db.VarChar(500)
+
   @@index([type])
   @@index([status])
   @@index([parent_agency_id])
@@ -901,6 +913,18 @@ model Site {
   waits     Wait[]
   // KPIs (back-relation)
   site_kpis SiteKpi[]
+
+  // Images (project 976f672f; spec ~/Documents/projects/citadel-client-logos/architecture.md)
+  logo_url                 String?           @db.VarChar(1000)
+  logo_dark_url            String?           @db.VarChar(1000)
+  logo_source              ImageSource?
+  logo_source_url          String?           @db.VarChar(1000)
+  thumbnail_url            String?           @db.VarChar(1000)
+  thumbnail_taken_at       DateTime?
+  image_fetch_requested_at DateTime?         @default(now())
+  image_fetched_at         DateTime?
+  image_fetch_status       ImageFetchStatus?
+  image_fetch_note         String?           @db.VarChar(500)
 
   @@index([client_id])
   @@index([hosting_plan_id])
@@ -1117,6 +1141,10 @@ model Project {
   // Initiatives: optional link to one initiative (design.md 2.3); nullable, never required
   initiative_id String?     @db.Uuid
   initiative    Initiative? @relation(fields: [initiative_id], references: [id], onDelete: SetNull)
+
+  // Images (project 976f672f; spec ~/Documents/projects/citadel-client-logos/architecture.md)
+  icon                     String?           @db.VarChar(40)
+  icon_source              ImageSource?
 
   @@index([initiative_id])
   @@index([client_id])
@@ -6602,4 +6630,18 @@ model QuestFlourish {
 
   @@index([kind, scope, active])
   @@map("quest_flourishes")
+}
+
+// Images (project 976f672f; spec ~/Documents/projects/citadel-client-logos/architecture.md)
+enum ImageSource {
+  agent // the machine fetcher or another agent set it
+  person // a staff member set it in Citadel; agents never overwrite it
+}
+
+enum ImageFetchStatus {
+  ok // the fetcher finished; what it attached is in the fields
+  no_url // the site has no url and no domain; nothing to read
+  unreachable // every candidate URL failed (refused, timeout, not https, error page)
+  no_logo // the page loaded but no usable logo was found (a thumbnail may still be attached)
+  failed // the fetcher itself broke; the note says where
 }

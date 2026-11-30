@@ -7,6 +7,8 @@ import { formatClientResponse } from '@/lib/api/formatters';
 import { mayReadDeal } from '@/lib/deals/access';
 import { readDeals } from '@/lib/deals/read';
 import { redactForDox } from '@/lib/dox/guard';
+import { resolveImage } from '@/lib/images/lookup';
+import { CLIENT_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
 
 const updateClientSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -60,7 +62,10 @@ export async function GET(
 
     // The client's deals and retainers (read-only), for the chat lane and for Dox inside its project binding. Nobody else gets the key.
     const deal = (await mayReadDeal(auth, request.headers, { clientId: id })) ? await readDeals(prisma, { clientId: id }) : undefined;
-    return NextResponse.json(redactForDox(auth, deal ? { ...formatClientResponse(client), deal } : formatClientResponse(client)));
+    // Images (project 976f672f; spec 3.2): the raw columns for the swap control and the picture from the one lookup.
+    const image = await resolveImage(prisma, { client_id: id });
+    const body = { ...formatClientResponse(client), ...imageFieldsOf(client, CLIENT_IMAGE_FIELDS), image };
+    return NextResponse.json(redactForDox(auth, deal ? { ...body, deal } : body));
   } catch (error) {
     return handleApiError(error);
   }

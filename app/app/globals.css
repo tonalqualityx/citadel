@@ -367,3 +367,64 @@
   --quest-tint-6: color-mix(in srgb, #5FB3A8 26%, transparent);
   --quest-tint-7: color-mix(in srgb, #B5A48A 28%, transparent);
 }
+
+/* Client and site pictures (project 976f672f; spec 4.5). The ground of an icon, picked by a stable hash of the client id
+   (lib/images/tint.ts). Soft, clearly different hues; each keeps at least 4.5:1 contrast with --text-primary in its own theme
+   (lib/images/__tests__/tint.test.ts reads these values). Square boxes: no radius, no coloured edge. */
+:root,
+.theme-light {
+  --logo-tint-1: #CFE0EE;
+  --logo-tint-2: #D3E6D8;
+  --logo-tint-3: #EFE3BC;
+  --logo-tint-4: #EDD5E7;
+  --logo-tint-5: #F4D6C4;
+  --logo-tint-6: #D6D9F2;
+  --logo-tint-7: #C8E6E1;
+  --logo-tint-8: #E5DCCD;
+}
+
+.theme-dim,
+.theme-dark {
+  --logo-tint-1: #2B4558;
+  --logo-tint-2: #2E4A37;
+  --logo-tint-3: #4E4423;
+  --logo-tint-4: #4B3046;
+  --logo-tint-5: #553626;
+  --logo-tint-6: #343A5E;
+  --logo-tint-7: #22463F;
+  --logo-tint-8: #45403A;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) {
+    --logo-tint-1: #2B4558;
+    --logo-tint-2: #2E4A37;
+    --logo-tint-3: #4E4423;
+    --logo-tint-4: #4B3046;
+    --logo-tint-5: #553626;
+    --logo-tint-6: #343A5E;
+    --logo-tint-7: #22463F;
+    --logo-tint-8: #45403A;
+  }
+}
+
+/* A logo stored with a dark-ground version shows that version on the dim and dark themes (components/ui/entity-image.tsx). */
+.entity-image-dark {
+  display: none;
+}
+.theme-dim .entity-image-light,
+.theme-dark .entity-image-light {
+  display: none;
+}
+.theme-dim .entity-image-dark,
+.theme-dark .entity-image-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) .entity-image-light {
+    display: none;
+  }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) .entity-image-dark {
+    display: block;
+  }
+}

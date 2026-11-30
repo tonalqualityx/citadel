@@ -5,6 +5,8 @@ import { use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Globe, Wrench, CheckCircle, ExternalLink, Trash2 } from 'lucide-react';
+import { ImageSwap } from '@/components/domain/image-swap';
+import { EntityImage } from '@/components/ui/entity-image';
 import { useSite, useUpdateSite, useDeleteSite } from '@/lib/hooks/use-sites';
 import { useTerminology } from '@/lib/hooks/use-terminology';
 import { useAuth } from '@/lib/hooks/use-auth';
@@ -120,9 +122,16 @@ export default function SiteDetailPage({ params }: Props) {
       </div>
 
       <div className="flex items-start justify-between">
+        <div className="flex items-start gap-3">
+          <ImageSwap
+            type="sites"
+            id={site.id}
+            name={site.name}
+            image={site.image}
+            hasLogo={!!site.logo_url}
+          />
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold text-text-main flex items-center gap-3">
-            <Globe className="h-6 w-6" />
             <InlineText
               value={site.name}
               onChange={(name) => name && handleUpdate({ name })}
@@ -143,6 +152,22 @@ export default function SiteDetailPage({ params }: Props) {
             <span className="text-text-sub italic text-sm">No primary domain set</span>
           )}
         </div>
+        </div>
+        {site.thumbnail_url && (
+          <EntityImage
+            size={96}
+            image={{
+              kind: 'site_thumbnail',
+              url: site.thumbnail_url,
+              url_dark: null,
+              icon: null,
+              tint: site.image?.tint ?? '--logo-tint-1',
+              alt: `${site.name} home page`,
+              from: { type: 'site', id: site.id },
+              is_default: false,
+            }}
+          />
+        )}
       </div>
 
       {/* Tab Navigation */}

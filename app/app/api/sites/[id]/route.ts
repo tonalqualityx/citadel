@@ -6,6 +6,8 @@ import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatSiteResponse } from '@/lib/api/formatters';
 import { BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { redactForDox } from '@/lib/dox/guard';
+import { resolveImage } from '@/lib/images/lookup';
+import { SITE_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
 import { syncEngineRowsSafe } from '@/lib/recurring-work/engine-sync';
 
 const updateSiteSchema = z.object({
@@ -76,7 +78,9 @@ export async function GET(
       throw new ApiError('Site not found', 404);
     }
 
-    return NextResponse.json(redactForDox(auth, formatSiteResponse(site)));
+    // Images (project 976f672f; spec 3.2): the raw columns for the swap control and the picture from the one lookup.
+    const image = await resolveImage(prisma, { site_id: id });
+    return NextResponse.json(redactForDox(auth, { ...formatSiteResponse(site), ...imageFieldsOf(site, SITE_IMAGE_FIELDS), image }));
   } catch (error) {
     return handleApiError(error);
   }

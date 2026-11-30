@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatSiteResponse } from '@/lib/api/formatters';
 import { redactForDox } from '@/lib/dox/guard';
+import { resolveImages } from '@/lib/images/lookup';
 import { syncEngineRowsSafe } from '@/lib/recurring-work/engine-sync';
 
 const createSiteSchema = z.object({
@@ -83,8 +84,10 @@ export async function GET(request: NextRequest) {
       prisma.site.count({ where }),
     ]);
 
+    // Images (project 976f672f; spec 3.2): one batched lookup for the page of rows.
+    const images = await resolveImages(prisma, sites.map((s) => ({ site_id: s.id })));
     return NextResponse.json(redactForDox(auth, {
-      sites: sites.map(formatSiteResponse),
+      sites: sites.map((s, i) => ({ ...formatSiteResponse(s), image: images[i] })),
       total,
       page,
       limit,
