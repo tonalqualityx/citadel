@@ -9,6 +9,7 @@ import { redactForDox } from '@/lib/dox/guard';
 import { resolveImage } from '@/lib/images/lookup';
 import { SITE_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
 import { syncEngineRowsSafe } from '@/lib/recurring-work/engine-sync';
+import { urlChanged } from '@/lib/images/restamp';
 
 const updateSiteSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -149,9 +150,19 @@ export async function PATCH(
       }
     }
 
+    // Images (project 976f672f; spec 2.6): a url set or changed to a new address asks the fetcher to look again, in this
+    // same write. A site with a person's logo choice and a thumbnail has nothing left to fetch and is not stamped.
+    let stamp: { image_fetch_requested_at: Date } | Record<string, never> = {};
+    if (data.url !== undefined) {
+      const before = await prisma.site.findUnique({ where: { id }, select: { url: true, logo_source: true, thumbnail_url: true } });
+      if (before && urlChanged(before.url, data.url) && !(before.logo_source === 'person' && before.thumbnail_url)) {
+        stamp = { image_fetch_requested_at: new Date() };
+      }
+    }
+
     const site = await prisma.site.update({
       where: { id },
-      data,
+      data: { ...data, ...stamp },
       include: {
         client: {
           select: { id: true, name: true },

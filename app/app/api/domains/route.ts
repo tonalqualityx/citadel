@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db/prisma';
 import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatDomainResponse } from '@/lib/api/formatters';
+import { restampSites, sitesTouchedByDomain } from '@/lib/images/restamp';
 
 const createDomainSchema = z.object({
   name: z.string().min(1).max(255),
@@ -140,42 +141,49 @@ export async function POST(request: NextRequest) {
       if (!site) {
         throw new ApiError('Site not found', 404);
       }
+    }
 
+    // One transaction: the primary handover, the domain and the fetch request for its site (images, project 976f672f;
+    // spec 2.6: a new primary domain changes where the fetcher reads the site) commit together or not at all.
+    const domain = await prisma.$transaction(async (tx) => {
       // If this domain is marked as primary, unset other primary domains for this site
-      if (data.is_primary) {
-        await prisma.domain.updateMany({
+      if (data.site_id && data.is_primary) {
+        await tx.domain.updateMany({
           where: { site_id: data.site_id, is_primary: true },
           data: { is_primary: false },
         });
       }
-    }
 
-    const domain = await prisma.domain.create({
-      data: {
-        name: data.name,
-        site_id: data.site_id || null,
-        registrar: data.registrar,
-        expires_at: data.expires_at ? new Date(data.expires_at) : null,
-        is_primary: data.site_id ? (data.is_primary ?? false) : false, // Only primary if linked to a site
-        registered_by: data.registered_by,
-        dns_provider_id: data.dns_provider_id,
-        dns_managed_by: data.dns_managed_by,
-        notes: data.notes,
-      },
-      include: {
-        site: {
-          select: {
-            id: true,
-            name: true,
-            client: {
-              select: { id: true, name: true },
+      const created = await tx.domain.create({
+        data: {
+          name: data.name,
+          site_id: data.site_id || null,
+          registrar: data.registrar,
+          expires_at: data.expires_at ? new Date(data.expires_at) : null,
+          is_primary: data.site_id ? (data.is_primary ?? false) : false, // Only primary if linked to a site
+          registered_by: data.registered_by,
+          dns_provider_id: data.dns_provider_id,
+          dns_managed_by: data.dns_managed_by,
+          notes: data.notes,
+        },
+        include: {
+          site: {
+            select: {
+              id: true,
+              name: true,
+              client: {
+                select: { id: true, name: true },
+              },
             },
           },
+          dns_provider: {
+            select: { id: true, name: true },
+          },
         },
-        dns_provider: {
-          select: { id: true, name: true },
-        },
-      },
+      });
+
+      await restampSites(tx, sitesTouchedByDomain(null, { site_id: created.site_id, is_primary: created.is_primary, name: created.name }));
+      return created;
     });
 
     return NextResponse.json(formatDomainResponse(domain), { status: 201 });

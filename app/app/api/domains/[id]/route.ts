@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db/prisma';
 import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatDomainResponse } from '@/lib/api/formatters';
+import { restampSites, sitesTouchedByDomain } from '@/lib/images/restamp';
 
 const updateDomainSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -70,7 +71,7 @@ export async function PATCH(
     // Get current domain to check site_id for primary handling
     const currentDomain = await prisma.domain.findUnique({
       where: { id },
-      select: { site_id: true, is_primary: true },
+      select: { site_id: true, is_primary: true, name: true },
     });
 
     if (!currentDomain) {
@@ -89,18 +90,6 @@ export async function PATCH(
 
     // Determine the effective site_id for primary handling
     const effectiveSiteId = data.site_id !== undefined ? data.site_id : currentDomain.site_id;
-
-    // If this domain is being set as primary and has a site, unset other primary domains
-    if (data.is_primary && effectiveSiteId) {
-      await prisma.domain.updateMany({
-        where: {
-          site_id: effectiveSiteId,
-          is_primary: true,
-          id: { not: id },
-        },
-        data: { is_primary: false },
-      });
-    }
 
     // Build update data
     const updateData: any = {
@@ -129,23 +118,43 @@ export async function PATCH(
       updateData.is_primary = data.is_primary;
     }
 
-    const domain = await prisma.domain.update({
-      where: { id },
-      data: updateData,
-      include: {
-        site: {
-          select: {
-            id: true,
-            name: true,
-            client: {
-              select: { id: true, name: true },
+    // One transaction: the primary handover, the domain change and the fetch requests for the sites it touches (images,
+    // project 976f672f; spec 2.6: a domain becoming or stopping being a primary, or a primary renamed or moved, restamps
+    // the site it now points at and the one it left) commit together or not at all.
+    const domain = await prisma.$transaction(async (tx) => {
+      // If this domain is being set as primary and has a site, unset other primary domains
+      if (data.is_primary && effectiveSiteId) {
+        await tx.domain.updateMany({
+          where: {
+            site_id: effectiveSiteId,
+            is_primary: true,
+            id: { not: id },
+          },
+          data: { is_primary: false },
+        });
+      }
+
+      const updated = await tx.domain.update({
+        where: { id },
+        data: updateData,
+        include: {
+          site: {
+            select: {
+              id: true,
+              name: true,
+              client: {
+                select: { id: true, name: true },
+              },
             },
           },
+          dns_provider: {
+            select: { id: true, name: true },
+          },
         },
-        dns_provider: {
-          select: { id: true, name: true },
-        },
-      },
+      });
+
+      await restampSites(tx, sitesTouchedByDomain(currentDomain, { site_id: updated.site_id, is_primary: updated.is_primary, name: updated.name }));
+      return updated;
     });
 
     return NextResponse.json(formatDomainResponse(domain));

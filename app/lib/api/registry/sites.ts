@@ -127,7 +127,7 @@ export const siteEndpoints: ApiEndpoint[] = [
       },
       {
         method: 'PATCH',
-        summary: 'Update a site, including Troubador publishing config.',
+        summary: 'Update a site, including Troubador publishing config. A url set to a new address stamps image_fetch_requested_at, so the picture fetcher looks again.',
         auth: 'required',
         roles: ['pm', 'admin'],
         bodySchema: [
@@ -243,7 +243,7 @@ export const siteEndpoints: ApiEndpoint[] = [
       },
       {
         method: 'POST',
-        summary: 'Create a new domain.',
+        summary: 'Create a new domain. A new primary domain stamps its site\'s image_fetch_requested_at.',
         auth: 'required',
         roles: ['pm', 'admin'],
         responseExample: { id: 'uuid', name: 'string', site_id: 'uuid', created_at: 'ISO-8601' },
@@ -278,7 +278,7 @@ export const siteEndpoints: ApiEndpoint[] = [
       },
       {
         method: 'PATCH',
-        summary: 'Update a domain.',
+        summary: 'Update a domain. A domain becoming or stopping being a primary, or a primary renamed or moved, stamps image_fetch_requested_at on the site it points at and the one it left.',
         auth: 'required',
         roles: ['pm', 'admin'],
         responseExample: { id: 'uuid', name: 'string', updated_at: 'ISO-8601' },
