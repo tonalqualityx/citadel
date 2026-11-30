@@ -5,6 +5,8 @@ import { Settings, Palette, Bell, Type, Check, Loader2, Camera, User, Key, Messa
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePreferences, useUpdatePreferences } from '@/lib/hooks/use-preferences';
 import { useAuth } from '@/lib/hooks/use-auth';
+import { homeFeaturesOn, type HomeViewValue } from '@/lib/home/view';
+import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { applyTheme, type Theme } from '@/lib/utils/theme';
 import { apiClient } from '@/lib/api/client';
 import { Avatar } from '@/components/ui/avatar';
@@ -246,7 +248,16 @@ export default function GuildPage() {
             title="First screen"
             description="Which screen opens first. Home screen also hides the bell, folds the sidebar behind Menu, and quiets mentions from Bast and other bots."
           >
-            <div className="grid grid-cols-2 gap-4">
+            <div className={`grid gap-4 ${user?.id === MIKE_USER_ID ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {user?.id === MIKE_USER_ID && (
+                <FirstScreenOption
+                  value="quest"
+                  current={preferences?.home_view || 'overlook'}
+                  onChange={(value) => updatePreferences.mutate({ home_view: value })}
+                  title="Quest Board"
+                  isPending={updatePreferences.isPending}
+                />
+              )}
               <FirstScreenOption
                 value="home"
                 current={preferences?.home_view || 'overlook'}
@@ -262,7 +273,7 @@ export default function GuildPage() {
                 isPending={updatePreferences.isPending}
               />
             </div>
-            {preferences?.home_view === 'home' && <LearnedCard />}
+            {homeFeaturesOn(preferences?.home_view) && <LearnedCard />}
           </SettingsCard>
         )}
 
@@ -409,9 +420,9 @@ function FirstScreenOption({
   title,
   isPending,
 }: {
-  value: 'overlook' | 'home';
+  value: HomeViewValue;
   current: string;
-  onChange: (value: 'overlook' | 'home') => void;
+  onChange: (value: HomeViewValue) => void;
   title: string;
   isPending: boolean;
 }) {

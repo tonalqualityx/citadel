@@ -26,7 +26,10 @@ vi.mock('@/components/domain/dashboard/tech-overlook', () => ({
 vi.mock('@/components/domain/dashboard/pm-overlook', () => ({ PmOverlook: () => null }));
 vi.mock('@/components/domain/dashboard/admin-overlook', () => ({ AdminOverlook: () => null }));
 vi.mock('@/components/domain/home/HomeScreen', () => ({
-  HomeScreen: () => <div>home-screen</div>,
+  HomeScreen: ({ initialTile }: { initialTile?: string | null }) => <div>home-screen{initialTile ? ` tile=${initialTile}` : ''}</div>,
+}));
+vi.mock('@/components/domain/quest-board/QuestHome', () => ({
+  QuestHome: () => <div>quest-board</div>,
 }));
 
 import DashboardRoute from '../page';
@@ -79,6 +82,44 @@ describe('/dashboard switch', () => {
     render(<DashboardRoute />);
     expect(await screen.findByText('overlook-screen')).toBeTruthy();
     expect(screen.queryByText('home-screen')).toBeNull();
+  });
+
+  // Quest Board home switch (task 5a0a0348; spec 3.19).
+  it('shows the Quest Board when home_view is quest', async () => {
+    h.prefs = { data: { preferences: { home_view: 'quest' } }, isLoading: false, isError: false };
+    render(<DashboardRoute />);
+    expect(await screen.findByText('quest-board')).toBeTruthy();
+    expect(screen.queryByText('overlook-screen')).toBeNull();
+    expect(screen.queryByText(/home-screen/)).toBeNull();
+  });
+
+  it('opens the Overlook for quest plus ?view=overlook', async () => {
+    h.prefs = { data: { preferences: { home_view: 'quest' } }, isLoading: false, isError: false };
+    h.search = new URLSearchParams('view=overlook');
+    render(<DashboardRoute />);
+    expect(await screen.findByText('overlook-screen')).toBeTruthy();
+    expect(screen.queryByText('quest-board')).toBeNull();
+  });
+
+  it('opens today\'s HomeScreen for quest plus ?view=home, on the tile the link names', async () => {
+    h.prefs = { data: { preferences: { home_view: 'quest' } }, isLoading: false, isError: false };
+    h.search = new URLSearchParams('view=home&tile=triage');
+    render(<DashboardRoute />);
+    expect(await screen.findByText('home-screen tile=triage')).toBeTruthy();
+    expect(screen.queryByText('quest-board')).toBeNull();
+  });
+
+  it('never shows the Quest Board to a user on overlook or home, whatever the link says', async () => {
+    for (const home_view of ['overlook', 'home'] as const) {
+      for (const q of ['', 'view=home', 'view=quest']) {
+        h.prefs = { data: { preferences: { home_view } }, isLoading: false, isError: false };
+        h.search = new URLSearchParams(q);
+        const { unmount } = render(<DashboardRoute />);
+        expect(await screen.findByText(home_view === 'overlook' ? 'overlook-screen' : /home-screen/)).toBeTruthy();
+        expect(screen.queryByText('quest-board')).toBeNull();
+        unmount();
+      }
+    }
   });
 
   it('sends the person to the Overlook when preferences are still loading after 3 seconds', () => {

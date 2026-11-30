@@ -16,6 +16,7 @@
 import { prisma } from '@/lib/db/prisma';
 import type { Prisma } from '@prisma/client';
 import { OWED_REPLY_KIND, type Govern } from './govern';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 export const OWED_SEND_ACTION = 'send_draft';
 export const OWED_HOLD_MS = 10 * 60 * 1000;
@@ -37,7 +38,7 @@ export async function owedSwitchOn(db: Db, userId: string): Promise<boolean> {
   const u = await db.user.findUnique({ where: { id: userId }, select: { role: true, is_active: true } });
   if (!u || u.role !== 'admin' || !u.is_active) return false;
   const pref = await db.userPreference.findUnique({ where: { user_id: userId }, select: { home_view: true } });
-  return pref?.home_view === 'home';
+  return homeFeaturesOn(pref?.home_view);
 }
 
 export function owedThreadKey(g: Pick<OwedGovern, 'account' | 'thread_id'>): string {

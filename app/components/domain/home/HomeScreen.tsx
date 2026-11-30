@@ -8,7 +8,7 @@ import { TaskPeekProvider, useTaskPeek } from '@/lib/contexts/task-peek-context'
 import { HomeProjectDrawer } from './HomeProjectDrawer';
 import { useOracleProjects, type OracleProjectCard } from '@/lib/hooks/use-oracle-projects';
 import { useHome, useHomeAct, useHomeChecklist, useHomeItemAction, useHomeReconcile, useHomeRule, useHomeUndo } from '@/lib/hooks/use-home';
-import type { HomeActRequest, HomeActResponse, HomeItem, HomeItemAction, HomeResponse, HomeTileId, HomeTodayActRequest } from '@/lib/home/types';
+import { HOME_TILE_ORDER, type HomeActRequest, type HomeActResponse, type HomeItem, type HomeItemAction, type HomeResponse, type HomeTileId, type HomeTodayActRequest } from '@/lib/home/types';
 import { HomeRefreshButton } from './HomeRefreshButton';
 import { TileStrip } from './TileStrip';
 import { ItemList } from './ItemList';
@@ -52,16 +52,21 @@ import {
   type ListRow,
 } from './home-screen-logic';
 
-/** Mike's home screen. Takes no props; /dashboard renders <HomeScreen />. */
-export function HomeScreen() {
+/** The tile a link names (/dashboard?view=home&tile=triage, task 5a0a0348), or today for anything else. */
+export function initialHomeTile(raw: string | null | undefined): HomeTileId {
+  return raw && (HOME_TILE_ORDER as readonly string[]).includes(raw) ? (raw as HomeTileId) : 'today';
+}
+
+/** Mike's home screen. /dashboard renders <HomeScreen />, with the tile a link names when it names one. */
+export function HomeScreen({ initialTile }: { initialTile?: string | null } = {}) {
   return (
     <TaskPeekProvider>
-      <HomeScreenInner />
+      <HomeScreenInner initialTile={initialHomeTile(initialTile)} />
     </TaskPeekProvider>
   );
 }
 
-function HomeScreenInner() {
+function HomeScreenInner({ initialTile }: { initialTile: HomeTileId }) {
   const { data, isLoading, isError, refetch } = useHome();
   const projectsQuery = useOracleProjects();
   const { openTaskPeek } = useTaskPeek();
@@ -76,7 +81,7 @@ function HomeScreenInner() {
   const wrong = useHomeUndo({ doneText: 'Hidden. Bast will not change that task from your mail for 90 days.', wrong: true });
   const reconcile = useHomeReconcile();
 
-  const [tile, setTile] = React.useState<HomeTileId>('today');
+  const [tile, setTile] = React.useState<HomeTileId>(initialTile);
   // undefined = nothing chosen yet (open the tile's first row); null = nothing to open.
   // `index` is where it sat, so a removed row hands the card to the row now in its place.
   const [chosen, setChosen] = React.useState<Chosen | undefined>(undefined);

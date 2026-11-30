@@ -5,7 +5,7 @@ import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
 import boardFixture from './board-states.fixture.json';
 
 /**
- * The four Quest Board versions (task e9886593) drawn from one board that holds every card state. Each must show the board
+ * Mike's Quest Board home, The Arcade (tasks e9886593 and 5a0a0348), drawn from one board that holds every card state. It must show the board
  * in Bast's order, every card the same size, the emergency first with Handled and Not an emergency, a finished card under
  * its finisher, the four tiles and the calendar with its meeting link, and no stock rounded corner or edge stripe on a card.
  */
@@ -38,18 +38,15 @@ vi.mock('@/lib/hooks/use-quest-board', () => ({
 vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: '3ecfb7be-20bb-43cb-9b4d-31c44337dc81' }, isLoading: false }) }));
 vi.mock('@/lib/hooks/use-home', () => ({ postHomeSend: vi.fn() }));
 
-import { QuestHome as A } from '../a/QuestHome';
-import { QuestHome as B } from '../b/QuestHome';
-import { QuestHome as C } from '../c/QuestHome';
-import { QuestHome as D } from '../d/QuestHome';
+import { QuestHome as C } from '../QuestHome';
 
-const VERSIONS = { a: A, b: B, c: C, d: D } as const;
+const VERSIONS = { c: C } as const;
 
 function heightTokens(className: string): string {
   return (className.match(/(^|\s)((?:[a-z]+:)?h-\[[^\]]+\])/g) ?? []).map((t) => t.trim()).sort().join(' ');
 }
 
-describe.each(Object.entries(VERSIONS))('Quest Board version %s', (slug, QuestHome) => {
+describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcade)', (slug, QuestHome) => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -107,14 +104,6 @@ describe.each(Object.entries(VERSIONS))('Quest Board version %s', (slug, QuestHo
 });
 
 describe('the battle bar', () => {
-  it('The Ring shows the work pushing the shadow back in the shared minutes', () => {
-    render(<B />);
-    const bar = screen.getByRole('progressbar');
-    expect(bar.getAttribute('aria-valuenow')).toBe(String(board.battle.done_minutes));
-    expect(bar.getAttribute('aria-valuemax')).toBe(String(board.battle.goal_minutes));
-    expect(screen.getByText(`${board.battle.goal_minutes - board.battle.done_minutes} minutes of shadow left`)).toBeTruthy();
-  });
-
   it('The Arcade shows Reshi against the Backlog with the minutes left to win', () => {
     render(<C />);
     expect(screen.getByText('THE BACKLOG')).toBeTruthy();

@@ -1,16 +1,18 @@
 'use client';
 
-import { Building2, FileText, Globe, Mail, ShieldAlert, type LucideIcon } from 'lucide-react';
+import * as React from 'react';
+import { Building2, FileText, Mail, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { ENTITY_ICONS } from '@/components/ui/entity-image';
 import type { QuestPicture as QuestPictureData } from '@/lib/quest-board/types';
 import { cn } from '@/lib/utils/cn';
 
 /**
  * A card's picture by the fallback chain the server already resolved (spec 3.10): site logo, client logo, site thumbnail,
- * else an icon on the client's tint. Square, as every Indelible box is. The icon set is closed: an unknown name draws the
- * building, so a new name from the server never breaks a card.
+ * else an icon on the client's tint. Square, as every Indelible box is. The icons are the logos project's list plus the
+ * board's own few; an unknown name, or an image that fails to load, draws the building, so a card never breaks.
  */
 
-const ICONS: Record<string, LucideIcon> = { Building2, Globe, Mail, FileText, ShieldAlert };
+const ICONS: Record<string, LucideIcon> = { ...ENTITY_ICONS, Mail, FileText, ShieldAlert };
 
 export interface QuestPictureProps {
   picture: QuestPictureData;
@@ -22,15 +24,23 @@ export interface QuestPictureProps {
 
 export function QuestPicture({ picture, className, iconClassName, ground = 'light' }: QuestPictureProps) {
   const src = ground === 'dark' ? picture.url_dark ?? picture.url : picture.url;
-  if (src) {
+  const [broken, setBroken] = React.useState(false);
+  React.useEffect(() => setBroken(false), [src]);
+  if (src && !broken) {
     return (
       <span className={cn('relative flex shrink-0 items-center justify-center overflow-hidden bg-surface', className)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- logos come from many hosts at small sizes */}
-        <img src={src} alt={picture.alt} className="h-full w-full object-contain" loading="lazy" />
+        <img
+          src={src}
+          alt={picture.alt}
+          className={cn('h-full w-full', picture.kind === 'site_thumbnail' ? 'object-cover' : 'object-contain')}
+          loading="lazy"
+          onError={() => setBroken(true)}
+        />
       </span>
     );
   }
-  const Icon = ICONS[picture.icon ?? ''] ?? Building2;
+  const Icon = (!broken && ICONS[picture.icon ?? '']) || Building2;
   return (
     <span
       className={cn('flex shrink-0 items-center justify-center text-text-main', className)}

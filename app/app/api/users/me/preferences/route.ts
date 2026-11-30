@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, AuthError } from '@/lib/api/errors';
 import { z } from 'zod';
+import { isQuestBoardOwner } from '@/lib/quest-board/owner';
 
 const updatePreferencesSchema = z.object({
   naming_convention: z.enum(['awesome', 'standard']).optional(),
@@ -13,8 +14,9 @@ const updatePreferencesSchema = z.object({
   // Clarity Phase 3 (Reckoning, spec Q9/G10) — Today's energy filter chip, persisted
   // cross-device same as today_view above.
   energy_filter: z.enum(['all', 'low_energy', 'deep_work']).optional(),
-  // Home screen Slice 1: which first screen /dashboard renders. 'home' is admin-only.
-  home_view: z.enum(['overlook', 'home']).optional(),
+  // Home screen Slice 1: which first screen /dashboard renders. 'home' is admin-only; 'quest' (the Quest Board, task
+  // 5a0a0348) is the owner's only.
+  home_view: z.enum(['overlook', 'home', 'quest']).optional(),
   // Automatic time tracking (Mike, 2026-11-26): the designer portal starts this person's timer only while on.
   auto_time_tracking: z.boolean().optional(),
   // Recurring work tab: which groups this person collapsed, kept across devices.
@@ -39,8 +41,10 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    // Only an admin can be on the home screen, whatever is stored.
-    const stored = preferences && auth.role !== 'admin' ? { ...preferences, home_view: 'overlook' as const } : preferences;
+    // Only an admin can be on the home screen, and only the owner on the Quest Board, whatever is stored.
+    let stored = preferences;
+    if (stored && auth.role !== 'admin') stored = { ...stored, home_view: 'overlook' as const };
+    else if (stored?.home_view === 'quest' && !isQuestBoardOwner(auth.userId)) stored = { ...stored, home_view: 'home' as const };
 
     // Return defaults if no preferences exist
     return NextResponse.json({
@@ -69,6 +73,9 @@ export async function PATCH(request: NextRequest) {
 
     if (validated.home_view === 'home' && auth.role !== 'admin') {
       throw new AuthError('Only an admin can turn on the home screen', 403);
+    }
+    if (validated.home_view === 'quest' && (auth.role !== 'admin' || !isQuestBoardOwner(auth.userId))) {
+      throw new AuthError('The Quest Board is not available for this user', 403);
     }
 
     // Upsert preferences

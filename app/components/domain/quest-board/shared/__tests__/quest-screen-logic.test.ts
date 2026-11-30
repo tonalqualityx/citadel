@@ -10,7 +10,6 @@ import {
   finisherEntryFor,
   formatMoneyShort,
   isExternalHref,
-  isQuestVersion,
   splitActions,
   type CalendarEvent,
 } from '../quest-screen-logic';
@@ -115,12 +114,6 @@ describe('battle and tally', () => {
 });
 
 describe('small helpers', () => {
-  it('knows the four version slugs and nothing else', () => {
-    expect(['a', 'b', 'c', 'd'].every(isQuestVersion)).toBe(true);
-    expect(isQuestVersion('e')).toBe(false);
-    expect(isQuestVersion('')).toBe(false);
-  });
-
   it('opens outside addresses in a new tab and keeps in-app paths in the app', () => {
     expect(isExternalHref('https://example.com')).toBe(true);
     expect(isExternalHref('/tasks/1')).toBe(false);

@@ -8,6 +8,7 @@ import { BastChatProvider, BastChatSplitColumn, useBastChatShell } from '@/compo
 import { NORMAL_WIDTH_CSS } from '@/components/domain/bast-chat/chat-width';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { cn } from '@/lib/utils/cn';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 /**
  * The staff shell. For a user whose home_view is 'home' the sidebar is folded behind a Menu button
@@ -32,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function AppShellInner({ children }: { children: ReactNode }) {
   const { data } = usePreferences();
-  const home = data?.preferences?.home_view === 'home';
+  const home = homeFeaturesOn(data?.preferences?.home_view);
   const { mode, columnRef, width, setReservedLeft } = useBastChatShell();
   const split = mode === 'split';
   const columns = `minmax(0, 1fr) ${width.css}`;

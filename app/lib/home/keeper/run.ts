@@ -27,6 +27,7 @@ import { planKeeper } from './plan';
 import { applyArcs, loadArcSwitches, planArcs, type ArcPlan } from './arcs';
 import { catchUpClosures } from '@/lib/work/ask-closure';
 import { syncSendEvidence } from '@/lib/work/evidence-writers';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 const HOUR_MS = 3_600_000;
 /** A run row left unfinished this long may be taken over. */
@@ -54,7 +55,7 @@ export async function ownerOnHome(db: HomeDb, ownerId: string): Promise<{ ok: bo
     select: { is_active: true, role: true, preferences: { select: { home_view: true, timezone: true } } },
   });
   const pref = user?.preferences;
-  const ok = !!user && user.is_active && user.role === 'admin' && pref?.home_view === 'home';
+  const ok = !!user && user.is_active && user.role === 'admin' && homeFeaturesOn(pref?.home_view);
   return { ok, timezone: pref?.timezone || DEFAULT_DISPLAY_TIMEZONE };
 }
 

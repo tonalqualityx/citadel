@@ -8,10 +8,10 @@ import { QUEST_COPY, QUEST_SCREEN_COPY } from '@/lib/quest-board/copy';
 import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
 import type { QuestAction, QuestBattle, QuestBoardResponse, QuestCard, QuestSummary } from '@/lib/quest-board/types';
 import { cn } from '@/lib/utils/cn';
-import { FinisherOverlay } from '../../shared/FinisherOverlay';
-import { FONT_STACK } from '../../shared/marks';
-import { QuestPicture } from '../../shared/QuestPicture';
-import { QuestLinkAnchor } from '../../shared/QuestTextAsk';
+import { FinisherOverlay } from './shared/FinisherOverlay';
+import { FONT_STACK } from './shared/marks';
+import { QuestPicture } from './shared/QuestPicture';
+import { QuestLinkAnchor } from './shared/QuestTextAsk';
 import {
   battleLeft,
   battleShare,
@@ -22,12 +22,13 @@ import {
   formatDue,
   formatMoneyShort,
   splitActions,
-} from '../../shared/quest-screen-logic';
-import type { QuestController } from '../../shared/use-quest-controller';
-import { QuestOverlays, useQuestScreen } from '../../shared/use-quest-screen';
+} from './shared/quest-screen-logic';
+import type { QuestController } from './shared/use-quest-controller';
+import { QuestOverlays, useQuestScreen } from './shared/use-quest-screen';
 
 /**
- * Version c, The Arcade (task e9886593). A fighting game screen: Reshi against the Backlog in two health bars, the round
+ * Mike's home screen: The Arcade, the version he picked on 2026-11-29 (built as version c in task e9886593; made his home in
+ * task 5a0a0348, spec 3.19). /dashboard renders it when his home_view is 'quest'. A fighting game screen: Reshi against the Backlog in two health bars, the round
  * timer showing today's free time, a combo counter for cards finished, and the board as a row of character select cards
  * that swipe on a phone. A numbered strip under the row shows the whole board at a glance and jumps to any card. Bold ink
  * outlines, square corners, loud type for labels and plain type for the words he reads.

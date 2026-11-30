@@ -136,7 +136,7 @@ export const userEndpoints: ApiEndpoint[] = [
             notification_bundle: 'boolean',
             today_view: 'list|board',
             energy_filter: 'all|low_energy|deep_work',
-            home_view: 'overlook|home',
+            home_view: 'overlook|home|quest',
             auto_time_tracking: 'boolean',
             recurring_collapsed_groups: 'string[]',
           },

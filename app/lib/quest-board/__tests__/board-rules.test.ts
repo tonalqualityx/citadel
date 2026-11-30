@@ -10,7 +10,7 @@ import { battleFor, GOAL_MIN } from '../battle';
 import { parseBoardRef, buildBoardRef, siteIdOfRef } from '../ref';
 import { sizeWords, restatesCard, stripCardPrefix } from '../copy';
 import { emergencyReasons, isRuleEmergencyTask } from '../rules';
-import { iconPicture, resolvePictures, tintFor } from '../picture';
+import { resolvePictures } from '../picture';
 import { actionsFor, type ActionInput } from '../actions';
 import { carryOrder, sourceFinished } from '../day';
 import { planAct } from '../service';
@@ -221,31 +221,52 @@ describe('rule emergency patterns (spec 3.2; parity with checkin.py and its test
 });
 
 describe('pictures (spec 3.10)', () => {
-  it('falls through to the client icon with a stable tint; Globe for a site-only card', () => {
-    const p = iconPicture({ site_id: null, client_id: U(1), project_id: null }, { client: 'Thermalnetics' });
-    expect(p).toEqual({ kind: 'icon', url: null, url_dark: null, icon: 'Building2', tint: tintFor(U(1)), alt: 'Thermalnetics' });
-    expect(tintFor(U(1))).toBe(tintFor(U(1)));
-    expect(tintFor(U(1))).toMatch(/^--quest-tint-[0-7]$/);
-    expect(iconPicture({ site_id: U(2), client_id: null, project_id: null }, { site: 'acme.com' }).icon).toBe('Globe');
-    expect(iconPicture({ site_id: null, client_id: null, project_id: null }, {})).toMatchObject({ icon: 'Building2', alt: '' });
+  const imageDb = (over: { clients?: unknown[]; sites?: unknown[]; projects?: unknown[] } = {}) => ({
+    client: { findMany: vi.fn().mockResolvedValue(over.clients ?? []) },
+    site: { findMany: vi.fn().mockResolvedValue(over.sites ?? []) },
+    project: { findMany: vi.fn().mockResolvedValue(over.projects ?? []) },
+  });
+  const client = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, is_deleted: false, logo_url: null, logo_dark_url: null, icon: null, ...extra });
+  const site = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, is_deleted: false, client_id: null, logo_url: null, logo_dark_url: null, thumbnail_url: null, ...extra });
+
+  it('uses the logos lookup in Mike\'s order: site logo, client logo, site thumbnail, then an icon on the client tint', async () => {
+    const db = imageDb({
+      clients: [client(U(1), 'Acme', { logo_url: 'https://cdn.example/acme.png', logo_dark_url: 'https://cdn.example/acme-dark.png' }), client(U(3), 'Thermalnetics', { icon: 'Flame' })],
+      sites: [site(U(2), 'acme.com', { client_id: U(1), logo_url: 'https://cdn.example/site.png' }), site(U(4), 'thermal.com', { thumbnail_url: 'https://cdn.example/thumb.png' })],
+    });
+    const pics = await resolvePictures(db as never, [
+      { site_id: U(2), client_id: U(1), project_id: null },
+      { site_id: null, client_id: U(1), project_id: null },
+      { site_id: U(4), client_id: U(3), project_id: null },
+      { site_id: null, client_id: U(3), project_id: null },
+    ]);
+    expect(pics.map((p) => p.kind)).toEqual(['site_logo', 'client_logo', 'site_thumbnail', 'icon']);
+    expect(pics[0]).toMatchObject({ url: 'https://cdn.example/site.png', alt: 'acme.com logo' });
+    expect(pics[1]).toMatchObject({ url: 'https://cdn.example/acme.png', url_dark: 'https://cdn.example/acme-dark.png', alt: 'Acme logo' });
+    expect(pics[3]).toMatchObject({ icon: 'Flame', url: null, alt: 'Thermalnetics icon' });
+    expect(pics[3].tint).toBe(pics[2].tint);
   });
 
-  it('reads names in one batched query per kind, never one per card', async () => {
-    const db = {
-      client: { findMany: vi.fn().mockResolvedValue([{ id: U(1), name: 'Acme' }]) },
-      site: { findMany: vi.fn().mockResolvedValue([{ id: U(2), name: 'acme.com' }]) },
-    };
-    const refs = [
-      { site_id: U(2), client_id: U(1), project_id: null },
+  it('falls through to the building, Globe for a site-only card, and no label for a card with nothing behind it', async () => {
+    const db = imageDb({ clients: [client(U(1), 'Acme')], sites: [site(U(2), 'acme.com')] });
+    const pics = await resolvePictures(db as never, [
       { site_id: null, client_id: U(1), project_id: null },
       { site_id: U(2), client_id: null, project_id: null },
       { site_id: null, client_id: null, project_id: null },
-    ];
-    const pics = await resolvePictures(db as never, refs);
+    ]);
+    expect(pics.map((p) => [p.kind, p.icon, p.alt])).toEqual([['icon', 'Building2', 'Acme icon'], ['icon', 'Globe', 'acme.com icon'], ['icon', 'Building2', '']]);
+  });
+
+  it('reads in one batched query per kind, never one per card, and nothing for an empty board', async () => {
+    const db = imageDb({ clients: [client(U(1), 'Acme')], sites: [site(U(2), 'acme.com', { client_id: U(1) })] });
+    await resolvePictures(db as never, [
+      { site_id: U(2), client_id: U(1), project_id: null },
+      { site_id: null, client_id: U(1), project_id: null },
+      { site_id: U(2), client_id: null, project_id: null },
+    ]);
     expect(db.client.findMany).toHaveBeenCalledTimes(1);
     expect(db.site.findMany).toHaveBeenCalledTimes(1);
-    expect(pics.map((p) => [p.icon, p.alt])).toEqual([['Building2', 'Acme'], ['Building2', 'Acme'], ['Globe', 'acme.com'], ['Building2', '']]);
-    const none = { client: { findMany: vi.fn() }, site: { findMany: vi.fn() } };
+    const none = imageDb();
     expect(await resolvePictures(none as never, [])).toEqual([]);
     expect(none.client.findMany).not.toHaveBeenCalled();
   });

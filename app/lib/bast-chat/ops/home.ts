@@ -29,6 +29,7 @@ import { TRIAGE_ACTIONS, releaseBastCards } from '@/lib/tasks/triage';
 import { TRIAGE_UNDO_HOURS } from '@/lib/tasks/triage-copy';
 import { checkOp, type ReachOrigin } from '../worker-reach';
 import type { OpDef, OpJson, OpRun, OpDb } from './index';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 export type HomeInput = Exclude<HomeActRequest, { action: 'record' }>;
 
@@ -173,7 +174,7 @@ async function prepare(ctx: OpContext, input: HomeInput, origin: ReachOrigin): P
 async function run(ctx: OpContext, input: HomeInput): Promise<OpRun> {
   const db = ctx.db as OpDb;
   const pref = await db.userPreference.findUnique({ where: { user_id: ctx.ownerId }, select: { home_view: true } });
-  if (pref?.home_view !== 'home') throw new ApiError(OFF_TEXT, 409, 'home_off');
+  if (!homeFeaturesOn(pref?.home_view)) throw new ApiError(OFF_TEXT, 409, 'home_off');
   const timezone = await resolveUserTimezone(ctx.ownerId);
   // Today's steps, swap and lighter need today's day row. The screen stores it on its first load of the day; if it has
   // not loaded yet, store the same proposal here before acting (V4).

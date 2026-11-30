@@ -235,3 +235,33 @@ describe('recurring_collapsed_groups', () => {
     expect((await PATCH(patchReq({ recurring_collapsed_groups: Array.from({ length: 101 }, (_, i) => `g${i}`) }))).status).toBe(400);
   });
 });
+
+// Quest Board home switch (task 5a0a0348; spec 2.6): quest is the owner's only.
+describe('home_view quest', () => {
+  const MIKE = '3ecfb7be-20bb-43cb-9b4d-31c44337dc81';
+
+  it('lets the owner choose the Quest Board', async () => {
+    mockRequireAuth.mockResolvedValue({ userId: MIKE, role: 'admin', email: 'mike@example.com' });
+    mockUpsert.mockResolvedValue({ home_view: 'quest' });
+    const res = await PATCH(patchReq({ home_view: 'quest' }));
+    expect(res.status).toBe(200);
+    expect(mockUpsert).toHaveBeenCalledWith(expect.objectContaining({ update: { home_view: 'quest' } }));
+  });
+
+  it('refuses the Quest Board to an admin who is not the owner, and to a non-admin', async () => {
+    for (const auth of [{ userId: 'admin-2', role: 'admin' }, { userId: 'tech-1', role: 'tech' }]) {
+      mockRequireAuth.mockResolvedValue({ ...auth, email: 'x@example.com' });
+      const res = await PATCH(patchReq({ home_view: 'quest' }));
+      expect(res.status).toBe(403);
+    }
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it('answers home for a stored quest on anyone but the owner, and quest for the owner', async () => {
+    mockFindUnique.mockResolvedValue({ home_view: 'quest' });
+    mockRequireAuth.mockResolvedValue({ userId: 'admin-2', role: 'admin', email: 'x@example.com' });
+    expect((await (await GET(new NextRequest('http://localhost:3000/api/users/me/preferences'))).json()).preferences.home_view).toBe('home');
+    mockRequireAuth.mockResolvedValue({ userId: MIKE, role: 'admin', email: 'mike@example.com' });
+    expect((await (await GET(new NextRequest('http://localhost:3000/api/users/me/preferences'))).json()).preferences.home_view).toBe('quest');
+  });
+});

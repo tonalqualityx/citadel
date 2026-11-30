@@ -9,14 +9,6 @@ import { finisherFor } from '@/lib/quest-board/pool/pick';
 import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
 import type { QuestAction, QuestBattle, QuestBoardResponse, QuestCard, QuestSummary } from '@/lib/quest-board/types';
 
-/** The version slugs the preview route serves (spec 3.18). */
-export const QUEST_VERSIONS = ['a', 'b', 'c', 'd'] as const;
-export type QuestVersionSlug = (typeof QUEST_VERSIONS)[number];
-
-export function isQuestVersion(v: string): v is QuestVersionSlug {
-  return (QUEST_VERSIONS as readonly string[]).includes(v);
-}
-
 export interface SplitActions {
   /** Handled and Not an emergency, on an open emergency only. */
   emergency: QuestAction[];

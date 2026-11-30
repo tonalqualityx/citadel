@@ -3,6 +3,7 @@ import { NotificationType, NotificationPriority } from '@prisma/client';
 import { dispatchNotification, DispatchOptions } from './notification-dispatcher';
 import { suppressedForTriage } from './notification-triage-guard';
 import { BOT_USER_IDS } from '@/lib/oracle/projects/gate-constants';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 interface CreateNotificationParams {
   userId: string;
@@ -43,7 +44,7 @@ export async function createNotification(params: CreateNotificationParams) {
       where: { user_id: userId },
       select: { home_view: true },
     });
-    if (pref?.home_view === 'home') return null;
+    if (homeFeaturesOn(pref?.home_view)) return null;
   }
 
   // A triage task is parked for Mike; a contractor hears nothing about it (also enforced under the dispatcher).

@@ -22,6 +22,7 @@ import { SECURITY_TAGS } from '@/lib/home/rules';
 import { appendHomeAction, type HomeDb } from '@/lib/home/state';
 import { notHeldByMike } from './decision';
 import { askDetail, backfillLine, catchupLine, taskClosedLine, taskDetail } from './copy';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 export const WORK_CLOSE_ACTION = 'work_close';
 /** The Undo window on the Handled line. */
@@ -100,7 +101,7 @@ export async function homeOwner(db: HomeDb): Promise<{ id: string; timezone: str
     where: { id: s.owner_user_id },
     select: { is_active: true, role: true, preferences: { select: { home_view: true, timezone: true } } },
   });
-  if (!u || !u.is_active || u.role !== 'admin' || u.preferences?.home_view !== 'home') return null;
+  if (!u || !u.is_active || u.role !== 'admin' || !homeFeaturesOn(u.preferences?.home_view)) return null;
   return { id: s.owner_user_id, timezone: u.preferences?.timezone || DEFAULT_ZONE };
 }
 

@@ -92,7 +92,7 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     expect(a.client).toEqual({ id: clientId, name: `Quest ${tag} Co` });
     expect(a.site?.url).toBe(`https://${tag}.example.test`);
     expect(a.links.map((l) => l.label)).toEqual(['Open the card', 'The site', 'The preview']);
-    expect(a.picture).toMatchObject({ kind: 'icon', icon: 'Building2', alt: `Quest ${tag} Co` });
+    expect(a.picture).toMatchObject({ kind: 'icon', icon: 'Building2', alt: `Quest ${tag} Co icon` }); // the logos lookup labels an icon "<name> icon" (task 5a0a0348)
     expect(a.actions.map((x) => x.id)).toEqual(['accept', 'reject', 'talk', 'not_today', 'tomorrow']);
     const n = card(b, noteN)!;
     expect(n).toMatchObject({ title: 'Call Dan back', minutes: 5, size_words: 'A few minutes', client: null });

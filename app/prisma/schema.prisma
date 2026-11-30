@@ -5471,9 +5471,12 @@ model DesignTrackAsset {
 
 // Home screen (specs/home-build-plan.md, Slice 1). Per-user first-screen switch. Default
 // overlook: every user keeps today's Overlook unless their own row says home.
+// quest (task 5a0a0348): /dashboard opens the Quest Board. Set only on the owner's row (Mike); it keeps every Home
+// screen feature that home turns on, so ?view=home still opens today's HomeScreen.
 enum HomeView {
   overlook
   home
+  quest
 }
 
 // Home screen Slice 1: one row per item the home screen has shown or the user has acted on,

@@ -10,8 +10,8 @@ export interface UserPreferences {
   // Clarity Phase 3 (Reckoning, spec Q9/G10) — Today's energy filter chip, persisted
   // cross-device same as today_view above.
   energy_filter: 'all' | 'low_energy' | 'deep_work';
-  // Home screen Slice 1: which first screen /dashboard renders.
-  home_view: 'overlook' | 'home';
+  // Home screen Slice 1: which first screen /dashboard renders. 'quest' is the Quest Board (owner only, task 5a0a0348).
+  home_view: 'overlook' | 'home' | 'quest';
   // Automatic time tracking: the designer portal starts this person's timer when they open a page only while on.
   auto_time_tracking: boolean;
   // Recurring work tab: group labels this person collapsed, plus "__background:open" when the background section is open.

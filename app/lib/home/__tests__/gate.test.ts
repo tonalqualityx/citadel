@@ -42,6 +42,11 @@ describe('requireHomeUser', () => {
     expect(mockPref).toHaveBeenCalledWith({ where: { user_id: 'u1' }, select: { home_view: true } });
   });
 
+  it('passes an admin session whose home_view is quest (the Quest Board keeps the Home routes, task 5a0a0348)', async () => {
+    mockPref.mockResolvedValue({ home_view: 'quest' });
+    await expect(requireHomeUser()).resolves.toEqual(session);
+  });
+
   it('403 for an admin whose home_view is overlook', async () => {
     mockPref.mockResolvedValue({ home_view: 'overlook' });
     expect(await status()).toBe(403);

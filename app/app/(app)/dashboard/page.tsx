@@ -16,6 +16,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { usePreferences } from '@/lib/hooks/use-preferences';
+import { homeFeaturesOn } from '@/lib/home/view';
 
 const LOCAL_STORAGE_KEY = 'dashboard-my-tasks-sort';
 
@@ -108,6 +109,12 @@ const HomeScreen = React.lazy(() =>
   import('@/components/domain/home/HomeScreen').then((m) => ({ default: m.HomeScreen })),
 );
 
+// The Quest Board (task 5a0a0348; spec 3.19): The Arcade, Mike's pick of 2026-11-29. Only the owner's row can say quest;
+// the preferences route answers home for anyone else, and the board's own routes answer 404 to anyone but him.
+const QuestHome = React.lazy(() =>
+  import('@/components/domain/quest-board/QuestHome').then((m) => ({ default: m.QuestHome })),
+);
+
 function RouteSpinner() {
   return (
     <div className="flex items-center justify-center min-h-[50vh]">
@@ -136,14 +143,23 @@ function DashboardSwitch() {
   // Neutral loading state until the preference is known, so nobody sees the wrong screen flash.
   if (!mounted || isLoading) return <RouteSpinner />;
 
-  if (data?.preferences?.home_view === 'home' && searchParams?.get('view') !== 'overlook') {
+  const homeView = data?.preferences?.home_view;
+  const view = searchParams?.get('view') ?? null;
+  // ?view=overlook always opens the Overlook. For a Home screen user (home or quest), ?view=home opens today's
+  // HomeScreen, on the tile a link names (?tile=triage); with no override, quest opens the Quest Board.
+  if (view === 'overlook' || !homeFeaturesOn(homeView)) return <OverlookPage />;
+  if (homeView === 'quest' && view !== 'home') {
     return (
       <React.Suspense fallback={<RouteSpinner />}>
-        <HomeScreen />
+        <QuestHome />
       </React.Suspense>
     );
   }
-  return <OverlookPage />;
+  return (
+    <React.Suspense fallback={<RouteSpinner />}>
+      <HomeScreen initialTile={searchParams?.get('tile') ?? null} />
+    </React.Suspense>
+  );
 }
 
 export default function DashboardRoute() {
