@@ -124,7 +124,7 @@ export async function PATCH(
       auth,
       request.headers,
       await guardChatTaskBody(auth, 'PATCH', rawBody, existingTask),
-      { id, status: existingTask.status, project_id: existingTask.project_id ?? null, tags: existingTask.tags ?? [], assignee_id: existingTask.assignee_id ?? null, updated_at: existingTask.updated_at ?? null, requested_by_contact_id: existingTask.requested_by_contact_id ?? null, client_visible: existingTask.client_visible ?? null, staging_preview_url: existingTask.staging_preview_url ?? null, approved: existingTask.approved ?? null, client_approved_at: existingTask.client_approved_at ?? null },
+      { id, status: existingTask.status, project_id: existingTask.project_id ?? null, tags: existingTask.tags ?? [], assignee_id: existingTask.assignee_id ?? null, created_by_id: existingTask.created_by_id ?? null, updated_at: existingTask.updated_at ?? null, requested_by_contact_id: existingTask.requested_by_contact_id ?? null, client_visible: existingTask.client_visible ?? null, staging_preview_url: existingTask.staging_preview_url ?? null, approved: existingTask.approved ?? null, client_approved_at: existingTask.client_approved_at ?? null },
     );
     const chatConversation = await chatConversationFor(auth, request.headers, 'PATCH');
 

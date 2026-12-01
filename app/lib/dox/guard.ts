@@ -24,7 +24,7 @@ import type { PrismaClient } from '@prisma/client';
 import { ApiError } from '@/lib/api/errors';
 import type { AuthPayload } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
-import { BAST_USER_ID, BOT_USER_IDS } from '@/lib/oracle/projects/gate-constants';
+import { BAST_USER_ID, BOT_USER_IDS, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { LOOKS_DONE_TAG } from '@/lib/tasks/looks-done';
 import { FROM_TRIAGE_TAG, PM_RELEASE_TAG } from '@/lib/tasks/triage-kind';
 import { isShownInPortal, renderedFieldsTouched } from '@/lib/portal/client-rendered';
@@ -200,6 +200,18 @@ export async function requireLiveProject(projectId: unknown, db: Db = prisma): P
 /** The statuses a card is in while Dox works it: released (not_started) or picked up (in_progress). */
 export const DOX_CARD_STATUSES = ['not_started', 'in_progress'] as const;
 
+/** The open statuses a task Dox filed for Mike can be closed from: anything but Triage, done and abandoned. */
+export const DOX_MIKE_TASK_CLOSABLE_STATUSES = ['not_started', 'in_progress', 'blocked', 'review'] as const;
+
+/**
+ * A task Dox filed for Mike: created by Dox's user and assigned to Mike. When its cause is gone Dox marks it done himself, so it leaves Mike's
+ * list without Mike or another key closing it (handbook 12c; Mike, 2026-12-01, "Yes, do it" on the Bedrock documentation project report).
+ * Only the status, only to done: Mike's other tasks, a staff task and another agent's task stay closed to Dox.
+ */
+export function doxFiledForMike(existing: Pick<DoxTaskHead, 'created_by_id' | 'assignee_id'>): boolean {
+  return existing.created_by_id === DOX_USER_ID && existing.assignee_id === MIKE_USER_ID;
+}
+
 /** The card header's id, or null. */
 export function doxCardOf(headers: Hdrs): string | null {
   return uuidHeader(headers, DOX_CARD_HEADER);
@@ -299,6 +311,8 @@ export interface DoxTaskHead {
   project_id: string | null;
   tags: string[];
   assignee_id?: string | null;
+  /** Who filed the task. Dox closes a task he filed for Mike once its cause is gone (doxFiledForMike). Left out, the task counts as not his. */
+  created_by_id?: string | null;
   updated_at?: Date | string | null;
   /** What the portal's own visibility rules read (lib/portal/visibility.ts). Left out, the task counts as not shown. */
   requested_by_contact_id?: string | null;
@@ -502,7 +516,8 @@ export async function holdIsDead(db: Db, task: { id: string; project_id: string 
 
 /**
  * PATCH /api/tasks/:id as Dox. Allowed: assignee, due date, blockers (on a task that is not started or blocked), take a dead session hold or
- * needs-pm-release off, hand a bot-held task with a dead hold back to not_started, and the looks-done tag on a Triage card. Returns the body to
+ * needs-pm-release off, hand a bot-held task with a dead hold back to not_started, the looks-done tag on a Triage card, and mark done a task he
+ * filed for Mike (the status alone). Returns the body to
  * hand to the patch (tags_add and tags_remove become `tags`).
  */
 export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: unknown, existing: DoxTaskHead, db: Db = prisma): Promise<Record<string, unknown>> {
@@ -545,6 +560,13 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
     refuse('needs-pm-release comes off only a card that was released from Triage.', 'dox_tag_closed');
   }
 
+  // A task Dox filed for Mike whose cause is gone: Dox marks it done, and that is all he does to it. It needs no project in play or card pass,
+  // because the task is his own filing; the body is the status alone so nothing else of Mike's task changes.
+  if (body.status === 'done' && Object.keys(body).length === 1 && doxFiledForMike(existing)) {
+    if (!(DOX_MIKE_TASK_CLOSABLE_STATUSES as readonly string[]).includes(existing.status)) refuse(`Dox does not close a task that is ${existing.status}.`, 'dox_status_closed');
+    return { status: 'done' };
+  }
+
   // The project binding: a task of a project is Dox's only inside the project in play (live, open pass). A card with no project is Dox's only
   // when it was released from Triage (tag from-triage).
   if (existing.project_id) {
@@ -579,7 +601,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   const ownSetupCard = !!existing.project_id && existing.tags.includes(FROM_TRIAGE_TAG) && existing.assignee_id === DOX_USER_ID;
 
   if (body.status === 'done') {
-    if (!cardPass && !ownSetupCard) refuse('Dox marks done only his own released card: one with no project through a live card pass on it (x-dox-card), or the setup card of the project in play (released from Triage and assigned to Dox).', 'dox_status_closed');
+    if (!cardPass && !ownSetupCard) refuse('Dox marks done only his own released card (one with no project through a live card pass on it, x-dox-card, or the setup card of the project in play), or a task he filed for Mike, with the status alone.', 'dox_status_closed');
     if (!(DOX_CARD_STATUSES as readonly string[]).includes(existing.status)) refuse(`Dox does not close a card that is ${existing.status}.`, 'dox_status_closed');
   } else if (body.status !== undefined) {
     if (body.status !== 'not_started' || existing.status !== 'in_progress') refuse('Dox can only return an in_progress task to not_started.', 'dox_status_closed');

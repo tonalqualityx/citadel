@@ -241,6 +241,44 @@ describe.skipIf(!SCRATCH)('Dox slice 3 (real database)', () => {
     });
   });
 
+  describe('B2. a task Dox filed for Mike, once its cause is gone', () => {
+    it('Dox marks done a task he created for Mike, with the status alone, and nothing else of anyone\'s', async () => {
+      const proj = await fx.mkProject('Mike task project', { status: 'ready' });
+      const forMike = (title: string, extra: Record<string, unknown> = {}) =>
+        fx.mkTask(title, { status: 'not_started', created_by_id: DOX_USER_ID, assignee_id: MIKE_USER_ID, tags: ['from-dox'], client_id: fx.clientId, ...extra });
+      as(dox());
+      // his own filing for Mike: no project, and inside a project with no pass open; blocked and in review close too
+      const loose = await forMike('Dox question, no project');
+      const inProject = await forMike('Dox question, in a project', { project_id: proj, status: 'blocked' });
+      const inReview = await forMike('Dox question, in review', { status: 'review' });
+      for (const t of [loose, inProject, inReview]) {
+        const r = await json(await patchTask(call({}, { status: 'done' }, 'PATCH'), idParams(t)));
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        expect((await row(t)).status).toBe('done');
+      }
+      // the status alone: nothing else of Mike's task, and no other status
+      const extra = await forMike('Done plus a field');
+      expect((await json(await patchTask(call({}, { status: 'done', due_date: new Date().toISOString() }, 'PATCH'), idParams(extra)))).status).toBe(403);
+      expect((await json(await patchTask(call({}, { status: 'abandoned' }, 'PATCH'), idParams(extra)))).status).toBe(403);
+      expect((await json(await patchTask(call({}, { assignee_id: staff }, 'PATCH'), idParams(extra)))).status).toBe(403);
+      expect((await row(extra)).status).toBe('not_started');
+      // a closed one stays closed
+      const abandoned = await forMike('Already abandoned', { status: 'abandoned' });
+      expect((await json(await patchTask(call({}, { status: 'done' }, 'PATCH'), idParams(abandoned)))).body.code).toBe('dox_status_closed');
+      // still 403: a Mike task somebody else filed, a staff task and a Bast task (even ones Dox filed), inside or outside a project
+      const mikesOwn = await forMike('Mike filed this', { created_by_id: MIKE_USER_ID });
+      const bastFiled = await forMike('Bast filed this', { created_by_id: BOT_ID, project_id: proj });
+      const staffTask = await forMike('A staff task Dox filed', { assignee_id: staff });
+      const bastTask = await forMike('A Bast task Dox filed', { assignee_id: BOT_ID });
+      const staffInProject = await forMike('A staff task in a project', { assignee_id: staff, project_id: proj });
+      for (const t of [mikesOwn, bastFiled, staffTask, bastTask, staffInProject]) {
+        const r = await json(await patchTask(call({}, { status: 'done' }, 'PATCH'), idParams(t)));
+        expect(r.status, JSON.stringify(r.body)).toBe(403);
+        expect((await row(t)).status).not.toBe('done');
+      }
+    });
+  });
+
   describe('C. a card left in_progress by a crashed pass can be resumed', () => {
     it('a live setup pass opens on a project whose released card is already in_progress, and a card pass opens on an in_progress card', async () => {
       const p = await fx.mkProject('Crashed setup', { status: 'ready' });

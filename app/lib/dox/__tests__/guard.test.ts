@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api/errors';
 import {
   DOX_PROJECT_HEADER,
   checkCreateTags,
+  doxFiledForMike,
   doxProjectOf,
   guardDoxComment,
   guardDoxProjectCreate,
@@ -17,7 +18,8 @@ import {
   mayReadSnapshot,
   requireObject,
 } from '../guard';
-import { authorLabel, isDoxLaneValue } from '../identity';
+import { DOX_USER_ID, authorLabel, isDoxLaneValue } from '../identity';
+import { BAST_USER_ID, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 
 // The rules that need the database (the project in play, the open pass, assignees, hold state) are covered through the real routes in
 // dox.integration.test.ts and dox-escapes.integration.test.ts. This file holds the pure parts.
@@ -101,6 +103,18 @@ describe('Dox guard: pure checks', () => {
       expect(status(() => checkCreateTags([bad])), bad).toEqual({ status: 403, code: 'dox_tag_closed' });
     }
     expect(status(() => checkCreateTags(['repo:a', 'repo:b']))).toEqual({ status: 403, code: 'dox_tag_closed' });
+  });
+  it('a task Dox filed for Mike closes with the status alone, no project in play needed; nobody else\'s task does', async () => {
+    const dox = { lane: 'dox' };
+    expect(doxFiledForMike({ created_by_id: DOX_USER_ID, assignee_id: MIKE_USER_ID })).toBe(true);
+    for (const t of [{ created_by_id: MIKE_USER_ID, assignee_id: MIKE_USER_ID }, { created_by_id: DOX_USER_ID, assignee_id: BAST_USER_ID }, { created_by_id: DOX_USER_ID, assignee_id: null }, { assignee_id: MIKE_USER_ID }]) {
+      expect(doxFiledForMike(t), JSON.stringify(t)).toBe(false);
+    }
+    const head = { status: 'blocked', project_id: P, tags: ['from-dox'], created_by_id: DOX_USER_ID, assignee_id: MIKE_USER_ID };
+    expect(await guardDoxTaskPatch(dox, hdr(), { status: 'done' }, head)).toEqual({ status: 'done' });
+    for (const s of ['done', 'abandoned', 'triage']) {
+      await expect(guardDoxTaskPatch(dox, hdr(), { status: 'done' }, { ...head, status: s }), s).rejects.toMatchObject({ statusCode: 403 });
+    }
   });
   it('a comment is internal; a client-visible one or a client question is refused', () => {
     expect(guardDoxComment({ lane: 'dox' }, {})).toEqual({ is_internal: true });
