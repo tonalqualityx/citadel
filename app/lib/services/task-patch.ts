@@ -1,3 +1,4 @@
+import { requestDoxReviewIfProjectFinished } from '@/lib/dox/project-close';
 import { carryCardIntoProject } from '@/lib/tasks/project-brief';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
@@ -278,6 +279,8 @@ async function afterStatusChange(
   // the status write is already saved, and the nightly catch-up closes anything this misses.
   if (newStatus === 'done' || newStatus === 'abandoned') {
     await closeAsksForTask(prisma, task.id, newStatus).catch((e) => console.error('closeAsksForTask failed', task.id, e));
+    // The project's last open task just closed: Dox reviews the project the same day (best effort).
+    await requestDoxReviewIfProjectFinished(prisma, task.id, newStatus).catch((e) => console.error('requestDoxReviewIfProjectFinished failed', task.id, e));
   }
 
   // Clarity Phase 7 — the completion-nudge hook: closing a task that has an
