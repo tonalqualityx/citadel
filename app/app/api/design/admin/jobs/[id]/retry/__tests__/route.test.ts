@@ -52,7 +52,7 @@ describe('POST /api/design/admin/jobs/:id/retry', () => {
     expect(body.job).toMatchObject({ id: JOB, status: 'queued', attempts: 0, claimed_by: null, error: 'ImportError: x' });
     const upd = tx.designJob.updateMany.mock.calls[0][0];
     expect(upd.where).toEqual({ id: JOB, status: 'failed' });
-    expect(upd.data).toEqual({ status: 'queued', attempts: 0, claimed_by: null, lease_until: null, finished_at: null, not_before: null });
+    expect(upd.data).toEqual({ status: 'queued', attempts: 0, failed_errors: [], claimed_by: null, lease_until: null, finished_at: null, not_before: null });
     expect(upd.data).not.toHaveProperty('error');
     expect(tx.task.update.mock.calls[0][0].data.tags).toEqual(['design-job:provision']);
     const comment = tx.comment.create.mock.calls[0][0].data;

@@ -10,7 +10,7 @@ vi.mock('@/lib/auth/middleware', () => ({ requireAuth: vi.fn() }));
 import { requireAuth } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
 import { DESIGN_WORKER_SERVICE_EMAIL } from '@/lib/design/helpers';
-import { claimJob, expireLeases } from '@/lib/design/track-jobs';
+import { claimJob, expireLeases, retryFailedJob } from '@/lib/design/track-jobs';
 import { completeStageTask, trackTx, queueJob } from '@/lib/design/track-core';
 import { homeReady, rebuildHome, signDirection, onFinishGreen } from '@/lib/design/track-stage';
 import { computeRecipients } from '@/lib/design/track-runner';
@@ -533,6 +533,47 @@ describe.skipIf(!SCRATCH)('design track engine (real database)', () => {
       expect(cm.some((c) => c.content.includes('the tail'))).toBe(true);
       // a finished job cannot be reported again
       expect((await report(j2!.id, { action: 'failed' })).status).toBe(409);
+    });
+
+    it('a page build failing a red gate is requeued past the second attempt while each attempt fixes something, and parked when one repeats a failure', async () => {
+      const w = await world('buildloop');
+      const t = await toArtDirection(w);
+      await signDirection(t.id, { designerId: f.designer.userId });
+      const gate = (name: string, line: string) => `gate_${name}: ${name} exited 1; nothing was adopted.\n${line}`;
+      const errors = [gate('a11y', 'home: image without alt'), gate('responsive', 'home overflows at 375px'), gate('balance_check', 'hero too tall')];
+      for (const [i, error] of errors.entries()) {
+        const j = await claim(['home_build']);
+        expect(j!.attempts).toBe(i + 1);
+        expect((await (await report(j!.id, { action: 'failed', error })).json()).job.status).toBe('queued');
+      }
+      expect((await task(w.t.home)).tags).not.toContain('needs-mike');
+      const j4 = await claim(['home_build']);
+      expect([j4!.attempts, j4!.error]).toEqual([4, errors[2]]);
+      // the fourth attempt is back at the second failure: it repeats an earlier one, so the build is parked
+      expect((await (await report(j4!.id, { action: 'failed', error: errors[1] })).json()).job.status).toBe('failed');
+      const row = await prisma.designJob.findUniqueOrThrow({ where: { id: j4!.id } });
+      expect(row.failed_errors).toEqual([...errors, errors[1]]);
+      expect((await prisma.designTrack.findUniqueOrThrow({ where: { id: t.id } })).busy_job_id).toBeNull();
+      expect((await task(w.t.home)).tags).toContain('needs-mike');
+      const cm = await prisma.comment.findMany({ where: { task_id: w.t.home } });
+      expect(cm.some((c) => c.content.includes('failed after 4 attempts') && c.content.includes('repeated an earlier failure'))).toBe(true);
+      // an admin putting it back starts a fresh history
+      await retryFailedJob(j4!.id, { userId: bastId });
+      expect((await prisma.designJob.findUniqueOrThrow({ where: { id: j4!.id } })).failed_errors).toEqual([]);
+    });
+
+    it('a page build whose attempt fixes nothing is parked at the second attempt', async () => {
+      const w = await world('buildstuck');
+      const t = await toArtDirection(w);
+      await signDirection(t.id, { designerId: f.designer.userId });
+      const error = 'gate_a11y: a11y exited 1; nothing was adopted.\nhome: 3 contrast failures';
+      const j1 = await claim(['home_build']);
+      expect((await (await report(j1!.id, { action: 'failed', error })).json()).job.status).toBe('queued');
+      const j2 = await claim(['home_build']);
+      expect((await (await report(j2!.id, { action: 'failed', error: error.replace('3', '4') })).json()).job.status).toBe('failed');
+      expect((await task(w.t.home)).tags).toContain('needs-mike');
+      const cm = await prisma.comment.findMany({ where: { task_id: w.t.home } });
+      expect(cm.some((c) => c.content.includes('fixed nothing'))).toBe(true);
     });
 
     describe('a capture that fails for good, and a build held for Figma frames', () => {

@@ -5198,6 +5198,9 @@ model DesignJob {
   payload      Json
   result       Json?
   error        String?         @db.Text
+  /// Every failure this job reported since it was queued (or put back by an admin), oldest first. A page build whose
+  /// failure is a red gate is requeued while each attempt fixes something the last one named (track-jobs.ts).
+  failed_errors String[]       @default([])
   attempts     Int             @default(0)
   not_before   DateTime?
   claimed_by   String?         @db.VarChar(100)

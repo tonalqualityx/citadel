@@ -10,6 +10,11 @@
  * - A job that fails with attempts left is queued again with its error kept (the runner injects it as context);
  *   at the second attempt it stays failed: the task gets the tag `needs-mike` and a comment with the error tail,
  *   and `busy_job_id` is cleared if it pointed at the job.
+ * - A page build (`home_build`, `rest_build`) whose failure is a red gate has no attempt limit: it is queued again while
+ *   each attempt fixes something the last one's gate report named, and parked only when an attempt fixes nothing or
+ *   repeats an earlier failure (`buildRoundFixedSomething`; Verification item 3 in ~/.claude/CLAUDE.md, Mike 2026-12-01:
+ *   "We've gotta stop stopping when something fails and we know how to fix it."). Each attempt keeps its own budget in
+ *   the runner. Every other failure, and every other kind, keeps the two attempts.
  * - Claiming a job with a task sets the task in_progress and assigns the key's user (Bast) when it has no assignee.
  */
 import { Prisma } from '@prisma/client';
@@ -42,7 +47,7 @@ export function jobView(j: DesignJob) {
  * Park a job that failed for good: status failed, the `needs-mike` tag and an error-tail comment on its task, busy
  * cleared when it pointed at this job. The job row itself is already failed (the caller's compare and set).
  */
-async function park(scope: TrackScope, job: DesignJob, error: string, actorId: string): Promise<void> {
+async function park(scope: TrackScope, job: DesignJob, error: string, actorId: string, why?: string): Promise<void> {
   const { tx } = scope;
   await clearBusy(tx, job.track_id, job.id);
   if (BUILD_KINDS.includes(job.kind)) {
@@ -52,22 +57,84 @@ async function park(scope: TrackScope, job: DesignJob, error: string, actorId: s
   }
   if (!job.task_id) return;
   await addTaskTag(tx, job.task_id, NEEDS_MIKE_TAG);
-  await addInternalComment(tx, job.task_id, actorId, `The ${job.kind.replace(/_/g, ' ')} job failed after ${job.attempts} attempts and needs Mike.\n\n${errorTail(error)}`);
+  await addInternalComment(tx, job.task_id, actorId, `The ${job.kind.replace(/_/g, ' ')} job failed after ${job.attempts} attempts and needs Mike.${why ? ` ${why}` : ''}\n\n${errorTail(error)}`);
+}
+
+/** A page build's failure that is a red gate: the runner reports it as `gate_<name>: ...` (portal_build.py run_gates). */
+export function isBuildGateFailure(kind: DesignJobKind, error: string): boolean {
+  return BUILD_KINDS.includes(kind) && /^gate_[a-z0-9_]+:/.test(error);
+}
+
+/**
+ * The lines of a gate report with commit ids, paths and numbers taken out, so two runs of the same failure compare
+ * equal. The same normalisation as the runner's own build loop (design-track model_job.py `_report_lines`).
+ */
+export function reportLines(report: string): string[] {
+  const out: string[] = [];
+  for (const raw of (report ?? '').split(/\r?\n/)) {
+    let line = raw.replace(/\b[0-9a-f]{7,40}\b/g, '<sha>');
+    line = line.replace(/\/tmp\/\S+|\/home\/\S+|attempt-\d+/g, '<path>');
+    line = line.replace(/\d+(\.\d+)?/g, '#').split(/\s+/).filter(Boolean).join(' ');
+    if (line && !out.includes(line)) out.push(line);
+  }
+  return out;
+}
+
+/** Two gate reports name the same failure (the same lines once normalised). */
+function sameFailure(a: string, b: string): boolean {
+  const la = new Set(reportLines(a));
+  const lb = reportLines(b);
+  return la.size === lb.length && lb.every((x) => la.has(x));
+}
+
+/**
+ * Whether a build attempt fixed something: a line of the previous failure is gone from the new one (a later gate
+ * reached counts, since the earlier gate's lines are gone). A failure equal to any earlier one fixed nothing, which stops
+ * a loop that swaps one failure for another. Mirrors model_job.py `round_fixed_something`.
+ */
+export function buildRoundFixedSomething(prev: string, next: string, earlier: readonly string[] = []): boolean {
+  if (earlier.some((e) => sameFailure(e, next))) return false;
+  const now = new Set(reportLines(next));
+  return reportLines(prev).some((x) => !now.has(x));
+}
+
+/**
+ * Whether a failed job goes back in the queue. A page build failing a red gate after a red gate goes back while the
+ * attempt fixed something; anything else goes back only with attempts left. `why` explains a build loop that stopped.
+ */
+function requeueDecision(job: DesignJob, error: string): { requeue: boolean; why?: string } {
+  const history = job.failed_errors ?? [];
+  const prev = history.length > 0 ? history[history.length - 1] : null;
+  if (prev !== null && isBuildGateFailure(job.kind, error) && isBuildGateFailure(job.kind, prev)) {
+    const earlier = history.slice(0, -1);
+    if (buildRoundFixedSomething(prev, error, earlier)) return { requeue: true };
+    return {
+      requeue: false,
+      why: earlier.some((e) => sameFailure(e, error))
+        ? 'The last attempt repeated an earlier failure.'
+        : 'The last attempt fixed nothing the previous attempt\'s checks named.',
+    };
+  }
+  return { requeue: job.attempts < JOB_ATTEMPT_LIMIT };
 }
 
 /**
  * Move a job that is claimed or running to its next state after a failure, as a compare and set on its status: back
- * to queued with attempts left, failed for good (and parked) at the second attempt. Returns the outcome, or null when
- * another caller already moved it.
+ * to queued with attempts left (or, for a page build failing a red gate, while each attempt fixes something), failed for
+ * good (and parked) otherwise. Every failure is added to `failed_errors`. Returns the outcome, or null when another
+ * caller already moved it.
  */
 export async function failOrRequeue(
   scope: TrackScope, job: DesignJob, error: string, actorId: string, extra: { cost_usd?: number | null; log_asset_id?: string | null } = {},
 ): Promise<'requeued' | 'failed' | 'done' | null> {
   const { tx } = scope;
   if (isNothingToBuild(job, error)) return closeNothingToBuild(scope, job, error, extra);
-  const forGood = job.attempts >= JOB_ATTEMPT_LIMIT;
+  const decision = requeueDecision(job, error);
+  const forGood = !decision.requeue;
+  const kept = error.slice(0, MAX_JOB_ERROR_BYTES);
   const data: Prisma.DesignJobUncheckedUpdateManyInput = {
-    error: error.slice(0, MAX_JOB_ERROR_BYTES),
+    error: kept,
+    failed_errors: { push: kept },
     claimed_by: null,
     lease_until: null,
     ...(extra.cost_usd != null ? { cost_usd: extra.cost_usd } : {}),
@@ -77,7 +144,7 @@ export async function failOrRequeue(
   const res = await tx.designJob.updateMany({ where: { id: job.id, status: { in: ['claimed', 'running'] }, attempts: job.attempts }, data });
   if (res.count !== 1) return null;
   if (!forGood) return 'requeued';
-  await park(scope, job, error, actorId);
+  await park(scope, job, error, actorId, decision.why);
   await failCaptureReference(tx, job);
   return 'failed';
 }
@@ -294,7 +361,7 @@ export async function retryFailedJob(jobId: string, actor: { userId: string }): 
     if (active) throw new ApiError('Another job of this kind is already waiting or running on this track', 409, 'already_active');
     const res = await tx.designJob.updateMany({
       where: { id: job.id, status: 'failed' },
-      data: { status: 'queued', attempts: 0, claimed_by: null, lease_until: null, finished_at: null, not_before: null },
+      data: { status: 'queued', attempts: 0, failed_errors: [], claimed_by: null, lease_until: null, finished_at: null, not_before: null },
     });
     if (res.count !== 1) throw new ApiError('Only a failed job can be put back in the queue', 409, 'not_failed');
     if (job.task_id) {
