@@ -107,6 +107,16 @@ describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcad
     expect(joins.some((l) => l.getAttribute('href') === 'https://meet.google.com/abc-defg-hij')).toBe(true);
   });
 
+  it('opens each top-row tile on its own page (task bf1c73f0)', () => {
+    render(<QuestHome />);
+    const href = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href');
+    expect(href(/^Owed to us/i)).toBe('/billing');
+    expect(href(/^Sales pipeline/i)).toBe('/deals');
+    expect(href(/^Projects/i)).toBe('/projects');
+    expect(href(/^Triage/i)).toBe('/dashboard?view=home&tile=triage');
+    expect(href(/^Today$/i)).toBe('/dashboard?view=home&tile=today');
+  });
+
   it('keeps Indelible card rule: no stock rounded corner, no colored edge stripe on a card', () => {
     const { container } = render(<QuestHome />);
     container.querySelectorAll<HTMLElement>('article[data-slot]').forEach((el) => {

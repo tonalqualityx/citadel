@@ -52,21 +52,31 @@ import {
   type ListRow,
 } from './home-screen-logic';
 
-/** The tile a link names (/dashboard?view=home&tile=triage, task 5a0a0348), or today for anything else. */
-export function initialHomeTile(raw: string | null | undefined): HomeTileId {
-  return raw && (HOME_TILE_ORDER as readonly string[]).includes(raw) ? (raw as HomeTileId) : 'today';
+/** The tile a link names (/dashboard?view=home&tile=triage, task 5a0a0348), or null when it names none we have. */
+export function namedHomeTile(raw: string | null | undefined): HomeTileId | null {
+  return raw && (HOME_TILE_ORDER as readonly string[]).includes(raw) ? (raw as HomeTileId) : null;
 }
 
-/** Mike's home screen. /dashboard renders <HomeScreen />, with the tile a link names when it names one. */
+/** The tile a link names, or today for anything else. */
+export function initialHomeTile(raw: string | null | undefined): HomeTileId {
+  return namedHomeTile(raw) ?? 'today';
+}
+
+/**
+ * Mike's home screen. /dashboard renders <HomeScreen />, with the tile a link names when it names one. A link that names a
+ * tile (the Overlook's Triage and Today tiles, task bf1c73f0) opens the lists on that tile and scrolls to it, instead of the
+ * folded first list, so one tap lands on what the tile showed.
+ */
 export function HomeScreen({ initialTile }: { initialTile?: string | null } = {}) {
+  const named = namedHomeTile(initialTile);
   return (
     <TaskPeekProvider>
-      <HomeScreenInner initialTile={initialHomeTile(initialTile)} />
+      <HomeScreenInner initialTile={named ?? 'today'} openOnTile={named !== null} />
     </TaskPeekProvider>
   );
 }
 
-function HomeScreenInner({ initialTile }: { initialTile: HomeTileId }) {
+function HomeScreenInner({ initialTile, openOnTile }: { initialTile: HomeTileId; openOnTile: boolean }) {
   const { data, isLoading, isError, refetch } = useHome();
   const projectsQuery = useOracleProjects();
   const { openTaskPeek } = useTaskPeek();
@@ -85,9 +95,10 @@ function HomeScreenInner({ initialTile }: { initialTile: HomeTileId }) {
   // undefined = nothing chosen yet (open the tile's first row); null = nothing to open.
   // `index` is where it sat, so a removed row hands the card to the row now in its place.
   const [chosen, setChosen] = React.useState<Chosen | undefined>(undefined);
-  const [showLists, setShowLists] = React.useState(false);
+  const [showLists, setShowLists] = React.useState(openOnTile);
   // The screen opens on the first list only; every other list sits behind one Everything else button.
-  const [showAll, setShowAll] = React.useState(false);
+  // A link that names a tile opens them all, on that tile.
+  const [showAll, setShowAll] = React.useState(openOnTile);
 
   const projects = projectsQuery.data?.projects ?? [];
 
@@ -125,6 +136,7 @@ function HomeScreenInner({ initialTile }: { initialTile: HomeTileId }) {
       projectCount={projectsQuery.data ? projects.length : null}
       onRefresh={() => Promise.all([refetch(), projectsQuery.refetch?.()])}
       tile={tile}
+      scrollToTile={openOnTile}
       chosen={chosen}
       setTile={setTile}
       setChosen={setChosen}
@@ -158,6 +170,8 @@ interface BodyProps {
   projectCount: number | null;
   onRefresh: () => Promise<unknown>;
   tile: HomeTileId;
+  /** A link named the tile: bring the tile strip into view once, so the phone shows the list and not the first list above it. */
+  scrollToTile?: boolean;
   chosen: Chosen | undefined;
   setTile: (t: HomeTileId) => void;
   setChosen: (c: Chosen | undefined) => void;
@@ -181,6 +195,12 @@ function HomeBody(p: BodyProps) {
   const { openTaskPeek } = useTaskPeek();
   const pinned: HomeItem | null = res.sections.working_on[0] ?? null;
   const tiles = React.useMemo(() => buildTiles(res, p.projectCount), [res, p.projectCount]);
+  const scrollToTile = p.scrollToTile ?? false;
+  React.useEffect(() => {
+    if (!scrollToTile) return;
+    const strip = document.querySelector<HTMLElement>('[data-home] .home-strip');
+    strip?.scrollIntoView?.({ block: 'start' });
+  }, [scrollToTile]);
 
   // The rows behind the selected tile, in the order the server sent them.
   let rows: ListRow[] = [];

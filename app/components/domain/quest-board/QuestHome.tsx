@@ -162,15 +162,25 @@ function HealthBar({ share, side, color }: { share: number; side: 'left' | 'righ
   );
 }
 
+/** Where each top-row tile opens (task bf1c73f0): Owed to us the billing page, Sales pipeline the deals, Projects the projects,
+ * Triage the home screen's Triage list, and the Today corner the home screen's day list with its calendar. */
+export const TILE_HREFS = {
+  money: '/billing',
+  pipeline: '/deals',
+  projects: '/projects',
+  triage: '/dashboard?view=home&tile=triage',
+  today: '/dashboard?view=home&tile=today',
+} as const;
+
 function Scores({ summary, failed }: { summary: QuestSummary | undefined; failed: boolean }) {
   const T = C.tiles;
   const s = summary;
   const empty = s || failed ? QUEST_COPY.empty.summaryPart : ' ';
   const scores = [
-    { key: 'money', label: T.money, value: s?.money ? formatMoneyShort(s.money.total_owed) : empty, line: s?.money ? T.moneyLine(s.money.count) : '', href: '/billing' },
-    { key: 'pipeline', label: T.pipeline, value: s?.pipeline ? String(s.pipeline.open_count) : empty, line: s?.pipeline ? T.pipelineLine(s.pipeline.by_status.lead + s.pipeline.by_status.meeting, s.pipeline.by_status.proposal, s.pipeline.by_status.contract) : '', href: '/deals' },
-    { key: 'projects', label: T.projects, value: s?.projects ? String(s.projects.in_progress) : empty, line: s?.projects ? T.projectsLine(s.projects.queue, s.projects.suspended) : '', href: '/projects' },
-    { key: 'triage', label: T.triage, value: s?.triage ? String(s.triage.count) : empty, line: s?.triage ? T.triageLine : '', href: s?.triage?.href ?? '/dashboard?view=home&tile=triage' },
+    { key: 'money', label: T.money, value: s?.money ? formatMoneyShort(s.money.total_owed) : empty, line: s?.money ? T.moneyLine(s.money.count) : '', href: TILE_HREFS.money },
+    { key: 'pipeline', label: T.pipeline, value: s?.pipeline ? String(s.pipeline.open_count) : empty, line: s?.pipeline ? T.pipelineLine(s.pipeline.by_status.lead + s.pipeline.by_status.meeting, s.pipeline.by_status.proposal, s.pipeline.by_status.contract) : '', href: TILE_HREFS.pipeline },
+    { key: 'projects', label: T.projects, value: s?.projects ? String(s.projects.in_progress) : empty, line: s?.projects ? T.projectsLine(s.projects.queue, s.projects.suspended) : '', href: TILE_HREFS.projects },
+    { key: 'triage', label: T.triage, value: s?.triage ? String(s.triage.count) : empty, line: s?.triage ? T.triageLine : '', href: s?.triage?.href ?? TILE_HREFS.triage },
   ];
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -191,9 +201,10 @@ function NextUp({ summary, failed, now, tz }: { summary: QuestSummary | undefine
   const lines = calendarLines(summary?.calendar, now).filter((l) => l.when !== 'past');
   return (
     <section className="border-2 border-text-main bg-surface px-3 py-2 text-text-main shadow-[3px_3px_0_0_var(--text-primary)]" aria-label={C.calendar.title}>
-      <p className="text-sm tracking-wide" style={{ fontFamily: PUNCH }}>
+      <Link href={TILE_HREFS.today} className="block text-sm tracking-wide hover:underline" style={{ fontFamily: PUNCH }}>
         {C.calendar.title.toUpperCase()}
-      </p>
+        <ChevronRight className="ml-0.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
+      </Link>
       {summary?.calendar === null || (!summary && failed) ? (
         <p className="text-sm text-text-sub">{QUEST_COPY.empty.summaryPart}</p>
       ) : lines.length === 0 ? (

@@ -333,6 +333,23 @@ describe('HomeScreen', () => {
     renderOpen();
     expect(document.querySelector('[data-tile="triage"]')).toBeNull();
   });
+  it('a link that names a tile opens the lists on that tile, so the Overlook Triage tile lands on Triage (task bf1c73f0)', () => {
+    const res = mkRes();
+    const card = { task_id: 't1', title: 'Idea A', href: '/tasks/t1', kind: 'task' as const, created_at: '2026-11-01T00:00:00Z', age_days: 12, summary: 'Do the thing', release_line: 'Hands this to Bast to do.', release_details: [], release_version: 'v1', why: 'It lets the test show a card.', release_ready: true, release_block: null, open_questions: 0, triage_rev: 0, recent_changes: [], plan_line: null, target_start_date: null, target_launch_date: null, looks_done: null, project: null };
+    res.triage = { count: 1, open_questions: 0, groups: [], cards: [card], asked_after_release: [] };
+    h.home = { data: res, isLoading: false, isError: false, refetch: vi.fn() };
+    const { unmount } = render(<HomeScreen initialTile="triage" />);
+    expect(screen.getByTestId('triage-grid')).toBeTruthy();
+    expect(document.querySelector('[data-tile="triage"]')).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+    h.home = { data: mkRes(), isLoading: false, isError: false, refetch: vi.fn() };
+    const today = render(<HomeScreen initialTile="today" />);
+    expect(document.querySelector('[data-tile="today"]')).toHaveAttribute('aria-pressed', 'true');
+    today.unmount();
+    // No tile named (or one we do not have): the folded first list, as before.
+    render(<HomeScreen initialTile="money" />);
+    expect(document.querySelector('[data-tile]')).toBeNull();
+  });
   it('opens on the first list and one Everything else button, with nothing else above the fold', () => {
     const res = mkRes();
     res.first_list = { more: 2, rows: [{ key: 'task:f1', tier: 'decision', tier_label: 'Your call', title: 'Decide the thing', line: 'A line.', amount: null, date: null, age: '4 days', open: { kind: 'task', task_id: 'f1', key: 'task:f1', title: 'Decide the thing', item_type: 'task' } }] };
