@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** The last open task of a live project closing stamps Dox's refresh; retainer, internal and still-open projects do not. */
+/** The last open task of a live project closing stamps Dox's refresh; retainer and still-open projects do not. */
 import { describe, it, expect, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { requestDoxReviewIfProjectFinished } from '../project-close';
