@@ -9,6 +9,7 @@ import { zonedTimeToUtc } from '@/lib/waits/business-days';
 const store = new MemStore();
 
 vi.mock('@/lib/auth/middleware', () => ({ requireAuth: vi.fn(), requireRole: vi.fn() }));
+vi.mock('@/lib/content-pipeline/faults', () => ({ sweepContentFaults: vi.fn(async () => ({ open: 0, filed: [], linked: [], cleared: [], skipped_off: false })) }));
 vi.mock('@/lib/waits/prisma-store', () => ({ prismaSweepStore: () => store }));
 vi.mock('@/lib/services/slack-notifications', () => ({ queueSlackDigest: vi.fn(async () => true), sendDueSlackDigests: vi.fn(async () => ({ users: 0, sent: 0, items: 0, skipped: 0, cleaned: 0 })) }));
 // The general dispatcher also writes in-app rows and queues email. The sweeper must never use it.

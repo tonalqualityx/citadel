@@ -14,6 +14,7 @@ import { PRICE_REVIEW_SEND } from '@/lib/config/feature-flags';
 import { makeApplyProceed } from '@/lib/price-review/apply';
 import { openPriceReviews, type OpenReport } from '@/lib/price-review/open';
 import { makePriceReviewSendHandler } from '@/lib/price-review/send';
+import { sweepContentFaults, type ContentFaultReport } from '@/lib/content-pipeline/faults';
 
 /**
  * Switches the sweeper may read in phase 1. There is no Switch table yet (phase 2), so the
@@ -50,7 +51,8 @@ async function notifyMike(w: WaitRow, owner: { user_id: string }): Promise<boole
  * POST /api/waits/sweep: one pass of the wait sweeper. Admin or PM session, or an API key
  * (Bearer) belonging to one, called every 15 minutes by ~/.local/bin/citadel-wait-sweep.sh. `?dry_run=1`
  * reports what would happen and writes nothing. It sends no mail: a send only stamps fired_at
- * for the machine-side outbox, and no template that sends is open in phase 1.
+ * for the machine-side outbox, and no template that sends is open in phase 1. It also runs the content pipeline's
+ * fault sweep, which files one fix card per system fault (lib/content-pipeline/faults.ts).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -89,7 +91,15 @@ export async function POST(request: NextRequest) {
         slack_digest = { error: e instanceof Error ? e.message : String(e) };
       }
     }
-    return NextResponse.json({ ...report, price_review, slack_digest });
+    // One fix card per content pipeline fault (spec content-pipeline-screen.md 6.5). A failure here never fails the
+    // sweep; on a dry run nothing is written.
+    let content_faults: ContentFaultReport | { error: string };
+    try {
+      content_faults = await sweepContentFaults(prisma, new Date(), { dryRun });
+    } catch (e) {
+      content_faults = { error: e instanceof Error ? e.message : String(e) };
+    }
+    return NextResponse.json({ ...report, price_review, slack_digest, content_faults });
   } catch (error) {
     return handleApiError(error);
   }

@@ -6701,3 +6701,31 @@ model ContentPieceEvent {
   @@index([piece_id, at])
   @@map("content_piece_events")
 }
+
+// Content pipeline: one row per system fault that stalls pieces (task 536b99b3; spec
+// implementation/plans/content-pipeline-screen.md, sections 5.3 and 7.3). The fault sweep files one fix card per
+// fault, or links an existing one. task_id is a plain uuid with no foreign key, so the Task model is not touched.
+model ContentFault {
+  id            String    @id @default(uuid()) @db.Uuid
+  fault_key     String    @db.VarChar(200)
+  // = fault_key while open, null once cleared: one open row per fault
+  open_key      String?   @unique @db.VarChar(200)
+  pipeline      String    @db.VarChar(40)
+  stage         String?   @db.VarChar(40)
+  reason        String    @db.Text
+  // the refs stalled under it at the last sweep
+  piece_refs    String[]
+  // the fix card (filed, or an existing card it linked)
+  task_id       String?   @db.Uuid
+  // true = linked an existing card, not filed
+  task_linked   Boolean   @default(false)
+  first_seen_at DateTime
+  last_seen_at  DateTime
+  cleared_at    DateTime?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@index([fault_key])
+  @@index([cleared_at])
+  @@map("content_faults")
+}

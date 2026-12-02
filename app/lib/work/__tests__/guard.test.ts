@@ -46,6 +46,7 @@ const EXEMPT: Record<string, string> = {
   'lib/recurring-work/pick.ts': "the worker card for a Cut or Make weekly tap on a recurring work row; the row is the record, one open card per row",
   'lib/retainer-months/service.ts': 'a generator for a retainer month: its planning task; no email or session behind it',
   'lib/services/bot-comment-silence.ts': "the owner's own task for a bot comment that asks him to act; the card it comes from is the record, one open task per card",
+  'lib/content-pipeline/faults.ts': 'the fix card for a content pipeline fault; the content_faults row is the record, one open card per fault key',
 };
 
 function walk(dir: string, out: string[] = []): string[] {

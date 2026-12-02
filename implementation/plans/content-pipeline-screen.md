@@ -443,7 +443,8 @@ Only `sweepContentFaults` files. For each stalled piece with kind system:
   transaction, open the row and create the card:
   - assignee Bast, no project, status `not_started`, source `internal`, created by Bast, no site (the fault is in a
     machine job, and a site's Bast switch must not hold the fix), client = the piece's client;
-  - tags `content-fault`, `content-fault:<key>`, `repo:<fault_repo>`; no tier tag (Dox sizes it);
+  - tags `content-fault`, `content-fault:<key>`, `repo:<fault_repo>`; no tier tag (Dox sizes it). A task tag holds 50
+    characters, so a key too long for it (a Troubador key carries a site uuid) is tagged `content-fault:#<hash of the key>`;
   - priority high when any stalled piece is a client's (client not Indelible), else normal;
   - title `Content pipeline fault: <pipeline label> stuck at <stage label>`; description lines: what (the pieces, their
     stage, since when, the reason, a link to `/content?stalled=1&pipeline=<key>`), "Why it matters: <the why above>",

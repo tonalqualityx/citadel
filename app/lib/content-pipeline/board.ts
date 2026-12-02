@@ -29,6 +29,23 @@ const DAY_MS = 24 * 60 * MINUTE;
 export const MIKE_USER_ID = '3ecfb7be-20bb-43cb-9b4d-31c44337dc81';
 export const BAST_USER_ID = 'ca5335e7-a374-4eff-92dc-fd67ceef2297';
 
+/** An open fault row's fix card, joined to every piece stalled under it (spec 5.3, 7.3). */
+export interface OpenFaultLink {
+  id: string;
+  task_id: string | null;
+  task_url: string | null;
+  task_title: string | null;
+  task_status: string | null;
+}
+/** Open fault links by piece ref. */
+export type FaultIndex = Map<string, OpenFaultLink>;
+
+/** The fix card a piece shows: only while the piece is stalled on a system fault. */
+function faultOf(ref: string, stalled: ContentPieceView['stalled'], faults?: FaultIndex): ContentPieceView['fault'] {
+  if (!stalled || stalled.kind !== 'system') return null;
+  return faults?.get(ref) ?? null;
+}
+
 interface Named {
   id: string;
   name: string;
@@ -135,7 +152,8 @@ function stageView(s: { def: StageDef; index: number }): ContentPieceView['stage
   return { key: s.def.key, label: s.def.label, phase: s.def.phase, index: s.index };
 }
 
-export function troubadorArticleView(a: TroubadorArticleRow, now: Date): ContentPieceView {
+export function troubadorArticleView(a: TroubadorArticleRow, now: Date, faults?: FaultIndex): ContentPieceView {
+  const ref = `troubador:article:${a.id}`;
   const key = troubadorArticleStage(a.status, a.run.stage, a.scheduled_date != null);
   const s = stageOf(TROUBADOR, key);
   const started = RUN_DERIVED.has(key) && a.status === 'researched' ? laterOf(a.status_changed_at, a.run.stage_changed_at) : a.status_changed_at;
@@ -160,12 +178,13 @@ export function troubadorArticleView(a: TroubadorArticleRow, now: Date): Content
       lease_active: isLeaseActive(a.claimed_at, now),
       check_failed: a.check_state === 'check_failed',
       override_reason: h.override_reason,
+      open_fault_title: faults?.get(ref)?.task_title ?? null,
     },
     now
   );
 
   return {
-    ref: `troubador:article:${a.id}`,
+    ref,
     pipeline: TROUBADOR.key,
     pipeline_label: TROUBADOR.label,
     source: 'troubador',
@@ -180,13 +199,14 @@ export function troubadorArticleView(a: TroubadorArticleRow, now: Date): Content
     due_at: due ? due.toISOString() : null,
     limit_minutes: s.def.terminal ? null : h.limit_minutes,
     stalled,
-    fault: null,
+    fault: faultOf(ref, stalled, faults),
     links: { open: `/troubador/runs/${a.run.id}`, live: a.published_url },
     updated_at: a.updated_at.toISOString(),
   };
 }
 
-export function troubadorRunView(r: TroubadorRunRow, now: Date): ContentPieceView {
+export function troubadorRunView(r: TroubadorRunRow, now: Date, faults?: FaultIndex): ContentPieceView {
+  const ref = `troubador:run:${r.id}`;
   const s = stageOf(TROUBADOR, r.stage);
   const h = troubadorHolding(s.def, r, false);
   const stalled = computeStall(
@@ -197,11 +217,12 @@ export function troubadorRunView(r: TroubadorRunRow, now: Date): ContentPieceVie
       due_at: null,
       limit_minutes: h.limit_minutes,
       lease_active: isLeaseActive(r.claimed_at, now),
+      open_fault_title: faults?.get(ref)?.task_title ?? null,
     },
     now
   );
   return {
-    ref: `troubador:run:${r.id}`,
+    ref,
     pipeline: TROUBADOR.key,
     pipeline_label: TROUBADOR.label,
     source: 'troubador',
@@ -216,7 +237,7 @@ export function troubadorRunView(r: TroubadorRunRow, now: Date): ContentPieceVie
     due_at: null,
     limit_minutes: h.limit_minutes,
     stalled,
-    fault: null,
+    fault: faultOf(ref, stalled, faults),
     links: { open: `/troubador/runs/${r.id}`, live: null },
     updated_at: r.updated_at.toISOString(),
   };
@@ -288,7 +309,7 @@ export function orderChain(cards: ChainTaskRow[]): { card: ChainTaskRow; step: {
   return out.map(({ card, step }) => ({ card, step }));
 }
 
-export function chainView(ym: string, cards: ChainTaskRow[], ctx: PipelineContext, now: Date): ContentPieceView | null {
+export function chainView(ym: string, cards: ChainTaskRow[], ctx: PipelineContext, now: Date, faults?: FaultIndex): ContentPieceView | null {
   if (cards.length === 0) return null;
   const ordered = orderChain(cards);
   const openIdx = ordered.findIndex((o) => !CLOSED.has(o.card.status));
@@ -370,6 +391,8 @@ export function chainView(ym: string, cards: ChainTaskRow[], ctx: PipelineContex
     due_at: card.due_date ? card.due_date.toISOString() : null,
     limit_minutes: limit,
     stalled,
+    // The linked card is the stalled step card itself (spec 7.3), so the reason is left as it is.
+    fault: faultOf(base.ref, stalled, faults),
     links: { open: `/tasks/${card.id}`, live: null },
   };
 }
@@ -391,9 +414,10 @@ export interface ReportedRow {
   updated_at: Date;
 }
 
-export function reportedView(row: ReportedRow, ctx: PipelineContext, now: Date): ContentPieceView | null {
+export function reportedView(row: ReportedRow, ctx: PipelineContext, now: Date, faults?: FaultIndex): ContentPieceView | null {
   const p = getPipeline(row.pipeline);
   if (!p || p.source !== 'reported') return null;
+  const ref = `reported:${p.key}:${row.piece_key}`;
   const s = getStage(p, row.stage);
   if (!s) return null;
   const holderName = s.def.holder_name ?? p.label;
@@ -406,11 +430,12 @@ export function reportedView(row: ReportedRow, ctx: PipelineContext, now: Date):
       limit_minutes: s.def.limit_minutes,
       terminal: s.def.terminal,
       fault: row.fault_reason && row.fault_at ? { reason: row.fault_reason, at: row.fault_at } : null,
+      open_fault_title: faults?.get(ref)?.task_title ?? null,
     },
     now
   );
   return {
-    ref: `reported:${p.key}:${row.piece_key}`,
+    ref,
     pipeline: p.key,
     pipeline_label: p.label,
     source: 'reported',
@@ -427,7 +452,7 @@ export function reportedView(row: ReportedRow, ctx: PipelineContext, now: Date):
     due_at: null,
     limit_minutes: s.def.terminal ? null : s.def.limit_minutes,
     stalled,
-    fault: null,
+    fault: faultOf(ref, stalled, faults),
     links: { open: row.published_url ?? ctx.site?.url ?? `/content?pipeline=${p.key}`, live: row.published_url },
     updated_at: row.updated_at.toISOString(),
   };
@@ -467,7 +492,7 @@ export async function loadBoard(db: Db, now: Date = new Date()): Promise<Content
 
   const siteIds = [...new Set(PIPELINES.map((p) => p.site_id).filter((x): x is string => !!x))];
 
-  const [articles, runs, chainTasks, reported, sites] = await Promise.all([
+  const [articles, runs, chainTasks, reported, sites, faults] = await Promise.all([
     db.article.findMany({
       where: {
         is_deleted: false,
@@ -529,6 +554,7 @@ export async function loadBoard(db: Db, now: Date = new Date()): Promise<Content
       },
     }),
     db.site.findMany({ where: { id: { in: siteIds } }, select: { ...siteSelect, client: { select: { id: true, name: true } } } }),
+    loadFaultIndex(db),
   ]);
 
   const ctxFor = (p: PipelineDef): PipelineContext => {
@@ -537,8 +563,8 @@ export async function loadBoard(db: Db, now: Date = new Date()): Promise<Content
   };
 
   const pieces: ContentPieceView[] = [];
-  for (const a of articles) pieces.push(troubadorArticleView(a as TroubadorArticleRow, now));
-  for (const r of runs) pieces.push(troubadorRunView(r as TroubadorRunRow, now));
+  for (const a of articles) pieces.push(troubadorArticleView(a as TroubadorArticleRow, now, faults));
+  for (const r of runs) pieces.push(troubadorRunView(r as TroubadorRunRow, now, faults));
 
   const chainCtx = ctxFor(MONTHLY);
   const chainRows: ChainTaskRow[] = chainTasks.map((t) => ({
@@ -554,18 +580,44 @@ export async function loadBoard(db: Db, now: Date = new Date()): Promise<Content
     live_url: t.receipts[0]?.live_url ?? null,
   }));
   for (const [ym, cards] of groupChains(chainRows)) {
-    const v = chainView(ym, cards, chainCtx, now);
+    const v = chainView(ym, cards, chainCtx, now, faults);
     if (v) pieces.push(v);
   }
 
   for (const row of reported) {
     const p = getPipeline(row.pipeline);
     if (!p) continue;
-    const v = reportedView(row, ctxFor(p), now);
+    const v = reportedView(row, ctxFor(p), now, faults);
     if (v) pieces.push(v);
   }
 
   return sortBoard(pieces);
+}
+
+/** The open fault rows (spec 5.3) with their fix cards, keyed by every piece ref stalled under them. */
+export async function loadFaultIndex(db: Db): Promise<FaultIndex> {
+  const rows = await db.contentFault.findMany({
+    where: { cleared_at: null },
+    select: { id: true, task_id: true, piece_refs: true },
+  });
+  const taskIds = [...new Set(rows.map((r) => r.task_id).filter((x): x is string => !!x))];
+  const tasks = taskIds.length
+    ? await db.task.findMany({ where: { id: { in: taskIds } }, select: { id: true, title: true, status: true } })
+    : [];
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const index: FaultIndex = new Map();
+  for (const r of rows) {
+    const t = r.task_id ? byId.get(r.task_id) : undefined;
+    const link: OpenFaultLink = {
+      id: r.id,
+      task_id: r.task_id,
+      task_url: r.task_id ? `/tasks/${r.task_id}` : null,
+      task_title: t?.title ?? null,
+      task_status: t?.status ?? null,
+    };
+    for (const ref of r.piece_refs) index.set(ref, link);
+  }
+  return index;
 }
 
 export interface BoardQuery {

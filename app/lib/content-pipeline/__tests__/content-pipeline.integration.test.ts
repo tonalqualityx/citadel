@@ -1,15 +1,17 @@
 /**
  * The content pipeline feed against a scratch Postgres (task c68ba92d): the intake's upsert, stage move, stale report,
  * fault, end and replaces; the migration's backfill of the Troubador stage clocks on a fixture; and loadBoard reading
- * real Troubador rows, a monthly card chain and reported pieces. Skips unless DATABASE_URL names the scratch database.
+ * real Troubador rows, a monthly card chain and reported pieces; and the fault sweep (task 536b99b3): one fix card per
+ * fault, no duplicate on a second sweep, the link on the stalled card, a linked job-watch card, the clear comment. Skips unless DATABASE_URL names the scratch database.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prisma } from '@/lib/db/prisma';
 import { SCRATCH, anyUser } from '@/lib/engine/__tests__/seed';
 import { applyReport, parseReport } from '../intake';
 import { loadBoard } from '../board';
+import { faultTag, sweepContentFaults } from '../faults';
 
 const TAG = `cpf${Date.now().toString(36)}`;
 const P = (s: string) => `${TAG}-${s}`;
@@ -198,6 +200,188 @@ describe.skipIf(!SCRATCH)('content pipeline feed (real database)', () => {
       expect(a.status_changed_at.toISOString()).toBe(t2.toISOString());
       const plain = await prisma.article.findUniqueOrThrow({ where: { id: articleIds.stuck } });
       expect(plain.status_changed_at.toISOString()).toBe(plain.updated_at.toISOString());
+    });
+  });
+
+  // The fault sweep (task 536b99b3; spec 7.3 and 8). It reads the whole board, so it runs in this file, after the
+  // board tests above, and its cleanup removes every fault row and fix card it made before the client above is deleted.
+  describe('the fault sweep', () => {
+    const FTAG = `cff${Date.now().toString(36)}`;
+    const FP = (s: string) => `${FTAG}-${s}`;
+    const fstart = new Date();
+    const fnow = () => new Date();
+    const fminsAgo = (m: number) => new Date(Date.now() - m * 60_000);
+    const freport = (body: Record<string, unknown>, at = fnow()) => applyReport(prisma, parseReport(body), at);
+    const KEY_A = `knt:run:${FP('a')}`;
+    const KEY_B = `knt:run:${FP('b')}`;
+    let watchId = '';
+    let preexistingWatch = 0;
+
+    beforeAll(async () => {
+      // Another open job-watch card for KNT would be linked instead of filing; the filing tests need none.
+      preexistingWatch = await prisma.task.count({ where: { tags: { has: 'job-watch:knt-daily-publish' }, is_deleted: false, status: { notIn: ['done', 'abandoned'] } } });
+    });
+
+    afterEach(() => {
+      delete process.env.CONTENT_FAULT_CARDS;
+    });
+
+    afterAll(async () => {
+      const rows = await prisma.contentFault.findMany({ where: { fault_key: { contains: FTAG } } });
+      const filed = rows.filter((r) => r.task_id && !r.task_linked).map((r) => r.task_id!);
+      const ids = [...filed, ...(watchId ? [watchId] : [])];
+      await prisma.comment.deleteMany({ where: { task_id: { in: ids } } });
+      await prisma.task.deleteMany({ where: { id: { in: ids } } });
+      await prisma.contentFault.deleteMany({ where: { fault_key: { contains: FTAG } } });
+      await prisma.contentPiece.deleteMany({ where: { piece_key: { startsWith: FTAG } } });
+      // Fault rows and cards other stalled scratch data made during this run.
+      const others = await prisma.contentFault.findMany({ where: { created_at: { gte: fstart } } });
+      const otherFiled = others.filter((r) => r.task_id && !r.task_linked).map((r) => r.task_id!);
+      await prisma.comment.deleteMany({ where: { task_id: { in: otherFiled } } });
+      await prisma.task.deleteMany({ where: { id: { in: otherFiled } } });
+      await prisma.contentFault.deleteMany({ where: { created_at: { gte: fstart } } });
+    });
+
+    it('a simulated fault on a test piece files exactly one fix card', async () => {
+      expect(preexistingWatch).toBe(0);
+      await freport({ pipeline: 'knt', piece: FP('a-run'), title: 'Briefings, fault test', stage: 'research', run: FP('a') }, fminsAgo(10));
+      await freport({ pipeline: 'knt', piece: FP('a-run'), fault: 'ERROR: research returned status=perplexity_quota' }, fminsAgo(5));
+
+      const dry = await sweepContentFaults(prisma, fnow(), { dryRun: true });
+      expect(dry.filed).toContainEqual({ fault_key: KEY_A, task_id: null });
+      expect(await prisma.contentFault.count({ where: { fault_key: KEY_A } })).toBe(0);
+
+      const r = await sweepContentFaults(prisma, fnow());
+      const mine = r.filed.filter((f) => f.fault_key === KEY_A);
+      expect(mine).toHaveLength(1);
+      const card = await prisma.task.findUniqueOrThrow({ where: { id: mine[0].task_id! } });
+      expect(card).toMatchObject({
+        title: 'Content pipeline fault: Kratom News Today stuck at Research',
+        status: 'not_started',
+        assignee_id: 'ca5335e7-a374-4eff-92dc-fd67ceef2297',
+        created_by_id: 'ca5335e7-a374-4eff-92dc-fd67ceef2297',
+        project_id: null,
+        site_id: null,
+        source: 'internal',
+      });
+      expect(card.tags).toEqual(['content-fault', faultTag(KEY_A), 'repo:kratom-news-today']);
+      expect(card.description).toContain('Reason: ERROR: research returned status=perplexity_quota');
+      const rows = await prisma.contentFault.findMany({ where: { fault_key: KEY_A } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ open_key: KEY_A, task_id: card.id, task_linked: false, piece_refs: [`reported:knt:${FP('a-run')}`] });
+    });
+
+    it('a second sweep files no duplicate', async () => {
+      const r = await sweepContentFaults(prisma, fnow());
+      expect(r.filed.filter((f) => f.fault_key === KEY_A)).toHaveLength(0);
+      expect(r.linked.filter((f) => f.fault_key === KEY_A)).toHaveLength(0);
+      expect(await prisma.contentFault.count({ where: { fault_key: KEY_A } })).toBe(1);
+      expect(await prisma.task.count({ where: { tags: { has: faultTag(KEY_A) } } })).toBe(1);
+    });
+
+    it('the stalled card on the board shows the link to its fix card', async () => {
+      const row = await prisma.contentFault.findFirstOrThrow({ where: { fault_key: KEY_A } });
+      const v = (await loadBoard(prisma, fnow())).find((x) => x.ref === `reported:knt:${FP('a-run')}`);
+      expect(v?.stalled?.kind).toBe('system');
+      expect(v?.fault).toMatchObject({
+        id: row.id,
+        task_id: row.task_id,
+        task_url: `/tasks/${row.task_id}`,
+        task_title: 'Content pipeline fault: Kratom News Today stuck at Research',
+        task_status: 'not_started',
+      });
+    });
+
+    it('a matching job-watch card is linked, not duplicated', async () => {
+      const watch = await prisma.task.create({
+        data: { title: `Stopped: knt-daily-publish ${FTAG}`, status: 'not_started', tags: ['job-watch', 'job-watch:knt-daily-publish'], source: 'internal' },
+      });
+      watchId = watch.id;
+      await freport({ pipeline: 'knt', piece: FP('b-run'), title: 'Briefings, second run', stage: 'writing', run: FP('b') }, fminsAgo(10));
+      await freport({ pipeline: 'knt', piece: FP('b-run'), fault: 'ERROR: synthesis agent failed twice' }, fminsAgo(4));
+      const r = await sweepContentFaults(prisma, fnow());
+      expect(r.linked).toContainEqual({ fault_key: KEY_B, task_id: watch.id });
+      expect(r.filed.filter((f) => f.fault_key === KEY_B)).toHaveLength(0);
+      expect(await prisma.task.count({ where: { tags: { has: faultTag(KEY_B) } } })).toBe(0);
+      const row = await prisma.contentFault.findFirstOrThrow({ where: { open_key: KEY_B } });
+      expect(row).toMatchObject({ task_id: watch.id, task_linked: true });
+    });
+
+    it('a stopped worker stalling several articles on one site files one card for them all', async () => {
+      const client = await prisma.client.create({ data: { name: `Fault ${FTAG}`, type: 'direct', status: 'active' } });
+      const site = await prisma.site.create({ data: { name: `${FTAG}.example.test`, url: `https://${FTAG}.example.test`, client_id: client.id } });
+      const run = await prisma.troubadorRun.create({ data: { client_id: client.id, site_id: site.id, title: 'Fault run', stage: 'in_production', stage_changed_at: fminsAgo(60 * 72) } });
+      try {
+        for (const x of ['a', 'b', 'c']) {
+          await prisma.article.create({ data: { run_id: run.id, client_id: client.id, site_id: site.id, slug: `${FTAG}-${x}`, title: `Stuck ${x}`, status: 'drafting', status_changed_at: fminsAgo(60 * 30) } });
+        }
+        const key = `troubador:${site.id}:drafting`;
+        const r = await sweepContentFaults(prisma, fnow());
+        const mine = r.filed.filter((f) => f.fault_key === key);
+        expect(mine).toHaveLength(1);
+        const card = await prisma.task.findUniqueOrThrow({ where: { id: mine[0].task_id! } });
+        expect(card.tags).toEqual(['content-fault', faultTag(key), 'repo:bast-machine']);
+        expect(card.client_id).toBe(client.id);
+        expect(card.priority).toBe(2);
+        const row = await prisma.contentFault.findFirstOrThrow({ where: { open_key: key } });
+        expect(row.piece_refs).toHaveLength(3);
+        const again = await sweepContentFaults(prisma, fnow());
+        expect(again.filed.filter((f) => f.fault_key === key)).toHaveLength(0);
+        const board = await loadBoard(prisma, fnow());
+        const stuck = board.filter((v) => v.site_id === site.id);
+        expect(stuck).toHaveLength(3);
+        for (const v of stuck) {
+          expect(v.fault?.task_id).toBe(card.id);
+          expect(v.stalled?.reason).toBe(`Being fixed: ${card.title}`);
+        }
+        await prisma.comment.deleteMany({ where: { task_id: card.id } });
+        await prisma.contentFault.deleteMany({ where: { fault_key: key } });
+        await prisma.task.delete({ where: { id: card.id } });
+      } finally {
+        await prisma.article.deleteMany({ where: { run_id: run.id } });
+        await prisma.troubadorRun.delete({ where: { id: run.id } });
+        await prisma.site.delete({ where: { id: site.id } });
+        await prisma.client.delete({ where: { id: client.id } });
+      }
+    });
+
+    it('CONTENT_FAULT_CARDS=off writes nothing', async () => {
+      await freport({ pipeline: 'knt', piece: FP('c-run'), title: 'Briefings, switched off', stage: 'research', run: FP('c') }, fminsAgo(10));
+      await freport({ pipeline: 'knt', piece: FP('c-run'), fault: 'ERROR: off test' }, fminsAgo(3));
+      process.env.CONTENT_FAULT_CARDS = 'off';
+      const r = await sweepContentFaults(prisma, fnow());
+      expect(r.skipped_off).toBe(true);
+      expect(await prisma.contentFault.count({ where: { fault_key: `knt:run:${FP('c')}` } })).toBe(0);
+      await freport({ pipeline: 'knt', piece: FP('c-run'), end: 'dropped' });
+    });
+
+    it('a cleared fault comments once on the card it filed, and none on a linked card', async () => {
+      const row = await prisma.contentFault.findFirstOrThrow({ where: { open_key: KEY_A } });
+      await freport({ pipeline: 'knt', piece: FP('a-run'), stage: 'writing' });
+      await freport({ pipeline: 'knt', piece: FP('b-run'), stage: 'deploy' });
+      const r = await sweepContentFaults(prisma, fnow());
+      expect(r.cleared).toContainEqual({ fault_key: KEY_A, task_id: row.task_id });
+      expect(r.cleared).toContainEqual({ fault_key: KEY_B, task_id: watchId });
+      const again = await sweepContentFaults(prisma, fnow());
+      expect(again.cleared.filter((c) => c.fault_key === KEY_A)).toHaveLength(0);
+      const comments = await prisma.comment.findMany({ where: { task_id: row.task_id! } });
+      expect(comments).toHaveLength(1);
+      expect(comments[0]).toMatchObject({ user_id: 'ca5335e7-a374-4eff-92dc-fd67ceef2297', is_internal: true });
+      expect(comments[0].content).toMatch(/^Cleared .*: no piece is stalled under this fault now\.$/);
+      expect(await prisma.comment.count({ where: { task_id: watchId } })).toBe(0);
+      const cleared = await prisma.contentFault.findUniqueOrThrow({ where: { id: row.id } });
+      expect(cleared.open_key).toBeNull();
+      expect(cleared.cleared_at).not.toBeNull();
+    });
+
+    it('the same fault again within a day reopens its row and card instead of filing', async () => {
+      const row = await prisma.contentFault.findFirstOrThrow({ where: { fault_key: KEY_A } });
+      await freport({ pipeline: 'knt', piece: FP('a-run'), fault: 'ERROR: research failed again' }, new Date(Date.now() + 1000));
+      const r = await sweepContentFaults(prisma, new Date(Date.now() + 2000));
+      expect(r.filed.filter((f) => f.fault_key === KEY_A)).toHaveLength(0);
+      expect(r.linked).toContainEqual({ fault_key: KEY_A, task_id: row.task_id });
+      expect(await prisma.contentFault.count({ where: { fault_key: KEY_A } })).toBe(1);
+      expect(await prisma.task.count({ where: { tags: { has: faultTag(KEY_A) } } })).toBe(1);
     });
   });
 });
