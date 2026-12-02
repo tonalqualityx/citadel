@@ -113,6 +113,19 @@ export function MobileNav({ open, onClose, anyWidth = false }: MobileNavProps) {
     ],
   };
 
+  // Mirrors Sidebar.tsx's Troubador section (literal title; keep both in lockstep).
+  const troubadorSection: NavSection = {
+    title: 'Troubador',
+    emoji: '✍️',
+    defaultOpen: true,
+    items: [
+      { name: 'Content pipeline', href: '/content', emoji: '🚰' },
+      { name: 'Content Board', href: '/troubador', emoji: '📋' },
+      { name: 'Schedules', href: '/troubador/schedules', emoji: '🗓️' },
+      { name: 'Calendar', href: '/troubador/calendar', emoji: '📆' },
+    ],
+  };
+
   // Literal, NOT run through useTerminology — mirrors the Troubador section's
   // literal title (Sidebar.tsx duplicates these nav literals; keep both in lockstep).
   const oracleSection: NavSection = {
@@ -191,6 +204,7 @@ export function MobileNav({ open, onClose, anyWidth = false }: MobileNavProps) {
 
           {/* Parley section - PM/Admin only */}
           {isPmOrAdmin && <NavSectionBlock section={parleySection} pathname={pathname} />}
+          {isPmOrAdmin && <NavSectionBlock section={troubadorSection} pathname={pathname} />}
 
           {/* Knowledge section */}
           <NavSectionBlock section={knowledgeSection} pathname={pathname} />

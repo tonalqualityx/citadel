@@ -133,6 +133,8 @@ export interface QuestSummary {
   } | null;
   projects: { ready: number; in_progress: number; review: number; queue: number; suspended: number; href: '/projects' } | null;
   triage: { count: number; href: string } | null;
+  /** Stalled content pieces and the link to the content pipeline screen filtered to them (task 9e87ba96; spec 6.3). */
+  content: { stalled: number; href: string } | null;
   calendar: {
     id: string;
     title: string;

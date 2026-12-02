@@ -630,6 +630,7 @@ export function pipelineSummaries() {
   return PIPELINES.map((p) => ({
     key: p.key,
     label: p.label,
+    content_type: p.content_type,
     auto_publishes: p.auto_publishes,
     has_review: hasReviewStage(p),
     stages: p.stages.map((s) => ({ key: s.key, label: s.label, phase: s.phase, review: s.review ?? null })),

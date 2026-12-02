@@ -205,6 +205,7 @@ export const questBoardBoardEndpoints: ApiEndpoint[] = [
           pipeline: { open_count: 'number', open_value: 'number|null', by_status: { lead: 'number', meeting: 'number', proposal: 'number', contract: 'number' }, href: '/deals' },
           projects: { ready: 'number', in_progress: 'number', review: 'number', queue: 'number', suspended: 'number', href: '/projects' },
           triage: { count: 'number', href: '/dashboard?view=home&tile=triage' },
+          content: { stalled: 'number', href: '/content?stalled=1' },
           calendar: [{ id: 'string', title: 'string', starts_at: 'ISO-8601', ends_at: 'ISO-8601', all_day: 'boolean', meet_url: 'string|null', location: 'string|null' }],
           free_minutes: 'number|null (10:00 to 17:00 New York, less 30 minutes after each meeting)',
         },

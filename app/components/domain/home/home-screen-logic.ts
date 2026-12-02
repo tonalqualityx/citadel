@@ -77,6 +77,12 @@ export function buildTiles(res: HomeResponse, projectCount: number | null): Home
       hot: id === 'needs_you_now' && n > 0,
     });
   });
+  // Stalled content opens the content pipeline screen filtered to stalled (task 9e87ba96). A zero shows as a quiet 0, never
+  // hidden, so the way to the screen is always there; the tile is left out only when the count could not be read.
+  if (res.content) {
+    const n = res.content.stalled;
+    tiles.push({ id: 'content', value: String(n), label: n === 1 ? 'content piece stalled' : 'content pieces stalled', count: n, hot: false, href: res.content.href });
+  }
   return tiles;
 }
 

@@ -18,6 +18,7 @@ import { useTimer } from '@/lib/contexts/timer-context';
 import { useToggleFocus, useUpdateTask } from '@/lib/hooks/use-tasks';
 import { useTerminology } from '@/lib/hooks/use-terminology';
 import { DashboardSection } from './dashboard-section';
+import { ContentStalledStat } from '@/components/domain/content-pipeline/ContentStalledStat';
 import { FocusTargetMeter } from './focus-target-meter';
 import { ProjectQuickList } from './project-quick-list';
 import { RetainerAlert } from './retainer-alert';
@@ -234,6 +235,9 @@ export function AdminOverlook({ data, myTasksSort, onMyTasksSortChange, loadMore
           </div>
         </div>
       )}
+
+      {/* Stalled content: opens the content pipeline screen filtered to stalled (task 9e87ba96) */}
+      <ContentStalledStat />
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

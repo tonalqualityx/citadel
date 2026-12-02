@@ -75,7 +75,7 @@ export const contentPipelineEndpoints: ApiEndpoint[] = [
         responseExample: {
           generated_at: 'ISO-8601',
           pieces: [pieceView],
-          pipelines: [{ key: 'string', label: 'string', auto_publishes: 'boolean', has_review: 'boolean', stages: [{ key: 'string', label: 'string', phase: 'string', review: '{ approver }|null' }] }],
+          pipelines: [{ key: 'string', label: 'string', content_type: 'string', auto_publishes: 'boolean', has_review: 'boolean', stages: [{ key: 'string', label: 'string', phase: 'string', review: '{ approver }|null' }] }],
           facets: { clients: [{ id: 'uuid', name: 'string', count: 'number' }], holders: [{ kind: 'system|person|clock', name: 'string', user_id: 'uuid|null', count: 'number' }] },
           counts: { total: 'number', stalled: 'number', stalled_system: 'number', stalled_person: 'number' },
         },

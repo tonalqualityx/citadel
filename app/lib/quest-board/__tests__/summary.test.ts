@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Mock } from 'vitest';
 
 vi.mock('@/lib/services/user-timezone', () => ({ resolveUserTimezone: vi.fn().mockResolvedValue('America/New_York') }));
+const countStalled = vi.fn();
+vi.mock('@/lib/content-pipeline/count', () => ({ countStalled: (...args: unknown[]) => countStalled(...args) }));
 
 import { loadSummary, TRIAGE_TILE_HREF } from '../summary';
 import { freeMinutes } from '@/lib/home/today';
@@ -29,6 +31,7 @@ let db: ReturnType<typeof makeDb>;
 
 beforeEach(() => {
   db = makeDb();
+  countStalled.mockReset().mockResolvedValue({ stalled: 3, href: '/content?stalled=1' });
   db.clientInvoice.findMany.mockResolvedValue([
     { id: 'i1', doc_number: '1001', due_date: D('2026-11-10'), balance: '1200.50', status: 'overdue', client: { id: 'c1', name: 'Acme' } },
     { id: 'i2', doc_number: '1002', due_date: D('2026-11-25'), balance: 300, status: 'open', client: { id: 'c2', name: 'Beta' } },
@@ -61,6 +64,7 @@ describe('loadSummary', () => {
     expect(s.projects).toEqual({ ready: 0, in_progress: 7, review: 1, queue: 2, suspended: 0, href: '/projects' });
     expect(s.triage).toEqual({ count: 7, href: TRIAGE_TILE_HREF });
     expect(TRIAGE_TILE_HREF).toBe('/dashboard?view=home&tile=triage');
+    expect(s.content).toEqual({ stalled: 3, href: '/content?stalled=1' });
     expect(s.calendar).toEqual([
       { id: 'e1', title: 'Kickoff', starts_at: '2026-11-30T16:00:00.000Z', ends_at: '2026-11-30T17:00:00.000Z', all_day: false, meet_url: 'https://meet.google.com/abc', location: null },
       { id: 'e2', title: 'Holiday', starts_at: '2026-11-30T05:00:00.000Z', ends_at: '2026-12-01T05:00:00.000Z', all_day: true, meet_url: null, location: 'Home' },
@@ -94,5 +98,12 @@ describe('loadSummary', () => {
     expect(s.calendar).toBeNull();
     expect(s.free_minutes).toBeNull();
     expect(s.money?.count).toBe(4);
+  });
+
+  it('the stalled content tile is null on its own failure (task 9e87ba96)', async () => {
+    countStalled.mockRejectedValue(new Error('down'));
+    const s = await loadSummary(db as never, 'mike', NOW);
+    expect(s.content).toBeNull();
+    expect(s.triage).toEqual({ count: 7, href: TRIAGE_TILE_HREF });
   });
 });

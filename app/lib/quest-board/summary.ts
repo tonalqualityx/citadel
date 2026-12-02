@@ -3,6 +3,7 @@ import { resolveUserTimezone } from '@/lib/services/user-timezone';
 import { loadMoneyToCollect } from '@/lib/home/first-list-money';
 import { freeMinutes } from '@/lib/home/today';
 import { countTriage } from '@/lib/tasks/triage';
+import { countStalled } from '@/lib/content-pipeline/count';
 import { todaysEvents } from './board';
 import type { QuestDb } from './day';
 import type { QuestSummary } from './types';
@@ -70,12 +71,13 @@ export async function projectsPart(db: QuestDb): Promise<QuestSummary['projects'
 export async function loadSummary(db: QuestDb, ownerId: string, now: Date): Promise<QuestSummary> {
   const timezone = await resolveUserTimezone(ownerId);
   const date = getZonedDateString(now, timezone);
-  const [money, pipeline, projects, triageCount, events] = await Promise.all([
+  const [money, pipeline, projects, triageCount, events, content] = await Promise.all([
     part(() => moneyPart(db, now, timezone, date)),
     part(() => pipelinePart(db)),
     part(() => projectsPart(db)),
     part(() => countTriage(db)),
     part(() => todaysEvents(db, date, timezone)),
+    part(() => countStalled(db, now)),
   ]);
   return {
     date,
@@ -83,6 +85,7 @@ export async function loadSummary(db: QuestDb, ownerId: string, now: Date): Prom
     pipeline,
     projects,
     triage: triageCount === null ? null : { count: triageCount, href: TRIAGE_TILE_HREF },
+    content,
     calendar: events === null ? null : events.map((e) => ({
       id: e.event_id,
       title: e.title,

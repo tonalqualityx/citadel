@@ -159,6 +159,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean } = {}) {
     emoji: '✍️',
     defaultOpen: true,
     items: [
+      { name: 'Content pipeline', href: '/content', emoji: '🚰' },
       { name: 'Content Board', href: '/troubador', emoji: '📋' },
       { name: 'Schedules', href: '/troubador/schedules', emoji: '🗓️' },
       { name: 'Calendar', href: '/troubador/calendar', emoji: '📆' },

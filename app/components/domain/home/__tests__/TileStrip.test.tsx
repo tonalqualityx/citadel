@@ -36,4 +36,18 @@ describe('TileStrip', () => {
     render(<TileStrip tiles={tiles} selected="today" onSelect={() => {}} />);
     expect(screen.getByRole('group', { name: 'What needs you' })).toBeInTheDocument();
   });
+  it('a tile with an href is a link to its own screen (the stalled content tile, task 9e87ba96)', () => {
+    const onSelect = vi.fn();
+    render(
+      <TileStrip
+        tiles={[...tiles, { id: 'content', value: '0', label: 'content pieces stalled', count: 0, hot: false, href: '/content?stalled=1' }]}
+        selected="today"
+        onSelect={onSelect}
+      />
+    );
+    const link = screen.getByRole('link', { name: /content pieces stalled/ });
+    expect(link).toHaveAttribute('href', '/content?stalled=1');
+    expect(link).toHaveAttribute('data-zero', 'true');
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+  });
 });

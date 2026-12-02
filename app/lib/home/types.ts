@@ -757,6 +757,8 @@ export interface HomeResponse {
    * payload for everyone else. A list he looks at; it never creates a notification.
    */
   past_date_others?: HomePastDateOthers | null;
+  /** Stalled content pieces and the link to the content pipeline screen filtered to them (task 9e87ba96; spec 6.3). Left out when it cannot be read. */
+  content?: { stalled: number; href: string } | null;
   /** The screen opens on this list: at most 10 rows of what needs him. Everything else sits behind one button. */
   first_list?: HomeFirstList;
   /**
@@ -1913,7 +1915,8 @@ export interface KeeperResult {
 
 /** One tile, built by H9b's home-screen-logic from HomeResponse and the projects hook. */
 export interface HomeTile {
-  id: HomeTileId;
+  /** 'content' is the stalled content tile (task 9e87ba96): a link to the content pipeline screen, never a list on this screen. */
+  id: HomeTileId | 'content';
   /** The big text: the count ("3"), or for Today "Today: Grok of the Rock". */
   value: string;
   /** The small text: "need you now" ("needs you now" at 1), or for Today "3 quick, then 4 steps". */
@@ -1922,6 +1925,8 @@ export interface HomeTile {
   count: number;
   /** True only for needs_you_now with count above 0: the muted gold look. Never red. */
   hot: boolean;
+  /** Set on a tile that opens another screen instead of a list here (the content tile). */
+  href?: string;
 }
 
 /** TileStrip (H9b): the strip of tiles; a radio-like group, one selected. */

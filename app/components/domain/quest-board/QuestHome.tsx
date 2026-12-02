@@ -163,12 +163,13 @@ function HealthBar({ share, side, color }: { share: number; side: 'left' | 'righ
 }
 
 /** Where each top-row tile opens (task bf1c73f0): Owed to us the billing page, Sales pipeline the deals, Projects the projects,
- * Triage the home screen's Triage list, and the Today corner the home screen's day list with its calendar. */
+ * Triage the home screen's Triage list, Content stalled the content pipeline screen filtered to stalled (task 9e87ba96), and the Today corner the home screen's day list with its calendar. */
 export const TILE_HREFS = {
   money: '/billing',
   pipeline: '/deals',
   projects: '/projects',
   triage: '/dashboard?view=home&tile=triage',
+  content: '/content?stalled=1',
   today: '/dashboard?view=home&tile=today',
 } as const;
 
@@ -181,9 +182,11 @@ function Scores({ summary, failed }: { summary: QuestSummary | undefined; failed
     { key: 'pipeline', label: T.pipeline, value: s?.pipeline ? String(s.pipeline.open_count) : empty, line: s?.pipeline ? T.pipelineLine(s.pipeline.by_status.lead + s.pipeline.by_status.meeting, s.pipeline.by_status.proposal, s.pipeline.by_status.contract) : '', href: TILE_HREFS.pipeline },
     { key: 'projects', label: T.projects, value: s?.projects ? String(s.projects.in_progress) : empty, line: s?.projects ? T.projectsLine(s.projects.queue, s.projects.suspended) : '', href: TILE_HREFS.projects },
     { key: 'triage', label: T.triage, value: s?.triage ? String(s.triage.count) : empty, line: s?.triage ? T.triageLine : '', href: s?.triage?.href ?? TILE_HREFS.triage },
+    // A zero shows as a quiet 0, never hidden, so the way to the content pipeline screen is always there (spec 6.3).
+    { key: 'content', label: T.content, value: s?.content ? String(s.content.stalled) : empty, line: s?.content ? T.contentLine : '', href: s?.content?.href ?? TILE_HREFS.content },
   ];
   return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
       {scores.map((t) => (
         <Link key={t.key} href={t.href} className="flex flex-col border-2 border-text-main bg-surface px-3 py-1.5 text-text-main shadow-[3px_3px_0_0_var(--text-primary)] hover:-translate-y-px">
           <span className="text-[11px] font-bold uppercase tracking-widest text-text-sub">{t.label}</span>

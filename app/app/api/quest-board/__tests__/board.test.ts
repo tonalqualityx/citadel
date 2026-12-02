@@ -68,7 +68,7 @@ beforeEach(() => {
   for (const fn of [setBoard, addItem, reorderBoard, editItem]) vi.mocked(fn).mockResolvedValue(BOARD as never);
   vi.mocked(actOnItem).mockResolvedValue({ board: BOARD, item_id: ID, item_state: 'dropped', board_cleared: false } as never);
   vi.mocked(listSkips).mockResolvedValue({ items: [] });
-  vi.mocked(loadSummary).mockResolvedValue({ date: '2026-11-29', money: null, pipeline: null, projects: null, triage: null, calendar: null, free_minutes: null });
+  vi.mocked(loadSummary).mockResolvedValue({ date: '2026-11-29', money: null, pipeline: null, projects: null, triage: null, content: null, calendar: null, free_minutes: null });
 });
 
 describe('who may call', () => {

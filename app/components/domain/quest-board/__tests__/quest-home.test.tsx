@@ -17,6 +17,7 @@ const summary: QuestSummary = {
   pipeline: { open_count: 3, open_value: null, by_status: { lead: 1, meeting: 0, proposal: 2, contract: 0 }, href: '/deals' },
   projects: { ready: 0, in_progress: 42, review: 0, queue: 3, suspended: 2, href: '/projects' },
   triage: { count: 32, href: '/dashboard?view=home&tile=triage' },
+  content: { stalled: 2, href: '/content?stalled=1' },
   calendar: [
     { id: 'm1', title: 'Kickoff call', starts_at: '2099-11-29T15:00:00Z', ends_at: '2099-11-29T15:30:00Z', all_day: false, meet_url: 'https://meet.google.com/abc-defg-hij', location: null },
   ],
@@ -100,9 +101,9 @@ describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcad
     }
   });
 
-  it('shows the four tiles and the calendar corner with its meeting link', () => {
+  it('shows the five tiles and the calendar corner with its meeting link', () => {
     render(<QuestHome />);
-    for (const label of ['Owed to us', 'Sales pipeline', 'Projects', 'Triage']) expect(screen.getAllByText(new RegExp(label, 'i')).length).toBeGreaterThan(0);
+    for (const label of ['Owed to us', 'Sales pipeline', 'Projects', 'Triage', 'Content stalled']) expect(screen.getAllByText(new RegExp(label, 'i')).length).toBeGreaterThan(0);
     const joins = screen.getAllByRole('link', { name: /Join/ });
     expect(joins.some((l) => l.getAttribute('href') === 'https://meet.google.com/abc-defg-hij')).toBe(true);
   });
@@ -114,6 +115,7 @@ describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcad
     expect(href(/^Sales pipeline/i)).toBe('/deals');
     expect(href(/^Projects/i)).toBe('/projects');
     expect(href(/^Triage/i)).toBe('/dashboard?view=home&tile=triage');
+    expect(href(/^Content stalled/i)).toBe('/content?stalled=1');
     expect(href(/^Today$/i)).toBe('/dashboard?view=home&tile=today');
   });
 

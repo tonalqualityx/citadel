@@ -75,6 +75,8 @@ export const QUEST_SCREEN_COPY = {
     projectsLine: (queue: number, suspended: number) => `${queue} queued, ${suspended} paused`,
     triage: 'Triage',
     triageLine: 'waiting for your release',
+    content: 'Content stalled',
+    contentLine: 'pieces in production',
   },
   calendar: {
     title: 'Today',

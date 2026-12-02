@@ -129,6 +129,14 @@ describe('buildTiles', () => {
   it('anyone but Mike gets no Triage tile (the payload carries no triage)', () => {
     expect(buildTiles(mkRes(), 5).some((x) => x.id === 'triage')).toBe(false);
   });
+  it('the stalled content tile comes last as a link to the content pipeline screen, a quiet 0 when nothing is stalled (task 9e87ba96)', () => {
+    const base = mkRes();
+    expect(buildTiles(base, 5).some((x) => x.id === 'content')).toBe(false);
+    const two = buildTiles({ ...base, content: { stalled: 2, href: '/content?stalled=1' } }, 5);
+    expect(two[two.length - 1]).toEqual({ id: 'content', value: '2', label: 'content pieces stalled', count: 2, hot: false, href: '/content?stalled=1' });
+    const zero = buildTiles({ ...base, content: { stalled: 0, href: '/content?stalled=1' } }, 5).find((x) => x.id === 'content')!;
+    expect([zero.value, zero.count, zero.href]).toEqual(['0', 0, '/content?stalled=1']);
+  });
   it('todayLabel handles missing parts', () => {
     expect(todayLabel(0, 1)).toBe('1 step');
     expect(todayLabel(3, 0)).toBe('3 quick');
