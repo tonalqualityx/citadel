@@ -129,7 +129,7 @@ describe('POST /api/portal/articles/:id/approve', () => {
     expect(mockRecord).toHaveBeenCalledWith('art-1', 'contact-1');
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'art-1' },
-      data: { status: 'approved' },
+      data: { status: 'approved', status_changed_at: expect.any(Date) },
     });
   });
 

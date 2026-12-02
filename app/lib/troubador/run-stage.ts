@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db/prisma';
+import { runStageData } from '@/lib/troubador/stage-clock';
 
 // Article statuses that mean an article is still being written or reviewed.
 const WRITING_STATUSES = [
@@ -50,6 +51,6 @@ export async function recomputeProductionStage(runId: string): Promise<void> {
   if (!inProductionPhase && target === 'in_production') return;
 
   if (target !== run.stage) {
-    await prisma.troubadorRun.update({ where: { id: runId }, data: { stage: target } });
+    await prisma.troubadorRun.update({ where: { id: runId }, data: runStageData(run.stage, target) });
   }
 }

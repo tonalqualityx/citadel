@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { articleStatusData } from '@/lib/troubador/stage-clock';
 import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatArticleResponse } from '@/lib/api/troubador-formatters';
@@ -176,7 +177,7 @@ export async function PATCH(
     let notifyReview = false;
 
     const setStatus = (to: string) => {
-      update.status = to;
+      Object.assign(update, articleStatusData(article.status, to));
       statusChange = { from: article.status, to };
     };
 

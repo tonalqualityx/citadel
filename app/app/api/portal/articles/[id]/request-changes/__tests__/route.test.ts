@@ -144,7 +144,7 @@ describe('POST /api/portal/articles/:id/request-changes', () => {
     expect(mockCommentCreate.mock.calls[0][0].data.content).toContain('Tighten the opening paragraph.');
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: 'art-1' },
-      data: { status: 'needs_revision', locked: false },
+      data: { status: 'needs_revision', status_changed_at: expect.any(Date), locked: false },
     });
   });
 

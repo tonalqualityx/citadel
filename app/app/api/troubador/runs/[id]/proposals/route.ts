@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { runStageData } from '@/lib/troubador/stage-clock';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatProposalResponse } from '@/lib/api/troubador-formatters';
@@ -79,7 +80,7 @@ export async function POST(
           })),
         });
       }
-      await tx.troubadorRun.update({ where: { id }, data: { stage: 'topic_selection' } });
+      await tx.troubadorRun.update({ where: { id }, data: runStageData(run.stage, 'topic_selection') });
     });
 
     return NextResponse.json({

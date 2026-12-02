@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
+import { articleStatusData } from '@/lib/troubador/stage-clock';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { requireClientAuth } from '@/lib/services/client-auth';
 import { recordArticleClientApproval } from '@/lib/services/portal';
@@ -47,7 +48,7 @@ export async function POST(
     // Advance the article forward on a first approval. Only from a live review stage, so a later
     // re-confirm never churns the status of a piece that's already moved on.
     if (!result.already_approved && CLIENT_ACTIONABLE_ARTICLE_STATUSES.has(article.status)) {
-      await prisma.article.update({ where: { id }, data: { status: 'approved' } });
+      await prisma.article.update({ where: { id }, data: articleStatusData(article.status, 'approved') });
     }
 
     return NextResponse.json({

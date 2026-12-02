@@ -2878,6 +2878,8 @@ model TroubadorRun {
 
   title String            @db.VarChar(255)
   stage TroubadorRunStage @default(planning)
+  // When the run entered its current stage (content pipeline board; set through lib/troubador/stage-clock.ts)
+  stage_changed_at DateTime @default(now())
 
   // Per-run brief (inherits schedule goals; editor-refined in Planning)
   brief           String? @db.Text
@@ -2949,6 +2951,8 @@ model Article {
   slug         String            @db.VarChar(255)
   title        String            @db.VarChar(500)
   status       ArticleStatus     @default(pending_research)
+  // When the article entered its current status (content pipeline board; set through lib/troubador/stage-clock.ts)
+  status_changed_at DateTime @default(now())
   check_state  ArticleCheckState @default(pending)
   check_report Json?
 
@@ -6650,4 +6654,50 @@ enum ImageFetchStatus {
   unreachable // every candidate URL failed (refused, timeout, not https, error page)
   no_logo // the page loaded but no usable logo was found (a thumbnail may still be attached)
   failed // the fetcher itself broke; the note says where
+}
+
+// ============================================
+// CONTENT PIPELINE FEED (task c68ba92d; spec implementation/plans/content-pipeline-screen.md)
+// One row per piece a machine pipeline reports (KNT, Indelible daily). Troubador pieces are read
+// live from troubador_articles / troubador_runs and never copied here.
+// ============================================
+
+model ContentPiece {
+  id               String    @id @default(uuid()) @db.Uuid
+  pipeline         String    @db.VarChar(40)
+  piece_key        String    @db.VarChar(200)
+  run_key          String?   @db.VarChar(100)
+  title            String    @db.VarChar(500)
+  stage            String    @db.VarChar(40)
+  stage_started_at DateTime
+  last_report_at   DateTime
+  fault_reason     String?   @db.Text
+  fault_at         DateTime?
+  ended_at         DateTime?
+  end_reason       String?   @db.VarChar(40)
+  published_url    String?   @db.VarChar(500)
+  published_at     DateTime?
+  detail           Json?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  events           ContentPieceEvent[]
+
+  @@unique([pipeline, piece_key])
+  @@index([pipeline, ended_at])
+  @@index([stage_started_at])
+  @@map("content_pieces")
+}
+
+model ContentPieceEvent {
+  id           String       @id @default(uuid()) @db.Uuid
+  piece_id     String       @db.Uuid
+  piece        ContentPiece @relation(fields: [piece_id], references: [id], onDelete: Cascade)
+  stage        String?      @db.VarChar(40)
+  at           DateTime
+  fault_reason String?      @db.Text
+  end_reason   String?      @db.VarChar(40)
+  created_at   DateTime     @default(now())
+
+  @@index([piece_id, at])
+  @@map("content_piece_events")
 }

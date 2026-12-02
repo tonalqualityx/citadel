@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
+import { runStageData } from '@/lib/troubador/stage-clock';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { slugify, uniqueSlug } from '@/lib/troubador/helpers';
@@ -51,7 +52,7 @@ export async function POST(
       existingSlugs.add(slug);
     }
 
-    await prisma.troubadorRun.update({ where: { id }, data: { stage: 'researching' } });
+    await prisma.troubadorRun.update({ where: { id }, data: runStageData(run.stage, 'researching') });
 
     const articles_count = await prisma.article.count({
       where: { run_id: id, is_deleted: false },

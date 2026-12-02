@@ -39,6 +39,7 @@ export const LANES = [
   'dox',
   'triage-desk',
   'front-session',
+  'content-feed',
 ] as const;
 
 export type Lane = (typeof LANES)[number];
@@ -49,7 +50,7 @@ export type Lane = (typeof LANES)[number];
  * lib/auth/key-scopes.ts), and a key planted without it is still refused outside the lane instead of running in
  * shadow. The fleet-6 lanes keep shadow mode for their staged rollout, so they are not listed here.
  */
-export const ALWAYS_ENFORCED_LANES: readonly Lane[] = ['design-worker', 'bast-chat', 'design-track', 'design-notes', 'dox', 'triage-desk', 'front-session'];
+export const ALWAYS_ENFORCED_LANES: readonly Lane[] = ['design-worker', 'bast-chat', 'design-track', 'design-notes', 'dox', 'triage-desk', 'front-session', 'content-feed'];
 export type LaneMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface LaneRoute {
@@ -79,6 +80,7 @@ export const LANE_IDENTITY: Record<Lane, 'bast' | 'troubador' | 'oracle' | 'desi
   dox: 'dox', // the office manager (operating model, PLAN-dox-office-manager): his own user, dox@indelible.bot (migration 20261121090000_dox_user), stamped as lane dox
   'triage-desk': 'bast', // a Claude session reading a card's chat and editing the card (PLAN-triage-investigations decision 5): Bast user, stamped as lane triage-desk
   'front-session': 'bast', // the front session Mike talks to from his phone (project 1e374bad): Bast user, stamped as lane front-session; it reads a Triage card and releases it on Mike's clear yes to a release question that showed its why, records his words on a card as a silent internal comment, answers a card's question with his words, sorts a Triage card (kind and project link), reads the Quest Board pool, and writes Mike's Quest Board (sets, adds to, drops from and reorders today's list, flags an emergency, records a talk, reads the skips and the tiles), nothing else
+  'content-feed': 'bast', // the machine content pipelines (KNT, Indelible daily) reporting where each piece is (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): Bast user, one route
 };
 
 export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
@@ -652,6 +654,9 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/quest-board/skips'),
     r('GET', '/api/quest-board/summary'),
   ],
+  // Content feed (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): the machine pipelines' helper
+  // (~/.claude/tools/content-feed/report.py) reports a piece's stage, fault or end. Bast user, always enforced, this route only.
+  'content-feed': [r('POST', '/api/content-pipeline/report')],
 };
 
 export function isLane(name: string): name is Lane {

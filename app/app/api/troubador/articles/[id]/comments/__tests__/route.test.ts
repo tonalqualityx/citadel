@@ -129,7 +129,7 @@ describe('POST /api/troubador/articles/[id]/comments', () => {
     expect(mockArticleUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: ARTICLE_ID },
-        data: { status: 'needs_revision', locked: false },
+        data: { status: 'needs_revision', status_changed_at: expect.any(Date), locked: false },
       })
     );
     expect(mockRecompute).toHaveBeenCalledWith('run-1');

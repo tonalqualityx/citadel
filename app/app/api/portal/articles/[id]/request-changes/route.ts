@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { articleStatusData } from '@/lib/troubador/stage-clock';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { requireClientAuth } from '@/lib/services/client-auth';
 import {
@@ -65,7 +66,7 @@ export async function POST(
       }),
       prisma.article.update({
         where: { id },
-        data: { status: 'needs_revision', locked: false },
+        data: { ...articleStatusData(article.status, 'needs_revision'), locked: false },
       }),
     ]);
 

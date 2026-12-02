@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { runStageData } from '@/lib/troubador/stage-clock';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatRunDetailResponse } from '@/lib/api/troubador-formatters';
@@ -74,7 +75,7 @@ export async function PATCH(
     let newStage: string | null = null;
 
     if (data.action === 'cancel') {
-      update.stage = 'cancelled';
+      Object.assign(update, runStageData(existing.stage, 'cancelled'));
       newStage = 'cancelled';
     } else {
       if (data.brief !== undefined) update.brief = data.brief;

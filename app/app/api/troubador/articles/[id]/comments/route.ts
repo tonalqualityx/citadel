@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { articleStatusData } from '@/lib/troubador/stage-clock';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 import { formatArticleCommentResponse } from '@/lib/api/troubador-formatters';
@@ -90,7 +91,7 @@ export async function POST(
       newStatus = 'needs_revision';
       await prisma.article.update({
         where: { id },
-        data: { status: 'needs_revision', locked: false },
+        data: { ...articleStatusData(article.status, 'needs_revision'), locked: false },
       });
       // Reopening an article may pull the run back from Publishing to In Production.
       await recomputeProductionStage(article.run_id);

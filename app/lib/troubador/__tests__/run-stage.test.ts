@@ -31,7 +31,7 @@ describe('recomputeProductionStage', () => {
 
     expect(mockRunUpdate).toHaveBeenCalledWith({
       where: { id: 'run-1' },
-      data: { stage: 'publishing' },
+      data: { stage: 'publishing', stage_changed_at: expect.any(Date) },
     });
   });
 
@@ -43,7 +43,7 @@ describe('recomputeProductionStage', () => {
 
     expect(mockRunUpdate).toHaveBeenCalledWith({
       where: { id: 'run-1' },
-      data: { stage: 'in_production' },
+      data: { stage: 'in_production', stage_changed_at: expect.any(Date) },
     });
   });
 
@@ -55,7 +55,7 @@ describe('recomputeProductionStage', () => {
 
     expect(mockRunUpdate).toHaveBeenCalledWith({
       where: { id: 'run-1' },
-      data: { stage: 'done' },
+      data: { stage: 'done', stage_changed_at: expect.any(Date) },
     });
   });
 
@@ -76,7 +76,7 @@ describe('recomputeProductionStage', () => {
 
     expect(mockRunUpdate).toHaveBeenCalledWith({
       where: { id: 'run-1' },
-      data: { stage: 'publishing' },
+      data: { stage: 'publishing', stage_changed_at: expect.any(Date) },
     });
   });
 
@@ -88,7 +88,7 @@ describe('recomputeProductionStage', () => {
 
     expect(mockRunUpdate).toHaveBeenCalledWith({
       where: { id: 'run-1' },
-      data: { stage: 'done' },
+      data: { stage: 'done', stage_changed_at: expect.any(Date) },
     });
   });
 

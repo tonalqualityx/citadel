@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
+import { runStageData } from '@/lib/troubador/stage-clock';
 import { requireAuth } from '@/lib/auth/middleware';
 import { handleApiError, ApiError } from '@/lib/api/errors';
 
@@ -42,7 +43,7 @@ export async function POST(
       },
     });
 
-    await prisma.troubadorRun.update({ where: { id }, data: { stage: 'in_production' } });
+    await prisma.troubadorRun.update({ where: { id }, data: runStageData(run.stage, 'in_production') });
 
     return NextResponse.json({
       run_id: id,
