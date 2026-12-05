@@ -13,24 +13,24 @@ datasource db {
 // ============================================
 
 model User {
-  id                    String              @id @default(uuid()) @db.Uuid
+  id                      String              @id @default(uuid()) @db.Uuid
   // Initiatives (back-relations)
-  initiatives_owned     Initiative[]        @relation("InitiativeOwner")
-  initiatives_created   Initiative[]        @relation("InitiativeCreatedBy")
-  initiative_check_ins  InitiativeCheckIn[] @relation("InitiativeCheckInAuthor")
-  recurring_work_owned  RecurringWork[]     @relation("RecurringWorkOwner")
-  recurring_work_picked RecurringWork[]     @relation("RecurringWorkPickBy")
+  initiatives_owned       Initiative[]        @relation("InitiativeOwner")
+  initiatives_created     Initiative[]        @relation("InitiativeCreatedBy")
+  initiative_check_ins    InitiativeCheckIn[] @relation("InitiativeCheckInAuthor")
+  recurring_work_owned    RecurringWork[]     @relation("RecurringWorkOwner")
+  recurring_work_picked   RecurringWork[]     @relation("RecurringWorkPickBy")
   retainer_months_planned RetainerMonth[]     @relation("RetainerMonthPlannedBy")
-  email                 String              @unique @db.VarChar(255)
-  password_hash         String              @db.VarChar(255)
-  name                  String              @db.VarChar(255)
-  role                  UserRole            @default(tech)
-  avatar_url            String?             @db.VarChar(500)
-  is_active             Boolean             @default(true)
-  target_hours_per_week Int                 @default(40) // Target utilization hours per week
-  last_login_at         DateTime?
-  created_at            DateTime            @default(now())
-  updated_at            DateTime            @updatedAt
+  email                   String              @unique @db.VarChar(255)
+  password_hash           String              @db.VarChar(255)
+  name                    String              @db.VarChar(255)
+  role                    UserRole            @default(tech)
+  avatar_url              String?             @db.VarChar(500)
+  is_active               Boolean             @default(true)
+  target_hours_per_week   Int                 @default(40) // Target utilization hours per week
+  last_login_at           DateTime?
+  created_at              DateTime            @default(now())
+  updated_at              DateTime            @updatedAt
 
   // Relations
   preferences                        UserPreference?
@@ -120,31 +120,31 @@ model User {
 }
 
 model UserPreference {
-  id                  String           @id @default(uuid()) @db.Uuid
-  user_id             String           @unique @db.Uuid
-  naming_convention   NamingConvention @default(awesome)
-  theme               Theme            @default(system)
-  notification_bundle Boolean          @default(true)
+  id                         String           @id @default(uuid()) @db.Uuid
+  user_id                    String           @unique @db.Uuid
+  naming_convention          NamingConvention @default(awesome)
+  theme                      Theme            @default(system)
+  notification_bundle        Boolean          @default(true)
   // Clarity Phase 3d — IANA timezone (e.g. "America/New_York", "Asia/Karachi"). Nullable:
   // no value means "use the resolution chain's fallback" (see lib/services/user-timezone.ts),
   // not a forced default — a user who's never set one shouldn't silently inherit Mike's zone
   // if the fallback chain changes later. No settings UI to edit this yet (Phase 4).
-  timezone            String?          @db.VarChar(64)
+  timezone                   String?          @db.VarChar(64)
   // Clarity Phase 7 (P2) — the Today section's list/board lens, persisted cross-device.
-  today_view          TodayViewLens    @default(list)
+  today_view                 TodayViewLens    @default(list)
   // Clarity Phase 3 (Reckoning, spec Q9/G10) — Today's energy filter chip, persisted
   // cross-device same as today_view above.
-  energy_filter       EnergyFilter     @default(all)
+  energy_filter              EnergyFilter     @default(all)
   // Home screen Slice 1: which first screen /dashboard renders for this user.
-  home_view           HomeView         @default(overlook)
+  home_view                  HomeView         @default(overlook)
   // Automatic time tracking (Mike, 2026-11-26): the designer portal starts this person's timer when they open a
   // page only while this is on. Off by default; the migration turns it on for Mike alone. The global switch
   // (DesignPortalSettings.auto_timer_enabled) and the per-site one (Site.design_auto_timer) still apply as well.
-  auto_time_tracking  Boolean          @default(false)
+  auto_time_tracking         Boolean          @default(false)
   // Recurring work tab: the group labels this person collapsed, plus "__background:open" when the background-jobs section (closed by default) is open. Kept across devices.
-  recurring_collapsed_groups String[]   @default([])
-  created_at          DateTime         @default(now())
-  updated_at          DateTime         @updatedAt
+  recurring_collapsed_groups String[]         @default([])
+  created_at                 DateTime         @default(now())
+  updated_at                 DateTime         @updatedAt
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
@@ -1143,8 +1143,8 @@ model Project {
   initiative    Initiative? @relation(fields: [initiative_id], references: [id], onDelete: SetNull)
 
   // Images (project 976f672f; spec ~/Documents/projects/citadel-client-logos/architecture.md)
-  icon                     String?           @db.VarChar(40)
-  icon_source              ImageSource?
+  icon        String?      @db.VarChar(40)
+  icon_source ImageSource?
 
   @@index([initiative_id])
   @@index([client_id])
@@ -1317,13 +1317,13 @@ model Task {
   sort_order    Int           @default(0)
 
   // Assignment
-  assignee_id String?   @db.Uuid
-  assignee    User?     @relation("TaskAssignee", fields: [assignee_id], references: [id])
+  assignee_id                String?   @db.Uuid
+  assignee                   User?     @relation("TaskAssignee", fields: [assignee_id], references: [id])
   // Who has been told about this assignment (task 5ad27fc9). A task assigned while blocked sends no assignment notice; the
   // notice goes when the task is released, once, and this records who got it so a later release never sends it again.
-  assignment_noticed_user_id String? @db.Uuid
-  function_id String?   @db.Uuid
-  function    Function? @relation(fields: [function_id], references: [id])
+  assignment_noticed_user_id String?   @db.Uuid
+  function_id                String?   @db.Uuid
+  function                   Function? @relation(fields: [function_id], references: [id])
 
   // Energy estimation
   energy_estimate   Int? // 1-8 scale
@@ -1495,8 +1495,8 @@ model Task {
   initiative    Initiative? @relation(fields: [initiative_id], references: [id], onDelete: SetNull)
 
   // Recurring work (design.md 2.5): the record that generated this task, set by the charter generator
-  recurring_work_id String?        @db.Uuid
-  recurring_work    RecurringWork? @relation(fields: [recurring_work_id], references: [id], onDelete: SetNull)
+  recurring_work_id    String?         @db.Uuid
+  recurring_work       RecurringWork?  @relation(fields: [recurring_work_id], references: [id], onDelete: SetNull)
   // Recurring work rows whose Cut or Make weekly pick filed this task
   recurring_work_picks RecurringWork[] @relation("RecurringWorkPickTask")
 
@@ -2645,8 +2645,8 @@ model RecurringWork {
   pick_task       Task?          @relation("RecurringWorkPickTask", fields: [pick_task_id], references: [id], onDelete: SetNull)
 
   // Relations
-  generation_logs CharterGenerationLog[]
-  tasks           Task[]
+  generation_logs      CharterGenerationLog[]
+  tasks                Task[]
   retainer_month_items RetainerMonthItem[]
 
   @@index([charter_id])
@@ -2876,10 +2876,10 @@ model TroubadorRun {
   schedule_id String?            @db.Uuid
   schedule    TroubadorSchedule? @relation(fields: [schedule_id], references: [id])
 
-  title String            @db.VarChar(255)
-  stage TroubadorRunStage @default(planning)
+  title            String            @db.VarChar(255)
+  stage            TroubadorRunStage @default(planning)
   // When the run entered its current stage (content pipeline board; set through lib/troubador/stage-clock.ts)
-  stage_changed_at DateTime @default(now())
+  stage_changed_at DateTime          @default(now())
 
   // Per-run brief (inherits schedule goals; editor-refined in Planning)
   brief           String? @db.Text
@@ -2948,13 +2948,13 @@ model Article {
   site_id   String       @db.Uuid
   site      Site         @relation(fields: [site_id], references: [id])
 
-  slug         String            @db.VarChar(255)
-  title        String            @db.VarChar(500)
-  status       ArticleStatus     @default(pending_research)
+  slug              String            @db.VarChar(255)
+  title             String            @db.VarChar(500)
+  status            ArticleStatus     @default(pending_research)
   // When the article entered its current status (content pipeline board; set through lib/troubador/stage-clock.ts)
-  status_changed_at DateTime @default(now())
-  check_state  ArticleCheckState @default(pending)
-  check_report Json?
+  status_changed_at DateTime          @default(now())
+  check_state       ArticleCheckState @default(pending)
+  check_report      Json?
 
   research_summary String? @db.Text
   body             String? @db.Text
@@ -3099,16 +3099,16 @@ model OracleSession {
   // Clarity Phase 1 — session meaning + arc grouping. All nullable so old heartbeats
   // (Phase 1-4) keep working untouched. waiting_on is the literal ask parked on Mike;
   // ask_queue routes it into the /api/waiting-on-me grouping (decide/answer/review/do).
-  session_type OracleSessionType?
-  goal         String?            @db.Text
-  waiting_on   String?            @db.Text
-  ask_queue    AskQueue?
-  ask_severity AskSeverity?
+  session_type     OracleSessionType?
+  goal             String?            @db.Text
+  waiting_on       String?            @db.Text
+  ask_queue        AskQueue?
+  ask_severity     AskSeverity?
   // When the session set its current waiting_on (task 6799e4ca): an ask is dated by this, never by last_event_at.
   waiting_on_since DateTime?
-  arc_id       String?            @db.Uuid
-  arc          Arc?               @relation(fields: [arc_id], references: [id])
-  archived_at  DateTime?
+  arc_id           String?            @db.Uuid
+  arc              Arc?               @relation(fields: [arc_id], references: [id])
+  archived_at      DateTime?
 
   // Work stage E: when a session last asked which work it belongs to, and when its close pass last reported proof.
   work_checked_at DateTime?
@@ -5153,29 +5153,29 @@ enum DesignJobStatus {
 //   design_art_directions_one_draft ON design_art_directions(track_id) WHERE status = 'draft'
 // brief_id, art_direction_id, busy_job_id and finish_command_id are plain pointers (no foreign key), checked in code.
 model DesignTrack {
-  id                String           @id @default(uuid()) @db.Uuid
-  site_id           String           @db.Uuid
-  site              Site             @relation(fields: [site_id], references: [id], onDelete: Restrict)
-  project_id        String           @db.Uuid
-  project           Project          @relation(fields: [project_id], references: [id], onDelete: Restrict)
-  round             Int              @default(1)
-  slug              String           @unique @db.Char(16)
-  stage             DesignTrackStage @default(research)
-  branch            String           @db.VarChar(100)
-  preview_alias     String           @db.VarChar(100)
-  preview_url       String?          @db.VarChar(300)
-  preview_sha       String?          @db.VarChar(64)
-  head_sha          String?          @db.VarChar(64)
-  brief_id          String?          @db.Uuid
-  art_direction_id  String?          @db.Uuid
-  busy_job_id       String?          @db.Uuid
+  id                 String           @id @default(uuid()) @db.Uuid
+  site_id            String           @db.Uuid
+  site               Site             @relation(fields: [site_id], references: [id], onDelete: Restrict)
+  project_id         String           @db.Uuid
+  project            Project          @relation(fields: [project_id], references: [id], onDelete: Restrict)
+  round              Int              @default(1)
+  slug               String           @unique @db.Char(16)
+  stage              DesignTrackStage @default(research)
+  branch             String           @db.VarChar(100)
+  preview_alias      String           @db.VarChar(100)
+  preview_url        String?          @db.VarChar(300)
+  preview_sha        String?          @db.VarChar(64)
+  head_sha           String?          @db.VarChar(64)
+  brief_id           String?          @db.Uuid
+  art_direction_id   String?          @db.Uuid
+  busy_job_id        String?          @db.Uuid
   /// "Infer the rest" tapped while a build ran: queued when that build ends (track-stage.ts queueNextBuild).
   infer_requested_at DateTime?
-  finish_command_id String?          @db.Uuid
-  finish_result     Json?
-  finished_at       DateTime?
-  created_at        DateTime         @default(now())
-  updated_at        DateTime         @updatedAt
+  finish_command_id  String?          @db.Uuid
+  finish_result      Json?
+  finished_at        DateTime?
+  created_at         DateTime         @default(now())
+  updated_at         DateTime         @updatedAt
 
   sessions       DesignSession[]
   jobs           DesignJob[]
@@ -5192,30 +5192,30 @@ model DesignTrack {
 }
 
 model DesignJob {
-  id           String          @id @default(uuid()) @db.Uuid
-  track_id     String          @db.Uuid
-  track        DesignTrack     @relation(fields: [track_id], references: [id], onDelete: Cascade)
-  kind         DesignJobKind
-  status       DesignJobStatus @default(queued)
-  task_id      String?         @db.Uuid
-  task         Task?           @relation(fields: [task_id], references: [id], onDelete: SetNull)
-  payload      Json
-  result       Json?
-  error        String?         @db.Text
+  id            String          @id @default(uuid()) @db.Uuid
+  track_id      String          @db.Uuid
+  track         DesignTrack     @relation(fields: [track_id], references: [id], onDelete: Cascade)
+  kind          DesignJobKind
+  status        DesignJobStatus @default(queued)
+  task_id       String?         @db.Uuid
+  task          Task?           @relation(fields: [task_id], references: [id], onDelete: SetNull)
+  payload       Json
+  result        Json?
+  error         String?         @db.Text
   /// Every failure this job reported since it was queued (or put back by an admin), oldest first. A page build whose
   /// failure is a red gate is requeued while each attempt fixes something the last one named (track-jobs.ts).
-  failed_errors String[]       @default([])
-  attempts     Int             @default(0)
-  not_before   DateTime?
-  claimed_by   String?         @db.VarChar(100)
-  lease_until  DateTime?
-  command_id   String?         @db.Uuid
-  cost_usd     Decimal?        @db.Decimal(10, 4)
-  log_asset_id String?         @db.Uuid
-  started_at   DateTime?
-  finished_at  DateTime?
-  created_at   DateTime        @default(now())
-  updated_at   DateTime        @updatedAt
+  failed_errors String[]        @default([])
+  attempts      Int             @default(0)
+  not_before    DateTime?
+  claimed_by    String?         @db.VarChar(100)
+  lease_until   DateTime?
+  command_id    String?         @db.Uuid
+  cost_usd      Decimal?        @db.Decimal(10, 4)
+  log_asset_id  String?         @db.Uuid
+  started_at    DateTime?
+  finished_at   DateTime?
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
 
   briefs DesignBrief[]
 
@@ -6535,19 +6535,19 @@ model SecretDrop {
 /// Quest Board day (task 95cfe4ed; spec 2.1). One board per owner per local day. `version` goes up by one in the same transaction
 /// as every change to the day or its items; the screen polls on it.
 model QuestBoardDay {
-  id            String           @id @default(uuid()) @db.Uuid
-  owner_user_id String           @db.Uuid
-  owner         User             @relation("QuestBoardDayOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
-  date          DateTime         @db.Date // the owner's local calendar day
-  version       Int              @default(0)
+  id            String            @id @default(uuid()) @db.Uuid
+  owner_user_id String            @db.Uuid
+  owner         User              @relation("QuestBoardDayOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  date          DateTime          @db.Date // the owner's local calendar day
+  version       Int               @default(0)
   set_at        DateTime?
-  set_by        String?          @db.VarChar(20) // front-session | bast | mike
-  carried_from  DateTime?        @db.Date
+  set_by        String?           @db.VarChar(20) // front-session | bast | mike
+  carried_from  DateTime?         @db.Date
   cleared_at    DateTime? // first moment every countable item was finished; set once, never cleared
   items         QuestBoardItem[]
   events        QuestBoardEvent[]
-  created_at    DateTime         @default(now())
-  updated_at    DateTime         @updatedAt
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
 
   @@unique([owner_user_id, date])
   @@map("quest_board_days")
@@ -6663,23 +6663,23 @@ enum ImageFetchStatus {
 // ============================================
 
 model ContentPiece {
-  id               String    @id @default(uuid()) @db.Uuid
-  pipeline         String    @db.VarChar(40)
-  piece_key        String    @db.VarChar(200)
-  run_key          String?   @db.VarChar(100)
-  title            String    @db.VarChar(500)
-  stage            String    @db.VarChar(40)
+  id               String              @id @default(uuid()) @db.Uuid
+  pipeline         String              @db.VarChar(40)
+  piece_key        String              @db.VarChar(200)
+  run_key          String?             @db.VarChar(100)
+  title            String              @db.VarChar(500)
+  stage            String              @db.VarChar(40)
   stage_started_at DateTime
   last_report_at   DateTime
-  fault_reason     String?   @db.Text
+  fault_reason     String?             @db.Text
   fault_at         DateTime?
   ended_at         DateTime?
-  end_reason       String?   @db.VarChar(40)
-  published_url    String?   @db.VarChar(500)
+  end_reason       String?             @db.VarChar(40)
+  published_url    String?             @db.VarChar(500)
   published_at     DateTime?
   detail           Json?
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
   events           ContentPieceEvent[]
 
   @@unique([pipeline, piece_key])
@@ -6728,4 +6728,18 @@ model ContentFault {
   @@index([fault_key])
   @@index([cleared_at])
   @@map("content_faults")
+}
+
+/// Home health tiles (task 183ec7a8; Mike, 2026-11-26, tapped "A: six tiles in one row on the first screen"). One value per measure per
+/// Eastern day, the last reading of that day, so each tile can compare against its own 12 week average (his answer the same day: "Own 12 week
+/// average now, initiative targets later"). Written only by GET /api/home for Mike; read only by it.
+model HealthSnapshot {
+  id         String   @id @default(uuid()) @db.Uuid
+  measure    String   @db.VarChar(40)
+  day        DateTime @db.Date
+  value      Decimal  @db.Decimal(14, 2)
+  updated_at DateTime @updatedAt
+
+  @@unique([measure, day])
+  @@map("health_snapshots")
 }
