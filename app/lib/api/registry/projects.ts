@@ -149,6 +149,7 @@ export const projectEndpoints: ApiEndpoint[] = [
           { name: 'plan_folder', type: 'string', required: false, description: 'Local plan folder path (max 500 chars); null or empty string clears it. Other project fields are also accepted.' },
           { name: 'initiative_id', type: 'uuid', required: false, description: 'Link to one initiative (404 if it does not exist or is deleted); pass null to clear; omit to leave untouched.' },
           { name: 'portal_visibility', type: 'string', required: false, description: 'Client portal visibility: inherit | restricted | hidden.' },
+          { name: 'date_source', type: 'object', required: false, description: 'Where a changed start_date or target_date came from: {kind: deal|sow|client_email|mike|plan, label (1..200), quote? (..500), dated? YYYY-MM-DD}; each changed date is recorded with it on the project setup card and shown on the Plan tab. The Dox lane must send it with a date (422 date_source_required). Kind plan (Dox replanning from the plan, the label naming the plan and the open work) is accepted on an internal project only: type internal, or a project of the Indelible client (422 plan_source_internal_only on a project or retainer of any other client).' },
         ],
         responseExample: {
           id: 'uuid',

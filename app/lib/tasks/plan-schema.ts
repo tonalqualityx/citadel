@@ -106,25 +106,48 @@ export type PlanSource = z.infer<typeof sourceSchema>;
  * Where a project start or launch date came from, as a lane gives it with PATCH /api/tasks/:id/triage (and a Dox project PATCH). Not the same shape as
  * PlanSource: its kinds are the four places a date is stated (the deal, the SOW, a client email, Mike's words), it can carry the quote, and its day is
  * `dated`. dateSourceAsPlanSource maps it onto PlanSource where the Plan tab wants one.
+ *
+ * PATCH /api/projects/:id also takes a fifth kind, `plan`: the date came from Dox replanning an INTERNAL project from its plan and its open work (the
+ * label names the plan and what is left). It is accepted only on an internal project (planSourceFits); a client project's date always comes from one of
+ * the four. Every other date lane (the Triage PATCH, the sitemap, the client report) keeps the four.
  */
 export const DATE_SOURCE_KINDS = ['deal', 'sow', 'client_email', 'mike'] as const;
-export const dateSourceSchema = z
-  .object({
-    kind: z.enum(DATE_SOURCE_KINDS),
-    label: oneLine(200),
-    quote: z
-      .string()
-      .trim()
-      .min(1)
-      .max(500)
-      .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(v), { message: 'No control characters.' })
-      .optional(),
-    dated: planDay.optional(),
-  })
-  .strict();
-export type DateSource = z.infer<typeof dateSourceSchema>;
+export const PROJECT_DATE_SOURCE_KINDS = [...DATE_SOURCE_KINDS, 'plan'] as const;
+function dateSourceOf<K extends readonly [string, ...string[]]>(kinds: K) {
+  return z
+    .object({
+      kind: z.enum(kinds),
+      label: oneLine(200),
+      quote: z
+        .string()
+        .trim()
+        .min(1)
+        .max(500)
+        .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(v), { message: 'No control characters.' })
+        .optional(),
+      dated: planDay.optional(),
+    })
+    .strict();
+}
+export const dateSourceSchema = dateSourceOf(DATE_SOURCE_KINDS);
+/** The project PATCH's date_source: the four kinds plus `plan` (internal projects only). */
+export const projectDateSourceSchema = dateSourceOf(PROJECT_DATE_SOURCE_KINDS);
+/** A recorded date source: any kind a lane may have written, `plan` included. */
+export type DateSource = z.infer<typeof projectDateSourceSchema>;
 export const DATE_SOURCE_MESSAGE = "Give the source for the date (the deal, the SOW, a client email, or Mike's words).";
-const DATE_SOURCE_AS_PLAN_KIND: Record<DateSource['kind'], PlanSourceKind> = { deal: 'deal', sow: 'document', client_email: 'email', mike: 'mike_typed' };
+export const PLAN_SOURCE_MESSAGE =
+  "A date from the plan is for an internal project only. A client project's date needs the deal, the SOW, a client email, or Mike's words.";
+/** Indelible's own client: a project of it is internal whatever its stored type (the same test Dox's sweep uses, cadence.is_internal). */
+export const INTERNAL_CLIENT_NAME = 'indelible';
+/** An internal project: type internal, or a project of Indelible itself. */
+export function isInternalProject(p: { type?: string | null; client_name?: string | null }): boolean {
+  return p.type === 'internal' || (p.client_name ?? '').trim().toLowerCase() === INTERNAL_CLIENT_NAME;
+}
+/** True unless the source is the plan and the project is not internal. */
+export function planSourceFits(source: Pick<DateSource, 'kind'> | undefined | null, project: { type?: string | null; client_name?: string | null }): boolean {
+  return !source || source.kind !== 'plan' || isInternalProject(project);
+}
+const DATE_SOURCE_AS_PLAN_KIND: Record<DateSource['kind'], PlanSourceKind> = { deal: 'deal', sow: 'document', client_email: 'email', mike: 'mike_typed', plan: 'other' };
 export function dateSourceAsPlanSource(s: DateSource): PlanSource {
   return { label: s.label, kind: DATE_SOURCE_AS_PLAN_KIND[s.kind], ...(s.dated ? { date: s.dated } : {}) };
 }

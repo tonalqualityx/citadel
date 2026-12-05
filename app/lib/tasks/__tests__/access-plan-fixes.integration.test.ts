@@ -371,6 +371,59 @@ describe.skipIf(!SCRATCH)('access and plan fixes (real database)', () => {
       as(chatLane());
       expect((await json(await patchTriage(call({ target_launch_date: '2027-05-05', date_source: SOW }, 'PATCH'), idp(t2)))).status).toBe(200);
     });
+    it('Dox moves an internal project\'s date from the plan; the same source on a client project, or from the Triage lanes, is refused', async () => {
+      const PLAN = { kind: 'plan', label: 'Dox replan from the plan: 2 tasks open', dated: '2026-12-02' };
+      const internal = await fx.mkProject('plan internal', { status: 'in_progress', type: 'internal', target_date: new Date('2026-12-01T12:00:00Z') });
+      const t = await fx.mkTask('plan internal card', { status: 'not_started', triage_kind: 'project_setup', project_id: internal, client_id: fx.clientId });
+      await fx.openPass(internal);
+      as(dox());
+      const ok = await json(await patchProject(call({ target_date: '2026-12-12T12:00:00.000Z', date_source: PLAN }, 'PATCH', { 'x-dox-project': internal }), idp(internal)));
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: internal } })).target_date?.toISOString().slice(0, 10)).toBe('2026-12-12');
+      const rows = await prisma.triageChange.findMany({ where: { task_id: t, area: 'plan:dates' } });
+      expect(rows.map((r) => r.line)).toEqual(['Launch moved from Dec 1, 2026 to Dec 12, 2026, from Dox replan from the plan: 2 tasks open']);
+      // the Plan tab shows that source
+      as(mikeSession());
+      const plan = await json(await getPlan(call(undefined, 'GET'), idp(t)));
+      expect(plan.body.project.date_sources.launch).toMatchObject({ kind: 'plan', label: PLAN.label, dated: '2026-12-02' });
+
+      // a client project: refused, whoever sends it, and the date stays
+      const client = await fx.mkProject('plan client', { status: 'in_progress', type: 'project', target_date: new Date('2026-12-01T12:00:00Z') });
+      await fx.mkTask('plan client card', { status: 'not_started', triage_kind: 'project_setup', project_id: client, client_id: fx.clientId });
+      await fx.openPass(client);
+      as(dox());
+      const no = await json(await patchProject(call({ target_date: '2026-12-12T12:00:00.000Z', date_source: PLAN }, 'PATCH', { 'x-dox-project': client }), idp(client)));
+      expect([no.status, no.body.code]).toEqual([422, 'plan_source_internal_only']);
+      as(mikeSession());
+      const noOwner = await json(await patchProject(call({ target_date: '2026-12-12T12:00:00.000Z', date_source: PLAN }, 'PATCH'), idp(client)));
+      expect([noOwner.status, noOwner.body.code]).toEqual([422, 'plan_source_internal_only']);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: client } })).target_date?.toISOString().slice(0, 10)).toBe('2026-12-01');
+      const retainer = await fx.mkProject('plan retainer', { status: 'in_progress', type: 'retainer' });
+      await fx.openPass(retainer);
+      as(dox());
+      expect((await json(await patchProject(call({ target_date: '2026-12-12T12:00:00.000Z', date_source: PLAN }, 'PATCH', { 'x-dox-project': retainer }), idp(retainer)))).body.code).toBe('plan_source_internal_only');
+
+      // a project of Indelible itself is internal whatever its stored type (as Dox's sweep reads it)
+      const ownName = (await prisma.client.findUniqueOrThrow({ where: { id: fx.clientId } })).name;
+      const own = await fx.mkProject('plan own', { status: 'in_progress', type: 'project' });
+      await fx.openPass(own);
+      await prisma.client.update({ where: { id: fx.clientId }, data: { name: ' Indelible ' } });
+      try {
+        as(dox());
+        const r = await json(await patchProject(call({ target_date: '2026-12-12T12:00:00.000Z', date_source: PLAN }, 'PATCH', { 'x-dox-project': own }), idp(own)));
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        as(mikeSession());
+        expect((await json(await patchProject(call({ target_date: '2026-12-13T12:00:00.000Z', date_source: PLAN }, 'PATCH'), idp(own)))).status).toBe(200);
+      } finally {
+        await prisma.client.update({ where: { id: fx.clientId }, data: { name: ownName } });
+      }
+
+      // the Triage lanes keep the four kinds, internal project or not
+      const q = await fx.mkProject('plan triage', { status: 'queue', type: 'internal' });
+      const t3 = await fx.mkTask('plan triage card', { status: 'triage', triage_kind: 'project_setup', project_id: q, client_id: fx.clientId });
+      as(chatLane());
+      expect((await json(await patchTriage(call({ target_launch_date: '2027-05-05', date_source: PLAN }, 'PATCH'), idp(t3)))).status).toBe(400);
+    });
     it('Dox changes the status of a project the portal shows (nothing is refused only because the portal would show it)', async () => {
       const live = await fx.mkProject('A6 status', { status: 'ready' });
       await fx.openPass(live);

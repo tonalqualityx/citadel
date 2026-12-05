@@ -32,7 +32,7 @@ import { getTemplate } from '@/lib/waits/templates';
 import { liveSessionTaskIds } from '@/lib/work/state';
 import { DOX_LANE, DOX_USER_ID, isDoxLaneValue } from './identity';
 import { ASKED_DOX_TAG } from './ask';
-import { DATE_SOURCE_MESSAGE, dateSourceSchema } from '@/lib/tasks/plan-schema';
+import { DATE_SOURCE_MESSAGE, PLAN_SOURCE_MESSAGE, planSourceFits, projectDateSourceSchema } from '@/lib/tasks/plan-schema';
 import { REPORT_FIELDS, reportPatchSchema, type ReportPatch } from '@/lib/engagement/brief';
 
 export const DOX_PROJECT_HEADER = 'x-dox-project';
@@ -753,6 +753,10 @@ const PROJECT_PATCH_FIELDS = new Set(['start_date', 'target_date', 'dependencies
 export interface DoxProjectHead {
   id: string;
   status: string;
+  /** project, retainer or internal, and the client's name: a date from the plan (date_source kind `plan`) is accepted on an internal project only
+   * (type internal, or a project of Indelible itself). */
+  type?: string;
+  client_name?: string | null;
   /** Non-deleted tasks that are not done or abandoned (Triage and blocked cards included). */
   open_task_count: number;
   /** Non-deleted tasks that are done. */
@@ -788,9 +792,12 @@ export async function guardDoxProjectPatch(auth: LaneAuth, headers: Hdrs, rawBod
     if (!PROJECT_PATCH_FIELDS.has(k)) refuse(`Dox cannot change "${k}" on a project.`, 'dox_field_closed');
   }
   // The dates are what a client reads (target_date) or sits beside it (start_date). Dox sets them on any project, the portal's included, but only
-  // with the source of the date (the route records each change with it); ordering-only is internal.
+  // with the source of the date (the route records each change with it); ordering-only is internal. On an internal project the date is his own to
+  // move from the plan (kind `plan`); a client project's date keeps needing the deal, the SOW, a client email or Mike's words.
   if (keys.includes('start_date') || keys.includes('target_date')) {
-    if (!dateSourceSchema.safeParse(body.date_source).success) throw new ApiError(DATE_SOURCE_MESSAGE, 422, 'date_source_required');
+    const src = projectDateSourceSchema.safeParse(body.date_source);
+    if (!src.success) throw new ApiError(DATE_SOURCE_MESSAGE, 422, 'date_source_required');
+    if (!planSourceFits(src.data, existing)) throw new ApiError(PLAN_SOURCE_MESSAGE, 422, 'plan_source_internal_only');
   }
 }
 

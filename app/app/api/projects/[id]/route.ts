@@ -10,7 +10,7 @@ import { healBlockedTasks } from '@/lib/services/dependencies';
 import { guardDoxProjectPatch, isDoxLane } from '@/lib/dox/guard';
 import { actorOf } from '@/lib/tasks/triage-rev';
 import { changedDates, recordDateChanges } from '@/lib/tasks/date-changes';
-import { dateSourceSchema } from '@/lib/tasks/plan-schema';
+import { PLAN_SOURCE_MESSAGE, planSourceFits, projectDateSourceSchema } from '@/lib/tasks/plan-schema';
 import { mayReadDeal } from '@/lib/deals/access';
 import { readDeals } from '@/lib/deals/read';
 import { resolveImage } from '@/lib/images/lookup';
@@ -35,8 +35,9 @@ const updateProjectSchema = z.object({
   dependencies_ordering_only: z.boolean().optional(),
   notes: z.string().optional().nullable(),
   portal_visibility: z.enum(['inherit', 'restricted', 'hidden']).optional(),
-  /** Where a start or launch date came from; recorded as a change line on the project's setup card. Dox must give it with a date. */
-  date_source: dateSourceSchema.optional(),
+  /** Where a start or launch date came from; recorded as a change line on the project's setup card. Dox must give it with a date. Kind `plan` (a date
+   * replanned from the plan) is accepted on an internal project only. */
+  date_source: projectDateSourceSchema.optional(),
   plan_folder: z
     .string()
     .max(500)
@@ -148,8 +149,9 @@ export async function PATCH(
 
     // Dox lane: the dates, ordering-only and a setup status change, on the one project it works on.
     if (isDoxLane(auth)) {
-      const head = await prisma.project.findUnique({ where: { id, is_deleted: false }, select: { id: true, status: true } });
-      if (!head) throw new ApiError('Project not found', 404);
+      const row = await prisma.project.findUnique({ where: { id, is_deleted: false }, select: { id: true, status: true, type: true, client: { select: { name: true } } } });
+      if (!row) throw new ApiError('Project not found', 404);
+      const head = { id: row.id, status: row.status, type: row.type, client_name: row.client?.name ?? null };
       const [open, done, total] = await Promise.all([
         prisma.task.count({ where: { project_id: id, is_deleted: false, status: { notIn: ['done', 'abandoned'] } } }),
         prisma.task.count({ where: { project_id: id, is_deleted: false, status: 'done' } }),
@@ -272,6 +274,17 @@ export async function PATCH(
     }
 
     if (data.initiative_id) await assertInitiativeLinkable(data.initiative_id);
+
+    // A date from the plan belongs to an internal project only (type internal, or Indelible's own), whoever sends it, judged on what this PATCH
+    // leaves the project as.
+    if (data.date_source?.kind === 'plan') {
+      const current = await prisma.project.findUnique({ where: { id, is_deleted: false }, select: { type: true, client: { select: { name: true } } } });
+      if (!current) throw new ApiError('Project not found', 404);
+      const client = data.client_id ? await prisma.client.findUnique({ where: { id: data.client_id }, select: { name: true } }) : current.client;
+      if (!planSourceFits(data.date_source, { type: data.type ?? current.type, client_name: client?.name ?? null })) {
+        throw new ApiError(PLAN_SOURCE_MESSAGE, 422, 'plan_source_internal_only');
+      }
+    }
 
     // Build update data explicitly to avoid Prisma type conflicts with JSON fields
     const updateData: Record<string, any> = {};
