@@ -224,6 +224,9 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     expect(b.cleared_at).not.toBeNull();
     expect(b.counts.open).toBe(0);
     expect(b.battle.done_minutes).toBeGreaterThan(0);
+    expect(b.battle.goal_minutes).toBe(b.items.reduce((sum, c) => sum + c.minutes, 0));
+    expect(b.battle.done_minutes).toBe(b.battle.goal_minutes);
+    expect(b.battle.won).toBe(true);
   });
 
   it('the screen finishes the work first, then the card: Mike\'s finish lands with his outcome, even after a poll synced the source', async () => {

@@ -6,7 +6,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { orderItems, isOpenEmergency } from '../order';
 import { planSet, type MergeExisting } from '../merge';
-import { battleFor, GOAL_MIN } from '../battle';
+import { battleFor } from '../battle';
+import { minutesFor, type BoardItemRow, type CardContext } from '../board';
+import { DEFAULT_MINUTES } from '../types';
 import { parseBoardRef, buildBoardRef, siteIdOfRef } from '../ref';
 import { sizeWords, restatesCard, stripCardPrefix } from '../copy';
 import { emergencyReasons, isRuleEmergencyTask } from '../rules';
@@ -130,17 +132,49 @@ describe('the carry order and source sync (spec 3.2, 3.1)', () => {
 });
 
 describe('the battle math (spec 4.3)', () => {
-  it('done is finished minutes, open is open plus not_today, and the goal scales with free time', () => {
+  it('the goal is every card on today\'s board, open and finished, whatever the free time', () => {
     const items = [{ state: 'finished', minutes: 30 }, { state: 'finished', minutes: 15 }, { state: 'open', minutes: 60 }, { state: 'not_today', minutes: 10 }];
-    expect(battleFor(items, 300)).toEqual({ free_minutes: 300, goal_minutes: 180, done_minutes: 45, open_minutes: 70, won: false });
-    expect(battleFor(items, 60).goal_minutes).toBe(GOAL_MIN + 6);
-    expect(battleFor(items, 10).goal_minutes).toBe(GOAL_MIN);
-    expect(battleFor(items, 0).won).toBe(true);
+    expect(battleFor(items, 300)).toEqual({ free_minutes: 300, goal_minutes: 115, done_minutes: 45, open_minutes: 70, won: false });
+    expect(battleFor(items, 60).goal_minutes).toBe(115);
+    expect(battleFor(items, 0)).toEqual({ free_minutes: 0, goal_minutes: 115, done_minutes: 45, open_minutes: 70, won: false });
+    expect(battleFor(items, null).goal_minutes).toBe(115);
   });
 
-  it('with the calendar unreadable the goal is the whole board (never below the minimum)', () => {
-    expect(battleFor([{ state: 'finished', minutes: 40 }, { state: 'open', minutes: 20 }], null).goal_minutes).toBe(60);
-    expect(battleFor([], null)).toEqual({ free_minutes: null, goal_minutes: GOAL_MIN, done_minutes: 0, open_minutes: 0, won: false });
+  it('a card dropped or moved to tomorrow takes its minutes out of the goal', () => {
+    const base = [{ state: 'finished', minutes: 20 }, { state: 'open', minutes: 40 }, { state: 'open', minutes: 25 }];
+    expect(battleFor(base, 300).goal_minutes).toBe(85);
+    expect(battleFor([base[0], base[1], { state: 'tomorrow', minutes: 25 }], 300).goal_minutes).toBe(60);
+    expect(battleFor([base[0], { state: 'dropped', minutes: 40 }, base[2]], 300).goal_minutes).toBe(45);
+  });
+
+  it('is won only when every card on the board is finished', () => {
+    expect(battleFor([{ state: 'finished', minutes: 20 }, { state: 'open', minutes: 5 }], 300).won).toBe(false);
+    expect(battleFor([{ state: 'finished', minutes: 20 }, { state: 'not_today', minutes: 5 }], 300).won).toBe(false);
+    expect(battleFor([{ state: 'finished', minutes: 20 }, { state: 'finished', minutes: 5 }, { state: 'tomorrow', minutes: 30 }], 300)).toEqual(
+      { free_minutes: 300, goal_minutes: 25, done_minutes: 25, open_minutes: 0, won: true },
+    );
+    expect(battleFor([{ state: 'finished', minutes: 20 }, { state: 'dropped', minutes: 30 }], 300).won).toBe(true);
+  });
+
+  it('a card with no estimate still counts toward the goal at the board\'s default size', () => {
+    const ctx = (estimated: number | null) => ({ client: null, project: null, site: null, task: { estimated_minutes: estimated } }) as unknown as CardContext;
+    const row = (ref: string, size: number | null = null) => ({ ref_key: ref, size_minutes: size }) as unknown as BoardItemRow;
+    const none = new Map<string, number>();
+    const unsized = minutesFor(row(`task:${U(1)}`), ctx(null), none);
+    const note = minutesFor(row(`note:${U(2)}`), { client: null, project: null, site: null, task: null }, none);
+    const estimated = minutesFor(row(`task:${U(3)}`), ctx(45), none);
+    expect(unsized).toBe(DEFAULT_MINUTES);
+    expect(note).toBe(DEFAULT_MINUTES);
+    expect(estimated).toBe(45);
+    expect(minutesFor(row(`task:${U(4)}`, 20), ctx(45), none)).toBe(20);
+    const b = battleFor([{ state: 'open', minutes: unsized }, { state: 'finished', minutes: note }, { state: 'open', minutes: estimated }], 300);
+    expect(b.goal_minutes).toBe(DEFAULT_MINUTES * 2 + 45);
+    expect(b.done_minutes).toBe(DEFAULT_MINUTES);
+  });
+
+  it('an empty board has no goal and no win', () => {
+    expect(battleFor([], 300)).toEqual({ free_minutes: 300, goal_minutes: 0, done_minutes: 0, open_minutes: 0, won: false });
+    expect(battleFor([{ state: 'tomorrow', minutes: 30 }], null)).toEqual({ free_minutes: null, goal_minutes: 0, done_minutes: 0, open_minutes: 0, won: false });
   });
 });
 
