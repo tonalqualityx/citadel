@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { QuestBoardResponse, QuestSummary } from '@/lib/quest-board/types';
 import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
 import boardFixture from './board-states.fixture.json';
@@ -177,5 +177,107 @@ describe('the morning run groups (priority-rework spec 8.6, task 67eb8b4b)', () 
     const { container } = render(<C />);
     expect(container.querySelector('section[data-group]')).toBeNull();
     expect(container.querySelectorAll('article[data-slot]')).toHaveLength(board.items.length);
+  });
+});
+
+describe('every card has a way to dig deeper, with visible answer buttons (task c7bf76df)', () => {
+  const long = [
+    { id: 'hosted', label: 'Hosted secure form, about $1,100 plus $99 a month', consequence: 'Live in a week; the client pays a monthly fee for the form host.' },
+    { id: 'wpform', label: 'Form on their WordPress site, about $1,400 after the theme is fixed', consequence: 'No monthly fee, but it waits on the theme repair.' },
+    { id: 'portal', label: 'Login portal on their WordPress site, $3,000 to $4,000 after the theme is fixed', consequence: 'Sellers log in to upload; the biggest build of the three.' },
+  ];
+  const q = board.items[1];
+  const question: QuestBoardResponse['items'][number] = {
+    ...q,
+    title: 'Which secure seller form should your estimate to Kue recommend?',
+    actions: [
+      ...long.map((o) => ({ id: 'answer', label: o.label, option_id: o.id, ...(o.id === 'wpform' ? { recommended: true } : {}) })),
+      { id: 'talk', label: 'Talk it through' },
+      { id: 'not_today', label: 'Not today' },
+      { id: 'tomorrow', label: 'Tomorrow' },
+    ],
+    question: {
+      state: 'open',
+      what_it_is: 'MN Title needs a safe way for sellers to send their details.',
+      options: long.map((o) => ({ ...o, recommended: o.id === 'wpform' })),
+      recommend_why: 'It costs the client nothing each month.',
+    },
+  };
+  const thread: QuestBoardResponse['items'][number] = {
+    ...board.items[4],
+    title: 'Reply to Ashlei Rolloff: Professional Liability Insurance',
+    links: [
+      { label: 'The email thread', href: 'https://mail.google.com/mail/u/?authuser=mike%40example.test#all/abc' },
+      { label: 'Open the card', href: '/tasks/a754cbcc-8a23-4455-b78f-b03a66838858' },
+    ],
+    actions: [{ id: 'done', label: 'Done' }, { id: 'open', label: 'Open', href: 'https://mail.google.com/mail/u/?authuser=mike%40example.test#all/abc' }, { id: 'talk', label: 'Talk it through' }, { id: 'tomorrow', label: 'Tomorrow' }],
+    question: null,
+    email: {
+      from: 'Ashlei Rolloff',
+      subject: 'Professional Liability Insurance',
+      messages: [{ from: 'Ashlei Rolloff', gist: 'Needs your E&O certificate by December 15.', received_at: '2026-12-07T12:46:09.445Z' }],
+      bast_read: 'She needs the certificate and an answer on workers comp.',
+      suggested_answer: null,
+      draft_text: null,
+    },
+  };
+
+  beforeEach(() => {
+    shown = { ...board, items: board.items.map((c, i) => (i === 1 ? question : i === 4 ? thread : c)) };
+  });
+
+  const cardEl = (container: HTMLElement, title: string) =>
+    Array.from(container.querySelectorAll<HTMLElement>('article[data-slot]')).find((el) => el.textContent?.includes(title))!;
+
+  it('draws each option as a whole button that wraps, the recommended one marked', () => {
+    const { container } = render(<C />);
+    const el = cardEl(container, question.title);
+    const box = el.querySelector<HTMLElement>('[data-quest-options]');
+    expect(box).not.toBeNull();
+    // No fixed height that hides the options: the box grows to its content up to a scroll limit.
+    expect(box!.className).not.toMatch(/(^|\s)h-\[/);
+    for (const o of long) {
+      const btn = within(box!).getByRole('button', { name: new RegExp(o.label.replace(/[$]/g, '\\$')) });
+      expect(btn.className).not.toMatch(/(^|\s)h-8(\s|$)/);
+      expect(btn.className).toMatch(/w-full/);
+    }
+    const rec = box!.querySelector('[data-recommended]');
+    expect(rec?.textContent).toContain(long[1].label);
+    expect(rec?.textContent).toContain('Recommended');
+  });
+
+  it('opens the details box with what the question is about and each option explained', () => {
+    const { container } = render(<C />);
+    fireEvent.click(within(cardEl(container, question.title)).getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('MN Title needs a safe way for sellers to send their details.')).toBeTruthy();
+    for (const o of long) {
+      expect(within(dialog).getByText(o.label)).toBeTruthy();
+      expect(within(dialog).getByText(o.consequence)).toBeTruthy();
+    }
+    expect(within(dialog).getAllByRole('button', { name: 'Choose this' })).toHaveLength(3);
+    expect(within(dialog).getByText('It costs the client nothing each month.')).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Open the card' }).getAttribute('href')).toBe('/tasks/x');
+  });
+
+  it('gives an email card its thread and its card, on the card and in the details box', () => {
+    const { container } = render(<C />);
+    const el = cardEl(container, thread.title);
+    expect(within(el).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(thread.links[0].href);
+    expect(within(el).getByRole('link', { name: 'The email thread' }).getAttribute('target')).toBe('_blank');
+    fireEvent.click(within(el).getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: /The email thread/ }).getAttribute('href')).toBe(thread.links[0].href);
+    expect(within(dialog).getByRole('link', { name: 'Open the card' }).getAttribute('href')).toBe('/tasks/a754cbcc-8a23-4455-b78f-b03a66838858');
+    // The email's own details, so the box is the details card even when no card was filed for the thread.
+    expect(within(dialog).getByText('Ashlei Rolloff: Professional Liability Insurance')).toBeTruthy();
+    expect(within(dialog).getByText('Needs your E&O certificate by December 15.')).toBeTruthy();
+    expect(within(dialog).getByText('She needs the certificate and an answer on workers comp.')).toBeTruthy();
+  });
+
+  it('puts a Details button on every open card', () => {
+    const { container } = render(<C />);
+    const open = Array.from(container.querySelectorAll<HTMLElement>('article[data-slot]')).filter((el) => el.getAttribute('data-slot') !== 'finished');
+    open.forEach((el) => expect(within(el).getByRole('button', { name: 'Details' })).toBeTruthy());
   });
 });

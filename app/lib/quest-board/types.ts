@@ -45,6 +45,8 @@ export interface QuestAction {
   id: string;
   label: string;
   option_id?: string;
+  /** On an answer button: the option the question recommends (task c7bf76df). */
+  recommended?: boolean;
   href?: string;
   needs_text?: boolean;
 }
@@ -77,6 +79,26 @@ export interface QuestCard {
   unit_key: string | null;
   /** review_of_task_id: the work a review card is about, so Send it back comments there (spec 3.17); null when not a review. */
   source: { task_id: string | null; question_id: string | null; task_status: string | null; review_of_task_id: string | null };
+  /** A question card's explanation (task c7bf76df): what it is, each option with what it leads to, the recommended one; null on other cards. */
+  question: QuestQuestionDetail | null;
+  /** An email card's own details (task c7bf76df): who wrote, the subject, recent messages, Bast's read and draft; null on other cards. */
+  email: QuestEmailDetail | null;
+}
+
+export interface QuestEmailDetail {
+  from: string;
+  subject: string;
+  messages: { from: string; gist: string | null; received_at: string }[];
+  bast_read: string | null;
+  suggested_answer: string | null;
+  draft_text: string | null;
+}
+
+export interface QuestQuestionDetail {
+  state: string;
+  what_it_is: string | null;
+  options: { id: string; label: string; consequence: string | null; recommended: boolean }[];
+  recommend_why: string | null;
 }
 
 export interface QuestBattle {

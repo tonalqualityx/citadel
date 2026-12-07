@@ -61,6 +61,8 @@ export function useQuestController() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<QuestCelebrationState | null>(null);
   const [textAsk, setTextAsk] = useState<QuestTextAsk | null>(null);
+  /** The card whose details box is open (task c7bf76df), by id so the box always shows the card as the board now has it. */
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const seq = useRef(0);
   const userId = user?.id ?? null;
 
@@ -243,6 +245,9 @@ export function useQuestController() {
     textAsk,
     submitText,
     cancelText: () => setTextAsk(null),
+    detailsId,
+    openDetails: (card: QuestCard) => setDetailsId(card.id),
+    closeDetails: () => setDetailsId(null),
   };
 }
 

@@ -41,8 +41,9 @@ const card = {
   project: { id: 'uuid', name: 'string' },
   site: { id: 'uuid', name: 'string', url: 'string|null' },
   picture: { kind: 'site_logo|client_logo|site_thumbnail|icon', url: 'string|null', url_dark: 'string|null', icon: 'string|null (lucide name)', tint: 'string (CSS variable name)', alt: 'string' },
+  // Derived first (the card, then its email thread and the card carrying it, the site, the preview, the project), then the writer's (task c7bf76df).
   links: [{ label: 'string', href: 'string' }],
-  actions: [{ id: 'string (handled|not_emergency|answer|talk|accept|reject|send|send_short|open|done|not_today|tomorrow|reopen)', label: 'string', option_id: 'string (optional)', href: 'string (optional)', needs_text: 'boolean (optional)' }],
+  actions: [{ id: 'string (handled|not_emergency|answer|talk|accept|reject|send|send_short|open|done|not_today|tomorrow|reopen)', label: 'string', option_id: 'string (optional)', recommended: 'boolean (optional, the recommended answer)', href: 'string (optional)', needs_text: 'boolean (optional)' }],
   emergency: { at: 'ISO-8601', by: 'bast|mike|rule' },
   talk_requested: 'boolean',
   send: { item_key: 'string', draft_id: 'string|null', short_draft_id: 'string|null' },
@@ -51,6 +52,8 @@ const card = {
   group: 'now|today|quick|new|null (the morning run group that placed it; priority-rework spec 3.3)',
   unit_key: 'string|null (the run unit it stands for)',
   source: { task_id: 'uuid|null', question_id: 'uuid|null', task_status: 'string|null', review_of_task_id: 'uuid|null' },
+  question: '{ state, what_it_is: string|null, options: [{ id, label, consequence: string|null, recommended: boolean }], recommend_why: string|null }|null (question cards only)',
+  email: '{ from, subject, messages: [{ from, gist: string|null, received_at }], bast_read: string|null, suggested_answer: string|null, draft_text: string|null }|null (email cards only)',
 };
 
 const board = {

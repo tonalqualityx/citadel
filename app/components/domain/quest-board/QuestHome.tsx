@@ -112,7 +112,7 @@ export function QuestHome() {
           </div>
         </section>
       )}
-      <QuestOverlays ctl={ctl} />
+      <QuestOverlays ctl={ctl} items={data?.items ?? []} />
     </div>
   );
 }
@@ -297,6 +297,9 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
   const busy = ctl.busyId === card.id;
   const finisher = finished ? finisherEntryFor(card, finishers) : null;
   const tap = (a: QuestAction) => void ctl.run(card, a);
+  // A question's options are whole answers, so they are drawn as full rows that wrap (task c7bf76df: Mike could not see them).
+  const options = acts.primary.filter((a) => a.id === 'answer' && a.option_id);
+  const others = acts.primary.filter((a) => !(a.id === 'answer' && a.option_id));
   const askLabel = C.askKind[card.ask_kind];
   const badge = emergency ? C.emergency : finished ? C.finished : card.slot === 'later' ? C.later : askLabel;
 
@@ -365,15 +368,36 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
         </>
       ) : (
         <div className="flex flex-col gap-1.5 border-t-2 border-text-main p-2">
-          <div className="flex h-[4.4rem] flex-wrap content-start gap-1.5 overflow-y-auto">
-            {acts.emergency.map((a) => (
-              <ArcadeButton key={a.id} action={a} card={card} onTap={tap} busy={busy} tone={a.id === 'handled' ? 'red' : 'plain'} />
-            ))}
-            {acts.primary.map((a, i) => (
-              <ArcadeButton key={`${a.id}-${a.option_id ?? i}`} action={a} card={card} onTap={tap} busy={busy} tone={i === 0 && !emergency ? 'ink' : 'plain'} />
-            ))}
-          </div>
+          {options.length ? (
+            <div className="flex max-h-[11rem] flex-col gap-1.5 overflow-y-auto" data-quest-options="">
+              {acts.emergency.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {acts.emergency.map((a) => (
+                    <ArcadeButton key={a.id} action={a} card={card} onTap={tap} busy={busy} tone={a.id === 'handled' ? 'red' : 'plain'} />
+                  ))}
+                </div>
+              ) : null}
+              {options.map((a) => (
+                <OptionButton key={a.option_id} action={a} onTap={tap} busy={busy} />
+              ))}
+              {others.map((a, i) => (
+                <ArcadeButton key={`${a.id}-${i}`} action={a} card={card} onTap={tap} busy={busy} tone="plain" />
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-[4.4rem] flex-wrap content-start gap-1.5 overflow-y-auto">
+              {acts.emergency.map((a) => (
+                <ArcadeButton key={a.id} action={a} card={card} onTap={tap} busy={busy} tone={a.id === 'handled' ? 'red' : 'plain'} />
+              ))}
+              {acts.primary.map((a, i) => (
+                <ArcadeButton key={`${a.id}-${a.option_id ?? i}`} action={a} card={card} onTap={tap} busy={busy} tone={i === 0 && !emergency ? 'ink' : 'plain'} />
+              ))}
+            </div>
+          )}
           <div className="flex gap-3 overflow-x-auto whitespace-nowrap px-1 text-xs">
+            <button type="button" onClick={() => ctl.openDetails(card)} className="py-1 font-bold text-text-main underline underline-offset-2">
+              {C.details.open}
+            </button>
             {acts.quiet.map((a) => (
               <button key={a.id} type="button" disabled={busy} onClick={() => tap(a)} className="py-1 font-bold text-text-sub hover:text-text-main disabled:opacity-50">
                 {a.label}
@@ -383,6 +407,25 @@ function SelectCard({ card, index, ctl, finishers }: { card: QuestCard; index: n
         </div>
       )}
     </article>
+  );
+}
+
+/** One answer to a question: the whole option as a row that wraps, the recommended one inked (task c7bf76df). */
+function OptionButton({ action, onTap, busy }: { action: QuestAction; onTap: (a: QuestAction) => void; busy: boolean }) {
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => onTap(action)}
+      data-recommended={action.recommended ? '' : undefined}
+      className={cn(
+        'flex w-full shrink-0 items-start gap-2 border-2 px-2.5 py-1.5 text-left text-xs font-bold leading-snug active:translate-y-px disabled:opacity-50',
+        action.recommended ? 'border-text-main bg-text-main text-surface' : 'border-text-main bg-surface text-text-main hover:bg-surface-alt',
+      )}
+    >
+      <span className="min-w-0 flex-1">{action.label}</span>
+      {action.recommended ? <span className="shrink-0 text-[10px] uppercase tracking-wide opacity-80">{C.details.recommended}</span> : null}
+    </button>
   );
 }
 

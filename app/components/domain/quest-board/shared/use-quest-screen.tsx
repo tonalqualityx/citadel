@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useQuestBoard, useQuestPool, useQuestSummary } from '@/lib/hooks/use-quest-board';
+import type { QuestCard } from '@/lib/quest-board/types';
 import { Celebration } from './Celebration';
+import { QuestCardDetails } from './QuestCardDetails';
 import { QuestTextAsk } from './QuestTextAsk';
 import { useQuestController, type QuestController } from './use-quest-controller';
 
@@ -29,10 +31,22 @@ export function useNow(everyMs: number): Date {
   return now;
 }
 
-/** The words box and the celebration, the same on every version. */
-export function QuestOverlays({ ctl }: { ctl: QuestController }) {
+/** The words box, the card's details box and the celebration, the same on every version. */
+export function QuestOverlays({ ctl, items = [] }: { ctl: QuestController; items?: readonly QuestCard[] }) {
+  // The details box reads the card from the board as it is now, so a poll that finished or changed it is shown, and a card
+  // gone from the board closes the box.
+  const details = ctl.detailsId ? items.find((c) => c.id === ctl.detailsId) ?? null : null;
   return (
     <>
+      <QuestCardDetails
+        card={details}
+        busy={!!details && ctl.busyId === details.id}
+        onPick={(card, action) => {
+          ctl.closeDetails();
+          void ctl.run(card, action);
+        }}
+        onClose={ctl.closeDetails}
+      />
       <QuestTextAsk ask={ctl.textAsk} onSubmit={(t) => void ctl.submitText(t)} onCancel={ctl.cancelText} />
       {ctl.celebration ? (
         <Celebration key={ctl.celebration.key} entry={ctl.celebration.entry} big={ctl.celebration.big} onDone={ctl.clearCelebration} />

@@ -297,4 +297,33 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     expect(typeof s.free_minutes).toBe('number');
     expect(s.free_minutes as number).toBeLessThanOrEqual(7 * 60 - 90);
   });
+
+  it('an email card links its thread and the open card that carries a split half of it (task c7bf76df)', async () => {
+    const acct = `${tag}@example.test`;
+    const subject = `Professional Liability ${tag}`;
+    const mk = (thread: string, subj: string, at: string) => ({
+      message_id: `<${tag}-${thread}@example.test>`, thread_id: thread, account: acct, from_email: 'ashlei@example.test', subject: subj,
+      deep_link: `https://mail.google.com/mail/u/0/#inbox/${thread}`, received_at: new Date(at),
+    });
+    const old = `${tag}old`;
+    const fresh = `${tag}new`;
+    await prisma.emailAsk.createMany({ data: [mk(old, subject, '2027-01-10T15:00:00Z'), mk(fresh, `RE: ${subject}`, '2027-01-13T15:00:00Z')] });
+    const carrier = await prisma.task.create({
+      data: { title: 'Answer Ashlei', client_id: clientId, status: 'not_started', description: JSON.stringify([{ type: 'link', href: `https://mail.google.com/mail/u/?authuser=${acct}#all/${fresh}` }]) },
+    });
+    const ref = `thread:${acct}:${old}`;
+    try {
+      const b = await setBoard(prisma, FRONT, { items: [{ ref, label: 'Reply to Ashlei', ask_kind: 'answer' }] }, DAY2);
+      const c = card(b, ref)!;
+      expect(c.links).toEqual([
+        { label: 'The email thread', href: `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(acct)}#all/${old}` },
+        { label: 'Open the card', href: `/tasks/${carrier.id}` },
+      ]);
+      expect(c.actions.find((a) => a.id === 'open')?.href).toBe(c.links[0].href);
+      expect(c.email).toMatchObject({ from: 'ashlei@example.test', subject, messages: [{ from: 'ashlei@example.test', gist: null }] });
+    } finally {
+      await prisma.emailAsk.deleteMany({ where: { account: acct } });
+      await prisma.task.deleteMany({ where: { id: carrier.id } });
+    }
+  });
 });

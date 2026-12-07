@@ -26,7 +26,7 @@ export interface ActionInput {
   ask_kind: AskKind;
   ref_kind: 'task' | 'question' | 'note' | 'home';
   task_status: string | null;
-  question: { state: string; options: { id: string; label: string }[] } | null;
+  question: { state: string; options: { id: string; label: string }[]; recommended_option_id?: string | null } | null;
   send: QuestCard['send'];
   links: readonly QuestLink[];
   finished_by: string | null;
@@ -50,7 +50,7 @@ function ownButtons(i: ActionInput): QuestAction[] {
     case 'decide':
     case 'answer':
       if (q && q.state === 'open' && q.options.length > 0) {
-        return [...q.options.map((o) => ({ id: 'answer', label: o.label, option_id: o.id })), talk];
+        return [...q.options.map((o) => ({ id: 'answer', label: o.label, option_id: o.id, ...(o.id === q.recommended_option_id ? { recommended: true } : {}) })), talk];
       }
       if (q && q.state === 'open') return [{ id: 'answer', label: A.answer, needs_text: true }, talk];
       return [done, ...open(i.links), talk];

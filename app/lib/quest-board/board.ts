@@ -10,6 +10,7 @@ import { resolvePictures } from './picture';
 import { boardSections, isGroupKey, orderBySections } from './sections';
 import { closingWords } from '@/lib/priority/copy';
 import { parseBoardRef } from './ref';
+import { emailDetailsFor, sourceLinksFor } from './source-links';
 import {
   COUNTABLE_STATES,
   DEFAULT_MINUTES,
@@ -18,6 +19,7 @@ import {
   type QuestBoardResponse,
   type QuestBoardUnchanged,
   type QuestCard,
+  type QuestEmailDetail,
   type QuestLink,
 } from './types';
 
@@ -47,6 +49,9 @@ export const ITEM_INCLUDE = {
       question: true,
       state: true,
       options: true,
+      what_it_is: true,
+      recommended_option_id: true,
+      recommend_why: true,
       task: { select: TASK_SELECT },
       project: { select: { id: true, name: true, client: { select: { id: true, name: true } } } },
     },
@@ -100,11 +105,16 @@ function writerLinks(v: unknown): QuestLink[] {
   return v.filter((l): l is QuestLink => !!l && typeof l === 'object' && typeof (l as QuestLink).label === 'string' && typeof (l as QuestLink).href === 'string');
 }
 
-/** Derived links first (the card, the site, the preview, the project), then the writer's, deduplicated by href, at most six (spec 6.3). */
-export function linksFor(item: BoardItemRow, ctx: CardContext): QuestLink[] {
+/**
+ * Derived links first (the card, then where the work came from, the site, the preview, the project), then the writer's,
+ * deduplicated by href, at most six (spec 6.3). `source` is the card's email thread and the card carrying it (task c7bf76df);
+ * on a card with no task of its own (an email thread) it leads, so Open opens the thread.
+ */
+export function linksFor(item: BoardItemRow, ctx: CardContext, source: readonly QuestLink[] = []): QuestLink[] {
   const derived: QuestLink[] = [];
   const taskId = ctx.task?.id ?? null;
   if (taskId) derived.push({ label: QUEST_COPY.links.card, href: `/tasks/${taskId}` });
+  derived.push(...source);
   const site = siteHref(ctx.site?.url);
   if (site) derived.push({ label: QUEST_COPY.links.site, href: site });
   if (ctx.task?.staging_preview_url) derived.push({ label: QUEST_COPY.links.preview, href: ctx.task.staging_preview_url });
@@ -120,11 +130,32 @@ export function linksFor(item: BoardItemRow, ctx: CardContext): QuestLink[] {
   return out;
 }
 
-function questionOptions(v: unknown): { id: string; label: string }[] {
+function questionOptions(v: unknown): { id: string; label: string; consequence: string | null }[] {
   if (!Array.isArray(v)) return [];
-  return v.flatMap((o) => (o && typeof o === 'object' && typeof (o as { id?: unknown }).id === 'string' && typeof (o as { label?: unknown }).label === 'string'
-    ? [{ id: (o as { id: string }).id, label: (o as { label: string }).label }]
-    : []));
+  return v.flatMap((o) => {
+    if (!o || typeof o !== 'object') return [];
+    const { id, label, consequence } = o as { id?: unknown; label?: unknown; consequence?: unknown };
+    if (typeof id !== 'string' || typeof label !== 'string') return [];
+    return [{ id, label, consequence: typeof consequence === 'string' && consequence.trim() ? consequence.trim() : null }];
+  });
+}
+
+function textOrNull(v: string | null | undefined): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+/** An open question's explanation for the card's details (task c7bf76df): what it is, each option and what it leads to, the pick. */
+export function questionDetailFor(item: BoardItemRow): QuestCard['question'] {
+  const q = parseBoardRef(item.ref_key)?.kind === 'question' ? item.question : null;
+  if (!q) return null;
+  const options = questionOptions(q.options);
+  const rec = options.some((o) => o.id === q.recommended_option_id) ? q.recommended_option_id : null;
+  return {
+    state: q.state,
+    what_it_is: textOrNull(q.what_it_is),
+    options: options.map((o) => ({ ...o, recommended: o.id === rec })),
+    recommend_why: rec ? textOrNull(q.recommend_why) : null,
+  };
 }
 
 export function titleFor(item: BoardItemRow, ctx: CardContext): string {
@@ -138,6 +169,10 @@ export function titleFor(item: BoardItemRow, ctx: CardContext): string {
 
 export interface CardExtras {
   effort: Map<string, number>;
+  /** Each card's email thread and the card carrying it, by board item id (task c7bf76df); missing means none found. */
+  sources?: Map<string, QuestLink[]>;
+  /** Each email card's own details, by board item id (task c7bf76df). */
+  emails?: Map<string, QuestEmailDetail>;
   send: Map<string, QuestCard['send']>;
   timezone: string;
   now: Date;
@@ -153,7 +188,8 @@ export function minutesFor(item: BoardItemRow, ctx: CardContext, effort: Map<str
 export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: CardContext, picture: QuestCard['picture'], x: CardExtras): QuestCard {
   const ref = parseBoardRef(item.ref_key);
   const state = item.state as QuestCard['state'];
-  const links = linksFor(item, ctx);
+  const links = linksFor(item, ctx, x.sources?.get(item.id) ?? []);
+  const question = questionDetailFor(item);
   const send = x.send.get(item.ref_key) ?? null;
   const emergency = isOpenEmergency(item);
   const minutes = minutesFor(item, ctx, x.effort);
@@ -179,7 +215,9 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
       ask_kind: ask,
       ref_kind: ref?.kind ?? 'home',
       task_status: ctx.task?.status ?? null,
-      question: item.question ? { state: item.question.state, options: questionOptions(item.question.options) } : null,
+      question: item.question
+        ? { state: item.question.state, options: questionOptions(item.question.options), recommended_option_id: question?.options.find((o) => o.recommended)?.id ?? null }
+        : null,
       send,
       links,
       finished_by: item.state_by,
@@ -194,6 +232,8 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
     group: isGroupKey(item.group_key) ? item.group_key : null,
     unit_key: item.unit_key ?? null,
     source: { task_id: item.task_id, question_id: item.question_id, task_status: ctx.task?.status ?? null, review_of_task_id: item.review_of_task_id ?? null },
+    question,
+    email: x.emails?.get(item.id) ?? null,
   };
 }
 
@@ -279,16 +319,18 @@ export async function boardFor(db: QuestDb, ownerId: string, today: TodayContext
     where: { day_id: day.id, state: { in: [...COUNTABLE_STATES] } },
     include: ITEM_INCLUDE,
   });
-  const [snap, effort, send, free] = await Promise.all([
+  const [snap, effort, send, free, sources, emails] = await Promise.all([
     snapshotNames(db, rows),
     effortFor(db, ownerId, rows),
     sendFor(db, ownerId, rows),
     freeMinutesToday(db, date, timezone, now),
+    sourceLinksFor(db, rows),
+    emailDetailsFor(db, ownerId, rows),
   ]);
   const ordered = orderItems(rows);
   const contexts = ordered.map(({ item }) => cardContext(item, snap));
   const pictures = await resolvePictures(db, contexts.map((c) => ({ site_id: c.site?.id ?? null, client_id: c.client?.id ?? null, project_id: c.project?.id ?? null })));
-  const extras: CardExtras = { effort, send, timezone, now };
+  const extras: CardExtras = { effort, send, sources, emails, timezone, now };
   const cards = ordered.map(({ item, slot }, i) => buildCard(item, slot, contexts[i], pictures[i], extras));
   // With a run on the board, the cards come in section order (spec priority-rework 8.6), the order the screen shows them.
   const sections = boardSections(cards.map((c, i) => ({ id: c.id, slot: c.slot, group: c.group, position: ordered[i].item.position })));
