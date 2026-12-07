@@ -170,13 +170,20 @@ function leadHasMeeting(item: PoolItem, emails: ReadonlySet<string>): boolean {
   return !!email && emails.has(email);
 }
 
+/**
+ * Site upkeep that an alert email turned into a task (WPMU DEV, Wordfence: "re-enable the disabled updates"), with no
+ * contact asking. The pool names the client as the person on any email task; nobody at the client waits on this one.
+ */
+function isUpkeepAlert(item: PoolItem): boolean {
+  if (item.source !== 'task' || fact(item, 'task_source') !== 'email' || fact(item, 'requested_by_contact') === true) return false;
+  return isSiteUpdate(item) || MAINTENANCE_RE.test(item.title) || UPKEEP_RE.test(item.title);
+}
+
 function isClientAsked(item: PoolItem): boolean {
   if (item.source === 'thread' && item.person && item.person.type === 'contact') return true;
+  if (isUpkeepAlert(item)) return false;
   const src = fact(item, 'task_source');
-  if (src === 'portal') return true;
-  // A task made from an email is a client's request unless it is site upkeep no contact asked for: an alert email
-  // (WPMU DEV, Wordfence) turned into "re-enable the updates" has no client waiting on it.
-  if (src === 'email' && !(fact(item, 'requested_by_contact') !== true && (isSiteUpdate(item) || MAINTENANCE_RE.test(item.title) || UPKEEP_RE.test(item.title)))) return true;
+  if (src === 'email' || src === 'portal') return true;
   if (fact(item, 'requested_by_contact') === true) return true;
   if (item.person && item.person.type === 'contact') return true;
   return tagSet(item).has('client-raised');

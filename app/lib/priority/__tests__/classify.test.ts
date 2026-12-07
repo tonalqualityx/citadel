@@ -46,12 +46,12 @@ describe('the fixes from the second check', () => {
 
 describe('alert emails are not a client waiting', () => {
   it('a task made from a WPMU DEV alert email, with no contact asking, is maintenance', () => {
-    const i = item(82, 'A', { title: 'Griswoldcontrols.com: re-enable the disabled updates in WPMU DEV (1 alert)', client_id: 'griswold', site_id: 'griswold-site', minutes: 10, tags: ['wp-care'], facts: { task_source: 'email', client_name: 'Griswold' } });
+    const i = item(82, 'A', { title: 'Griswoldcontrols.com: re-enable the disabled updates in WPMU DEV (1 alert)', client_id: 'griswold', site_id: 'griswold-site', minutes: 10, tags: ['wp-care'], person: { key: 'client:griswold', name: 'Griswold', type: 'contact' }, facts: { task_source: 'email', client_name: 'Griswold' } });
     expect(classifyItem(i, ctx).rung).toBe('maintenance');
   });
 
   it('a task made from a client\'s email is still a client waiting', () => {
-    const i = item(82, 'B', { title: 'Change the phone number in the footer', client_id: 'griswold', minutes: 10, facts: { task_source: 'email', client_name: 'Griswold' } });
+    const i = item(82, 'B', { title: 'Change the phone number in the footer', client_id: 'griswold', minutes: 10, person: { key: 'client:griswold', name: 'Griswold', type: 'contact' }, facts: { task_source: 'email', client_name: 'Griswold' } });
     expect(classifyItem(i, ctx).rung).toBe('client_waiting');
     const asked = item(82, 'C', { title: 'Run the plugin updates before the sale', client_id: 'griswold', minutes: 10, facts: { task_source: 'email', requested_by_contact: true, client_name: 'Griswold' } });
     expect(classifyItem(asked, ctx).rung).toBe('client_waiting');
