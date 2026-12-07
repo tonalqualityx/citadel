@@ -6567,7 +6567,7 @@ model QuestBoardDay {
   date          DateTime          @db.Date // the owner's local calendar day
   version       Int               @default(0)
   set_at        DateTime?
-  set_by        String?           @db.VarChar(20) // front-session | bast | mike
+  set_by        String?           @db.VarChar(20) // front-session | bast | mike | priority
   carried_from  DateTime?         @db.Date
   cleared_at    DateTime? // first moment every countable item was finished; set once, never cleared
   items         QuestBoardItem[]
@@ -6613,6 +6613,11 @@ model QuestBoardItem {
   finisher_id       String?       @db.Uuid // a QuestFlourish id, no relation
   celebration_id    String?       @db.Uuid // a QuestFlourish id, no relation
   added_by          String        @db.VarChar(12) // bast | mike | rule | carry
+  // PRIORITY REWORK (project 76f2a754; spec ~/Documents/projects/priority-rework/spec.md 3.3, task 67eb8b4b)
+  group_key         String?       @db.VarChar(16) // now | today | quick | new; null for anything a run did not place
+  unit_key          String?       @db.VarChar(300) // the run unit the card stands for
+  run_id            String?       @db.Uuid // the PriorityRun that placed it, no relation
+  line              Json? // the line's display facts as the run built them: money, still, waits_on, minutes
   created_at        DateTime      @default(now())
   updated_at        DateTime      @updatedAt
 

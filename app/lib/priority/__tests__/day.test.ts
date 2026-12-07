@@ -79,6 +79,14 @@ describe('the at-once compare (spec 9.3)', () => {
     expect(outranksRun(ranked, run, [{ ref_key: small.ref, state: 'open' }])).toEqual([]);
   });
 
+  it('only an at-once addition still open on the board holds back a lower arrival; a card no run placed does not (spec 9.3)', () => {
+    const { ranked } = dayOf([small, old]);
+    const run = { units: [], groups: [{ key: 'today', unit_keys: [] }] };
+    // An earlier arrival (group new) still open holds back the lower unit; the same card added by Mike (no group) does not.
+    expect(outranksRun(ranked, run, [{ ref_key: small.ref, state: 'open', group_key: 'new' }]).map((u) => u.line.move?.ref)).toEqual([]);
+    expect(outranksRun(ranked, run, [{ ref_key: small.ref, state: 'open', group_key: null }]).map((u) => u.line.move?.ref)).toEqual([old.ref]);
+  });
+
   it('a crisis or risk cut never appears in outranks: emergencies keep their own path', () => {
     const { ranked } = dayOf([urgent, old]);
     const oldUnit = ranked.find((u) => u.line.members.includes(old.ref))!;

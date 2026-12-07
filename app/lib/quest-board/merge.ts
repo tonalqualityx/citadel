@@ -11,6 +11,9 @@ import type { ItemState } from './types';
  *   drops, and a card Mike changed or added after Bast read the board (the same "his tap wins" rule).
  * - Finished, tomorrow and dropped cards not in the list stay as they are.
  * - Positions are rewritten dense: the list first, in its order, then every other card by its old position.
+ *
+ * `opts.keep` replaces the version test for a writer that read no board (the morning run, spec priority-rework 8.6): a card it
+ * returns true for is Mike's and is left as he set it; every other card follows the list.
  */
 
 export interface MergeExisting {
@@ -62,7 +65,12 @@ function changedAfterRead(item: MergeExisting, basedOn: number | undefined): boo
   return basedOn !== undefined && item.state_version > basedOn;
 }
 
-export function planSet(existing: readonly MergeExisting[], list: readonly MergeListItem[], basedOn: number | undefined): MergePlan {
+export interface MergeOptions {
+  keep?: (item: MergeExisting) => boolean;
+}
+
+export function planSet(existing: readonly MergeExisting[], list: readonly MergeListItem[], basedOn: number | undefined, opts: MergeOptions = {}): MergePlan {
+  const kept = (e: MergeExisting) => (opts.keep ? opts.keep(e) : changedAfterRead(e, basedOn));
   const byRef = new Map(existing.map((e) => [e.ref_key, e]));
   const listRefs = new Set(list.map((l) => l.ref));
   const before = existing
@@ -86,7 +94,7 @@ export function planSet(existing: readonly MergeExisting[], list: readonly Merge
     }
     let state: ItemState | null = null;
     if (e.state !== 'finished') {
-      if (changedAfterRead(e, basedOn)) keptByMike.push(e.ref_key);
+      if (kept(e)) keptByMike.push(e.ref_key);
       else if (e.state !== 'open') {
         state = 'open';
         reopened.push(e.ref_key);
@@ -100,7 +108,7 @@ export function planSet(existing: readonly MergeExisting[], list: readonly Merge
   for (const e of rest) {
     let state: ItemState | null = null;
     if ((e.state === 'open' || e.state === 'not_today') && e.added_by !== 'rule') {
-      if (changedAfterRead(e, basedOn)) keptByMike.push(e.ref_key);
+      if (kept(e)) keptByMike.push(e.ref_key);
       else {
         state = 'dropped';
         dropped.push(e.ref_key);

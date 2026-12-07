@@ -36,7 +36,7 @@ function card(over: Partial<QuestCard> = {}): QuestCard {
     id: 'item-1', ref_key: 'task:t1', slot: 'open', state: 'open', title: 'Do the thing', reason: null, ask_kind: 'do', minutes: 15,
     size_words: 'About 15 minutes', client: null, project: null, site: null,
     picture: { kind: 'icon', url: null, url_dark: null, icon: 'Building2', tint: '--quest-tint-0', alt: '' },
-    links: [], actions: [], emergency: null, talk_requested: false, send: null, due: null, finished: null,
+    links: [], actions: [], emergency: null, talk_requested: false, send: null, due: null, finished: null, group: null, unit_key: null,
     source: { task_id: 't1', question_id: null, task_status: 'in_progress', review_of_task_id: null },
     ...over,
   };

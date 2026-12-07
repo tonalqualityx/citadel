@@ -72,6 +72,9 @@ export interface QuestCard {
   send: { item_key: string; draft_id: string | null; short_draft_id: string | null } | null;
   due: string | null;
   finished: { at: string; outcome: string; finisher_id: string | null } | null;
+  /** The morning run's group that placed the card, and the unit it stands for (spec priority-rework 3.3); null when no run placed it. */
+  group: 'now' | 'today' | 'quick' | 'new' | null;
+  unit_key: string | null;
   /** review_of_task_id: the work a review card is about, so Send it back comments there (spec 3.17); null when not a review. */
   source: { task_id: string | null; question_id: string | null; task_status: string | null; review_of_task_id: string | null };
 }
@@ -95,6 +98,16 @@ export interface QuestBoardResponse {
   items: QuestCard[];
   counts: { open: number; finished: number; not_today: number; emergencies: number };
   battle: QuestBattle;
+  /** The run's groups as headed sections, in order, each listing its cards in board order; null when no run placed today's cards. */
+  sections: QuestSection[] | null;
+  /** The closing line under the sections, from the run's counts; null with no run. */
+  closing: string | null;
+}
+
+export interface QuestSection {
+  key: 'now' | 'new' | 'today' | 'quick' | 'other';
+  label: string;
+  item_ids: string[];
 }
 
 export interface QuestBoardUnchanged {

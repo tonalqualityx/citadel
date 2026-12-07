@@ -4,7 +4,8 @@ import { getZonedDateString } from '@/lib/utils/time';
 import { resolveUserTimezone } from '@/lib/services/user-timezone';
 import { parseBoardRef } from './ref';
 import { QUEST_COPY } from './copy';
-import { RULE_TASK_STATUSES, isRuleEmergencyTask } from './rules';
+import { RULE_TASK_STATUSES } from './rules';
+import { isCrisis } from '@/lib/priority/classify';
 import { COUNTABLE_STATES, type Actor, type EventAction } from './types';
 
 /**
@@ -14,8 +15,9 @@ import { COUNTABLE_STATES, type Actor, type EventAction } from './types';
  *   1. carry: the open, not_today and tomorrow cards of the owner's latest earlier day come over as open, former tomorrow
  *      cards first (Mike put them on today), then open by position, then not_today. A card whose work finished in the
  *      meantime is not carried. One carry event per card.
- *   2. rule emergencies: each open site incident of the owner (site:<id>) and each open task of his that is a security flag or
- *      a site down (task:<id>) goes to the first slots. A card already on the board and never flagged today is promoted in
+ *   2. rule emergencies: each open site incident of the owner (site:<id>) and each open task of his that the ranking calls a
+ *      crisis (task:<id>; `isCrisis`, priority-rework spec 7.2 and 8.6: a site down, an active compromise, a client's income
+ *      stopping) goes to the first slots. An exposed key or a security fix is not a crisis: the ranking places it. A card already on the board and never flagged today is promoted in
  *      place; one Mike already decided today is left as he set it.
  * Step 2 and the source sync (a card whose task or question finished elsewhere is written finished, outcome source_done) run
  * on every read too, so a site that goes down at 2 PM reaches the board on the next poll.
@@ -34,6 +36,7 @@ export interface TodayContext {
 }
 
 const CARRY_STATES = ['open', 'not_today', 'tomorrow'];
+const INTERNAL_CLIENT_RE = /^indelible\b/i;
 const DONE_TASK_STATUSES = ['done', 'abandoned'];
 const DONE_QUESTION_STATES = ['answered', 'withdrawn'];
 
@@ -215,10 +218,11 @@ export async function ruleEmergencies(db: QuestDb | QuestTx, ownerId: string): P
     }),
     db.task.findMany({
       where: { assignee_id: ownerId, is_deleted: false, status: { in: [...RULE_TASK_STATUSES] } },
-      select: { id: true, title: true, tags: true },
+      select: { id: true, title: true, tags: true, created_at: true, client_id: true, site_id: true, client: { select: { name: true } }, project: { select: { type: true } } },
       orderBy: { created_at: 'asc' },
     }),
   ]);
+  const now = Date.now();
   const out: RuleWanted[] = [];
   const seen = new Set<string>();
   for (const inc of incidents) {
@@ -228,7 +232,10 @@ export async function ruleEmergencies(db: QuestDb | QuestTx, ownerId: string): P
     out.push({ ref_key: ref, task_id: null, label: QUEST_COPY.siteDown(inc.domain), client_id: inc.client_id, project_id: null, site_id: inc.site_id });
   }
   for (const t of tasks) {
-    if (!isRuleEmergencyTask(t)) continue;
+    // Internal work is the ranking's own rule (isInternalItem): an internal project, client Indelible, or no client and no site.
+    const internal = t.project?.type === 'internal' || (t.client ? INTERNAL_CLIENT_RE.test(t.client.name) : !t.site_id);
+    const age_days = Math.max(0, Math.floor((now - t.created_at.getTime()) / 86_400_000));
+    if (!isCrisis({ title: t.title, tags: t.tags, source: 'task', internal, age_days })) continue;
     const ref = `task:${t.id.toLowerCase()}`;
     if (seen.has(ref)) continue;
     seen.add(ref);

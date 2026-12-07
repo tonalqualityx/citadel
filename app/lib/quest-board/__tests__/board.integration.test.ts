@@ -179,14 +179,18 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     await expect(actOnItem(prisma, MIKE, n.id, { action: 'handled' }, DAY1)).rejects.toMatchObject({ statusCode: 409, code: 'not_open' });
   });
 
-  it('a security task of Mike\'s and an open site incident reach the board as rule emergencies, and a set never drops them', async () => {
-    const t = await prisma.task.create({ data: { title: 'Rotate the API key that leaked', client_id: clientId, status: 'not_started', assignee_id: MIKE_USER_ID, tags: ['security'] } });
+  it('a crisis task of Mike\'s and an open site incident reach the board as rule emergencies, and a set never drops them', async () => {
+    // The board calls the ranking's isCrisis (priority-rework spec 8.6): a site down is a crisis; a leaked key is not (the ranking places it).
+    const t = await prisma.task.create({ data: { title: 'Checkout is down after the plugin update', client_id: clientId, status: 'not_started', assignee_id: MIKE_USER_ID, tags: ['site-down'] } });
     ruleTask = t.id;
+    const key = await prisma.task.create({ data: { title: 'Rotate the API key that leaked', client_id: clientId, status: 'not_started', assignee_id: MIKE_USER_ID, tags: ['security'] } });
     const inc = await prisma.homeSiteIncident.create({ data: { user_id: MIKE_USER_ID, site_id: siteId, domain: `${tag}.example.test`, client_id: clientId, source: 'kuma', started_at: DAY1 } });
     incidentId = inc.id;
     const b = await board(DAY1);
     expect(card(b, `task:${ruleTask}`)).toMatchObject({ slot: 'emergency', emergency: { by: 'rule' } });
     expect(card(b, `site:${siteId}`)).toMatchObject({ slot: 'emergency', title: `${tag}.example.test is down`, site: { id: siteId } });
+    expect(card(b, `task:${key.id}`)).toBeUndefined();
+    await prisma.task.update({ where: { id: key.id }, data: { status: 'done' } });
     const s = await setBoard(prisma, FRONT, { based_on_version: b.version, items: [{ ref: `question:${questionId}` }] }, DAY1);
     expect(card(s, `task:${ruleTask}`)?.slot).toBe('emergency');
     // Handled holds for the day: the rule does not flag it again.

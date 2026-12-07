@@ -192,6 +192,8 @@ export interface BoardItemFact {
   ref_key: string;
   state: string;
   added_by?: string;
+  /** The run group that placed the card (spec 3.3). When the board reports it, only an at-once addition (`new`) holds back a lower arrival. */
+  group_key?: string | null;
 }
 
 export interface RunGroupsFact {
@@ -221,6 +223,7 @@ export function outranksRun(fresh: readonly RankedUnit[], run: RunGroupsFact, bo
   // Earlier arrivals still open on the board: an open card whose move is a fresh unit outside the run's groups.
   for (const b of board) {
     if (b.state !== 'open' || runMoveRefs.has(b.ref_key)) continue;
+    if (b.group_key !== undefined && b.group_key !== 'new') continue;
     const u = freshByMove.get(b.ref_key);
     if (u && !grouped.has(u.line.unit_key)) openPositions.push(u.position);
   }

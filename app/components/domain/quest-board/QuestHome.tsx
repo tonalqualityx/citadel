@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, MessageCircle, Video } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { QUEST_COPY, QUEST_SCREEN_COPY } from '@/lib/quest-board/copy';
 import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
-import type { QuestAction, QuestBattle, QuestBoardResponse, QuestCard, QuestSummary } from '@/lib/quest-board/types';
+import type { QuestAction, QuestBattle, QuestBoardResponse, QuestCard, QuestSection, QuestSummary } from '@/lib/quest-board/types';
 import { cn } from '@/lib/utils/cn';
 import { FinisherOverlay } from './shared/FinisherOverlay';
 import { FONT_STACK } from './shared/marks';
@@ -32,6 +32,10 @@ import { QuestOverlays, useQuestScreen } from './shared/use-quest-screen';
  * timer showing today's free time, a combo counter for cards finished, and the board as a row of character select cards
  * that swipe on a phone. A numbered strip under the row shows the whole board at a glance and jumps to any card. Bold ink
  * outlines, square corners, loud type for labels and plain type for the words he reads.
+ *
+ * When the morning run placed today's cards (priority-rework spec 8.6; task 67eb8b4b), the board comes with `sections`: the
+ * run's groups (Needs you now, Today, Quick ones, the same groups and order as the 5am message), each a headed row, and the
+ * closing line from the run's counts under them. Card numbers run across the sections so the strip still matches.
  */
 
 const C = QUEST_SCREEN_COPY;
@@ -43,9 +47,10 @@ export function QuestHome() {
   const data = board.data;
   const tz = data?.timezone ?? 'America/New_York';
   const rowRef = useRef<HTMLOListElement>(null);
+  const areaRef = useRef<HTMLElement>(null);
 
   const jump = (id: string) => {
-    const el = rowRef.current?.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
+    const el = areaRef.current?.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
     el?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
   const nudge = (dir: 1 | -1) => {
@@ -75,8 +80,16 @@ export function QuestHome() {
         </div>
       ) : data.items.length === 0 ? (
         <div className="border-2 border-text-main bg-surface p-8 text-center text-text-sub">{QUEST_COPY.empty.board}</div>
+      ) : data.sections?.length ? (
+        <section ref={areaRef} className="flex flex-col gap-4" aria-label={C.nav.board} data-quest-sections="">
+          {data.sections.map((sec) => (
+            <GroupRow key={sec.key} section={sec} items={data.items} ctl={ctl} finishers={finishers} />
+          ))}
+          {data.closing ? <p className="text-sm text-text-sub">{data.closing}</p> : null}
+          <RosterStrip items={data.items} onJump={jump} />
+        </section>
       ) : (
-        <section className="flex flex-col gap-3">
+        <section ref={areaRef} className="flex flex-col gap-3">
           <div>
             <ol ref={rowRef} className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 pt-1" aria-label={C.nav.board}>
               {data.items.map((card, i) => (
@@ -101,6 +114,48 @@ export function QuestHome() {
       )}
       <QuestOverlays ctl={ctl} />
     </div>
+  );
+}
+
+/** One group of the morning run as a headed row of cards (spec priority-rework 8.6). */
+function GroupRow({ section, items, ctl, finishers }: { section: QuestSection; items: QuestCard[]; ctl: QuestController; finishers: QuestFlourishEntry[] }) {
+  const rowRef = useRef<HTMLOListElement>(null);
+  const byId = new Map(items.map((c, i) => [c.id, { card: c, index: i + 1 }]));
+  const cards = section.item_ids.flatMap((id) => {
+    const hit = byId.get(id);
+    return hit ? [hit] : [];
+  });
+  const headingId = `quest-group-${section.key}`;
+  const nudge = (dir: 1 | -1) => {
+    const row = rowRef.current;
+    if (row) row.scrollBy({ left: dir * Math.max(280, row.clientWidth * 0.8), behavior: 'smooth' });
+  };
+  if (cards.length === 0) return null;
+  return (
+    <section aria-labelledby={headingId} data-group={section.key} className="flex flex-col gap-2">
+      <div className="flex items-end justify-between gap-3 border-b-2 border-text-main pb-1">
+        <h2 id={headingId} className={cn('text-lg tracking-wide sm:text-xl', section.key === 'now' && 'text-red-600')} style={{ fontFamily: PUNCH }}>
+          {section.label.toUpperCase()} <span className="text-text-sub">{cards.length}</span>
+        </h2>
+        {cards.length > 1 ? (
+          <div className="hidden shrink-0 gap-1.5 md:flex">
+            <button type="button" aria-label={`${C.nav.back}: ${section.label}`} onClick={() => nudge(-1)} className="flex h-8 w-8 items-center justify-center border-2 border-text-main bg-surface text-text-main">
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button type="button" aria-label={`${C.nav.forward}: ${section.label}`} onClick={() => nudge(1)} className="flex h-8 w-8 items-center justify-center border-2 border-text-main bg-surface text-text-main">
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <ol ref={rowRef} className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 pt-1" aria-labelledby={headingId}>
+        {cards.map(({ card, index }) => (
+          <li key={card.id} data-card-id={card.id} className="snap-center">
+            <SelectCard card={card} index={index} ctl={ctl} finishers={finishers} />
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

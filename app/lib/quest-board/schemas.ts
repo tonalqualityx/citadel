@@ -54,9 +54,14 @@ export const setBodySchema = z.object({
 });
 export type QuestSetBody = z.infer<typeof setBodySchema>;
 
-/** POST /api/quest-board/items: one item plus where it goes among the open cards (default the end). */
+/**
+ * POST /api/quest-board/items: one item plus where it goes among the open cards (default the end). The at-once watcher marks
+ * its additions with `group_key` `new` and the run unit they stand for (spec priority-rework 3.3, 10.3).
+ */
 export const addBodySchema = setItemSchema.extend({
   position: z.number().int().min(0).optional(),
+  group_key: z.literal('new').optional(),
+  unit_key: z.string().trim().min(1).max(BOARD_REF_MAX_LENGTH).optional(),
 }).strict();
 export type QuestAddBody = z.infer<typeof addBodySchema>;
 

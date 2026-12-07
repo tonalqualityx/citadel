@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     const run = toRunDto(row);
     const day = await prisma.questBoardDay.findUnique({
       where: { owner_user_id_date: { owner_user_id: MIKE_USER_ID, date: new Date(`${fresh.date}T00:00:00.000Z`) } },
-      select: { items: { select: { ref_key: true, state: true, added_by: true } } },
+      select: { items: { select: { ref_key: true, state: true, added_by: true, group_key: true } } },
     });
     const outranks = outranksRun(fresh.ranked, run, day?.items ?? []);
     return NextResponse.json({ built_at: now.toISOString(), units: fresh.ranked, outranks }, { headers: QUEST_BOARD_NO_STORE });

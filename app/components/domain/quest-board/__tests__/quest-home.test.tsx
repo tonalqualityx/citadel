@@ -11,6 +11,7 @@ import boardFixture from './board-states.fixture.json';
  */
 
 const board = boardFixture as unknown as QuestBoardResponse;
+let shown: QuestBoardResponse = board;
 const summary: QuestSummary = {
   date: '2026-11-29',
   money: { total_owed: 8901.06, count: 15, oldest_due: '2020-02-02', oldest_days: 2492, href: '/billing' },
@@ -30,7 +31,7 @@ const finisher: QuestFlourishEntry = {
 };
 
 vi.mock('@/lib/hooks/use-quest-board', () => ({
-  useQuestBoard: () => ({ data: board, isLoading: false, isError: false, refetch: vi.fn() }),
+  useQuestBoard: () => ({ data: shown, isLoading: false, isError: false, refetch: vi.fn() }),
   useQuestSummary: () => ({ data: summary, isLoading: false, isError: false }),
   useQuestPool: () => ({ data: { entries: [finisher] } }),
   useQuestAct: () => ({ mutateAsync: vi.fn() }),
@@ -50,6 +51,7 @@ function heightTokens(className: string): string {
 describe.each(Object.entries(VERSIONS))('Quest Board home (version %s, The Arcade)', (slug, QuestHome) => {
   beforeEach(() => {
     vi.clearAllMocks();
+    shown = board;
   });
 
   it('draws the board in Bast order with every card the same size', () => {
@@ -133,5 +135,47 @@ describe('the battle bar', () => {
     render(<C />);
     expect(screen.getByText('THE BACKLOG')).toBeTruthy();
     expect(screen.getByText(`${board.battle.goal_minutes - board.battle.done_minutes} min to win`)).toBeTruthy();
+  });
+});
+
+describe('the morning run groups (priority-rework spec 8.6, task 67eb8b4b)', () => {
+  const ids = board.items.map((c) => c.id);
+  const grouped: QuestBoardResponse = {
+    ...board,
+    sections: [
+      { key: 'now', label: 'Needs you now', item_ids: [ids[0]] },
+      { key: 'today', label: 'Today', item_ids: ids.slice(1, 3) },
+      { key: 'quick', label: 'Quick ones', item_ids: ids.slice(3, 4) },
+      { key: 'other', label: 'Also on your board', item_ids: ids.slice(4) },
+    ],
+    closing: 'Everything else is moving without you (4) or waiting on someone else (6).',
+  };
+
+  beforeEach(() => {
+    shown = grouped;
+  });
+
+  it('shows each group as a headed row, in the run order, every card once with its board number', () => {
+    const { container } = render(<C />);
+    const groups = Array.from(container.querySelectorAll<HTMLElement>('section[data-group]'));
+    expect(groups.map((g) => g.getAttribute('data-group'))).toEqual(['now', 'today', 'quick', 'other']);
+    expect(groups.map((g) => g.querySelector('h2')?.textContent)).toEqual(['NEEDS YOU NOW 1', 'TODAY 2', 'QUICK ONES 1', `ALSO ON YOUR BOARD ${ids.length - 4}`]);
+    const today = Array.from(groups[1].querySelectorAll<HTMLElement>('li[data-card-id]')).map((li) => li.getAttribute('data-card-id'));
+    expect(today).toEqual(ids.slice(1, 3));
+    expect(container.querySelectorAll('article[data-slot]')).toHaveLength(board.items.length);
+    expect(within(groups[2]).getByText('4')).toBeTruthy();
+  });
+
+  it('closes with the line from the run counts', () => {
+    render(<C />);
+    expect(screen.getByText(grouped.closing!)).toBeTruthy();
+    shown = board;
+  });
+
+  it('keeps the one row when no run placed the cards', () => {
+    shown = board;
+    const { container } = render(<C />);
+    expect(container.querySelector('section[data-group]')).toBeNull();
+    expect(container.querySelectorAll('article[data-slot]')).toHaveLength(board.items.length);
   });
 });

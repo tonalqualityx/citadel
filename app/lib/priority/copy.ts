@@ -97,3 +97,14 @@ export function groupLabel(key: GroupKey): string {
 export function inboxWords(count: number, sinceWords: string): string {
   return `Get through the inbox: ${count} ${count === 1 ? 'email' : 'emails'} since ${sinceWords}`;
 }
+
+/**
+ * The closing line under the dashboard's groups, from the run's counts (spec 8.1 and 8.6): "Everything else is moving
+ * without you (4) or waiting on someone else (6). 2 more are held for the admin day."
+ */
+export function closingWords(counts: { moving_without_you: number; waiting_on_others: number; held_for_admin_day: number }): string {
+  const base = `Everything else is moving without you (${counts.moving_without_you}) or waiting on someone else (${counts.waiting_on_others}).`;
+  const held = counts.held_for_admin_day;
+  if (held <= 0) return base;
+  return `${base} ${held === 1 ? '1 more is' : `${held} more are`} held for the admin day.`;
+}

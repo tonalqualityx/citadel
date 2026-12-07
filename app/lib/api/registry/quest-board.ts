@@ -48,6 +48,8 @@ const card = {
   send: { item_key: 'string', draft_id: 'string|null', short_draft_id: 'string|null' },
   due: 'YYYY-MM-DD|null',
   finished: { at: 'ISO-8601', outcome: 'string', finisher_id: 'uuid|null' },
+  group: 'now|today|quick|new|null (the morning run group that placed it; priority-rework spec 3.3)',
+  unit_key: 'string|null (the run unit it stands for)',
   source: { task_id: 'uuid|null', question_id: 'uuid|null', task_status: 'string|null', review_of_task_id: 'uuid|null' },
 };
 
@@ -61,6 +63,8 @@ const board = {
   items: [card],
   counts: { open: 'number (open cards, emergencies included)', finished: 'number', not_today: 'number', emergencies: 'number' },
   battle: { free_minutes: 'number|null', goal_minutes: 'number', done_minutes: 'number', open_minutes: 'number', won: 'boolean' },
+  sections: [{ key: 'now|new|today|quick|other', label: 'string', item_ids: ['uuid'] }],
+  closing: 'string|null (from the morning run counts; null with no run)',
 };
 
 const setItemFields = [
@@ -121,7 +125,12 @@ export const questBoardBoardEndpoints: ApiEndpoint[] = [
         method: 'POST',
         summary: 'Add one card to today\'s board, at position among the open cards (default the end). A card already there is moved, and put back on if it was dropped or moved to tomorrow (never if finished). Front session, bast lane, owner session.',
         auth: 'required',
-        bodySchema: [...setItemFields, { name: 'position', type: 'number', required: false, description: '0 based among the open cards' }],
+        bodySchema: [
+          ...setItemFields,
+          { name: 'position', type: 'number', required: false, description: '0 based among the open cards' },
+          { name: 'group_key', type: 'string', required: false, description: 'only new: an at-once addition (priority-rework spec 10.3)' },
+          { name: 'unit_key', type: 'string', required: false, description: 'the priority run unit the card stands for' },
+        ],
         responseExample: board,
         responseNotes: '201 with the whole board.',
       },

@@ -7,6 +7,8 @@ import { QUEST_COPY, sizeWords, stripCardPrefix } from './copy';
 import { ensureToday, ymd, type QuestDb, type TodayContext } from './day';
 import { isOpenEmergency, orderItems } from './order';
 import { resolvePictures } from './picture';
+import { boardSections, isGroupKey } from './sections';
+import { closingWords } from '@/lib/priority/copy';
 import { parseBoardRef } from './ref';
 import {
   COUNTABLE_STATES,
@@ -189,8 +191,22 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
     send,
     due: ctx.task?.due_date ? getZonedDateString(ctx.task.due_date, x.timezone) : null,
     finished: state === 'finished' && item.state_at ? { at: item.state_at.toISOString(), outcome: item.outcome ?? 'done', finisher_id: item.finisher_id } : null,
+    group: isGroupKey(item.group_key) ? item.group_key : null,
+    unit_key: item.unit_key ?? null,
     source: { task_id: item.task_id, question_id: item.question_id, task_status: ctx.task?.status ?? null, review_of_task_id: item.review_of_task_id ?? null },
   };
+}
+
+/** The closing line from the counts of the run that placed today's cards (the newest run among them), or null. */
+async function closingFor(db: QuestDb, items: readonly QuestCard[], rows: readonly BoardItemRow[]): Promise<string | null> {
+  const shown = new Set(items.filter((c) => c.group !== null).map((c) => c.id));
+  const runIds = [...new Set(rows.filter((r) => shown.has(r.id) && r.run_id).map((r) => r.run_id as string))];
+  if (runIds.length === 0) return null;
+  const run = await db.priorityRun.findFirst({ where: { id: { in: runIds } }, orderBy: { built_at: 'desc' }, select: { counts: true } });
+  const c = run?.counts as { moving_without_you?: unknown; waiting_on_others?: unknown; held_for_admin_day?: unknown } | null | undefined;
+  if (!c) return null;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return closingWords({ moving_without_you: n(c.moving_without_you), waiting_on_others: n(c.waiting_on_others), held_for_admin_day: n(c.held_for_admin_day) });
 }
 
 async function snapshotNames(db: QuestDb, items: readonly BoardItemRow[]) {
@@ -274,6 +290,8 @@ export async function boardFor(db: QuestDb, ownerId: string, today: TodayContext
   const pictures = await resolvePictures(db, contexts.map((c) => ({ site_id: c.site?.id ?? null, client_id: c.client?.id ?? null, project_id: c.project?.id ?? null })));
   const extras: CardExtras = { effort, send, timezone, now };
   const items = ordered.map(({ item, slot }, i) => buildCard(item, slot, contexts[i], pictures[i], extras));
+  const sections = boardSections(items);
+  const closing = sections ? await closingFor(db, items, rows) : null;
   return {
     date,
     timezone,
@@ -289,6 +307,8 @@ export async function boardFor(db: QuestDb, ownerId: string, today: TodayContext
       emergencies: items.filter((c) => c.slot === 'emergency').length,
     },
     battle: battleFor(items, free),
+    sections,
+    closing,
   };
 }
 

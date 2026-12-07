@@ -5,7 +5,7 @@ import { holdQuestionForChat } from '@/lib/tasks/answer-links';
 import { boardFor, titleFor, cardContext, ITEM_INCLUDE } from './board';
 import { restatesCard, type CardNames } from './copy';
 import { bumpVersion, ensureToday, markClearedIfDone, writeEvents, ymd, type EventRow, type QuestDb, type QuestTx, type TodayContext } from './day';
-import { planSet } from './merge';
+import { planSet, type MergeOptions } from './merge';
 import { isOpenEmergency } from './order';
 import { parseBoardRef, siteIdOfRef, type BoardRef } from './ref';
 import type { QuestActBody, QuestAddBody, QuestEditBody, QuestReorderBody, QuestSetBody, QuestSetItem } from './schemas';
@@ -14,6 +14,7 @@ import {
   MAX_ITEMS,
   REOPEN_WINDOW_MS,
   type ActAction,
+  type Actor,
   type ItemState,
   type QuestActResponse,
   type QuestBoardResponse,
@@ -31,8 +32,28 @@ export interface Writer {
   /** mike for the owner's session, bast for a lane key */
   actor: 'mike' | 'bast';
   lane: string | null;
-  /** front-session | bast | mike, written to set_by */
-  setBy: 'front-session' | 'bast' | 'mike';
+  /** front-session | bast | mike | priority (the morning run, spec priority-rework 8.6), written to set_by */
+  setBy: 'front-session' | 'bast' | 'mike' | 'priority';
+}
+
+/** What a priority run writes on a card beside the writer's fields (spec priority-rework 3.3; task 67eb8b4b). */
+export interface RunFields {
+  group_key: string;
+  unit_key: string;
+  run_id: string;
+  line: Prisma.InputJsonValue;
+}
+
+/** How the morning run's set differs from a writer's (spec priority-rework 8.6). A plain set passes none of these. */
+export interface SetOptions {
+  /** Which cards are Mike's and stay as he set them, in place of the based_on_version test. */
+  keep?: MergeOptions['keep'];
+  /** Who a card the set drops is recorded as dropped by (default the writer). */
+  dropBy?: Actor;
+  /** The run's fields per ref. */
+  runFields?: ReadonlyMap<string, RunFields>;
+  /** A reason that restates the card's names is left off instead of refusing the whole set. */
+  quietReasons?: boolean;
 }
 
 const ACTIVE: ItemState[] = ['open', 'not_today'];
@@ -120,6 +141,14 @@ function checkReason(reason: string | null | undefined, names: CardNames): void 
   }
 }
 
+/** The group fields an add carries (spec priority-rework 3.3): only what the writer gave. */
+function addGroupFields(body: QuestAddBody): { group_key?: string; unit_key?: string } {
+  const out: { group_key?: string; unit_key?: string } = {};
+  if (body.group_key !== undefined) out.group_key = body.group_key;
+  if (body.unit_key !== undefined) out.unit_key = body.unit_key;
+  return out;
+}
+
 /** The fields a set or add writes for one item: only what the writer gave. Snapshot ids are kept for refs that are not a task or question. */
 function itemData(it: QuestSetItem | QuestAddBody, r: Resolved): Prisma.QuestBoardItemUncheckedUpdateInput {
   const live = r.parsed.kind === 'task' || r.parsed.kind === 'question';
@@ -203,14 +232,17 @@ async function rewritePositions(tx: QuestTx, ordered: readonly { id: string; pos
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // 3.3 PUT /api/quest-board/today
 
-export async function setBoard(db: QuestDb, w: Writer, body: QuestSetBody, now: Date): Promise<QuestBoardResponse> {
-  guardCount(body.items.length);
-  const resolved = await resolveItems(db, body.items);
+export async function setBoard(db: QuestDb, w: Writer, given: QuestSetBody, now: Date, opts: SetOptions = {}): Promise<QuestBoardResponse> {
+  guardCount(given.items.length);
+  const resolved = await resolveItems(db, given.items);
+  const body: QuestSetBody = opts.quietReasons
+    ? { ...given, items: given.items.map((it, i) => (it.reason && restatesCard(it.reason, resolved[i].names) ? { ...it, reason: undefined } : it)) }
+    : given;
   body.items.forEach((it, i) => checkReason(it.reason, resolved[i].names));
 
   const { board } = await write(db, w, now, async (tx, today, version) => {
     const existing = await tx.questBoardItem.findMany({ where: { day_id: today.day.id } });
-    const plan = planSet(existing, body.items, body.based_on_version);
+    const plan = planSet(existing, body.items, body.based_on_version, { keep: opts.keep });
     const byRef = new Map(existing.map((e) => [e.ref_key, e]));
     const listIndex = new Map(body.items.map((it, i) => [it.ref, i]));
 
@@ -219,14 +251,16 @@ export async function setBoard(db: QuestDb, w: Writer, body: QuestSetBody, now: 
       const i = listIndex.get(u.ref_key);
       const data: Prisma.QuestBoardItemUncheckedUpdateInput = u.in_list && i !== undefined ? itemData(body.items[i], resolved[i]) : {};
       data.position = u.position;
-      if (u.state) Object.assign(data, { state: u.state, state_at: now, state_by: w.actor, state_version: version });
+      const run = u.in_list ? opts.runFields?.get(u.ref_key) : undefined;
+      if (run) Object.assign(data, run);
+      if (u.state) Object.assign(data, { state: u.state, state_at: now, state_by: u.state === 'dropped' && opts.dropBy ? opts.dropBy : w.actor, state_version: version });
       if (u.flag_emergency) Object.assign(data, { emergency_at: now, emergency_by: w.actor, emergency_outcome: null });
       const changed = u.state || u.flag_emergency || u.in_list || e.position !== u.position;
       if (changed) await tx.questBoardItem.update({ where: { id: e.id }, data });
     }
     if (plan.creates.length > 0) {
       await tx.questBoardItem.createMany({
-        data: plan.creates.map((c) => createData(body.items[c.index], resolved[c.index], today.day.id, c.position, version, w, now)),
+        data: plan.creates.map((c) => ({ ...createData(body.items[c.index], resolved[c.index], today.day.id, c.position, version, w, now), ...(opts.runFields?.get(c.ref) ?? {}) })),
       });
     }
     await tx.questBoardDay.update({ where: { id: today.day.id }, data: { set_at: now, set_by: w.setBy } });
@@ -259,7 +293,7 @@ export async function addItem(db: QuestDb, w: Writer, body: QuestAddBody, now: D
     const before = found ? { state: found.state, position: found.position } : null;
     if (found) {
       id = found.id;
-      const data = itemData(body, r);
+      const data = { ...itemData(body, r), ...addGroupFields(body) };
       state = found.state;
       if (found.state === 'dropped' || found.state === 'tomorrow') {
         state = 'open';
@@ -269,7 +303,7 @@ export async function addItem(db: QuestDb, w: Writer, body: QuestAddBody, now: D
       await tx.questBoardItem.update({ where: { id }, data });
     } else {
       if (items.filter((i) => ACTIVE.includes(i.state as ItemState)).length + 1 > MAX_ITEMS) guardCount(MAX_ITEMS + 1);
-      const row = createData(body, r, today.day.id, items.length, version, w, now);
+      const row = { ...createData(body, r, today.day.id, items.length, version, w, now), ...addGroupFields(body) };
       await tx.questBoardItem.createMany({ data: [row] });
       id = row.id as string;
       state = 'open';
