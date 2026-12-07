@@ -32,6 +32,8 @@ export interface Client extends EntityImageColumns {
   retainer_usage_mode: RetainerUsageMode;
   parent_agency_id: string | null;
   notes: string | null;
+  tier?: number;           // priority tier, 1 highest to 3 lowest (default 2)
+  tier_reviewed?: boolean; // false until someone sets the tier
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
@@ -70,6 +72,7 @@ export interface UpdateClientInput {
   retainer_usage_mode?: RetainerUsageMode;
   parent_agency_id?: string;
   notes?: string | null;
+  tier?: 1 | 2 | 3;
 }
 
 export interface ClientListResponse {
@@ -115,6 +118,9 @@ export interface Site extends SitePublishingConfig, EntityImageColumns {
   maintenance_plan_id: string | null;
   maintenance_assignee_id: string | null;
   notes: string | null;
+  tier?: number;                            // priority tier, 1 highest to 3 lowest (default 2)
+  tier_reviewed?: boolean;                  // false until someone sets the tier
+  update_window?: 'off_hours' | 'any_time'; // when updates may run; new sites off_hours
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
@@ -172,6 +178,8 @@ export interface UpdateSiteInput {
   staging_auth_password?: string | null;
   bast_enabled?: boolean;
   auto_deploy?: boolean;
+  tier?: 1 | 2 | 3;
+  update_window?: 'off_hours' | 'any_time';
 }
 
 export interface SiteListResponse {

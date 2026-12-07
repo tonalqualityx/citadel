@@ -68,6 +68,8 @@ model User {
   activity_logs                      ActivityLog[]
   api_keys                           ApiKey[]
   sites_maintained                   Site[]                   @relation("SiteMaintainer")
+  clients_tier_reviewed              Client[]                 @relation("ClientTierReviewer")
+  sites_tier_reviewed                Site[]                   @relation("SiteTierReviewer")
   bug_report_notifications           AppSettings[]            @relation("BugReportNotifyUser")
   accords_owned                      Accord[]                 @relation("AccordOwner")
   accords_payment_confirmed          Accord[]                 @relation("AccordPaymentConfirmedBy")
@@ -734,6 +736,13 @@ model Client {
   image_fetch_status       ImageFetchStatus?
   image_fetch_note         String?           @db.VarChar(500)
 
+  // PRIORITY REWORK (project 76f2a754; spec ~/Documents/projects/priority-rework/spec.md, 3.1)
+  // 1 highest, 3 lowest (DB CHECK). tier_reviewed_at null = "not yet reviewed": the default 2 is in force.
+  tier                Int       @default(2)
+  tier_reviewed_at    DateTime?
+  tier_reviewed_by_id String?   @db.Uuid
+  tier_reviewed_by    User?     @relation("ClientTierReviewer", fields: [tier_reviewed_by_id], references: [id], onDelete: SetNull)
+
   @@index([type])
   @@index([status])
   @@index([parent_agency_id])
@@ -925,6 +934,16 @@ model Site {
   image_fetched_at         DateTime?
   image_fetch_status       ImageFetchStatus?
   image_fetch_note         String?           @db.VarChar(500)
+
+  // PRIORITY REWORK (project 76f2a754; spec ~/Documents/projects/priority-rework/spec.md, 3.1)
+  // 1 highest, 3 lowest (DB CHECK). tier_reviewed_at null = "not yet reviewed": the default 2 is in force.
+  tier                      Int              @default(2)
+  tier_reviewed_at          DateTime?
+  tier_reviewed_by_id       String?          @db.Uuid
+  tier_reviewed_by          User?            @relation("SiteTierReviewer", fields: [tier_reviewed_by_id], references: [id], onDelete: SetNull)
+  // When plugin and core updates may run: off-hours only (new sites, until marked) or any time.
+  update_window             SiteUpdateWindow @default(off_hours)
+  update_window_reviewed_at DateTime?
 
   @@index([client_id])
   @@index([hosting_plan_id])
@@ -2811,6 +2830,12 @@ enum ScheduleStatus {
   active
   paused
   ended
+}
+
+// PRIORITY REWORK (spec 3.1): when updates may run on a site
+enum SiteUpdateWindow {
+  off_hours
+  any_time
 }
 
 enum SiteType {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Globe, Wrench, CheckCircle, ExternalLink, Trash2 } from 'lucide-react';
 import { ImageSwap } from '@/components/domain/image-swap';
+import { TierInlineSelect, UpdateWindowInlineSelect } from '@/components/domain/priority/tier-selects';
 import { EntityImage } from '@/components/ui/entity-image';
 import { useSite, useUpdateSite, useDeleteSite } from '@/lib/hooks/use-sites';
 import { useTerminology } from '@/lib/hooks/use-terminology';
@@ -234,6 +235,24 @@ export default function SiteDetailPage({ params }: Props) {
               onChange={(value) => handleUpdate({ hosted_by: value as HostedBy })}
               placeholder="Select hosting..."
               allowClear={false}
+            />
+          </CardContent>
+        </Card>
+
+        {/* Priority tier and update window (priority rework, spec 3.1) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Priority</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <TierInlineSelect
+              tier={site.tier}
+              reviewed={site.tier_reviewed}
+              onChange={(tier) => handleUpdate({ tier })}
+            />
+            <UpdateWindowInlineSelect
+              value={site.update_window}
+              onChange={(update_window) => handleUpdate({ update_window })}
             />
           </CardContent>
         </Card>

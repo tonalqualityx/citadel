@@ -53,6 +53,9 @@ export function formatClientResponse(client: any) {
     parent_agency: client.parent_agency || null,
     notes: client.notes,
     qbo_customer_id: client.qbo_customer_id ?? null,
+    // Priority rework (spec 9.5): tier 1 highest to 3 lowest; tier_reviewed false = the default, not yet set by anyone.
+    tier: client.tier ?? 2,
+    tier_reviewed: client.tier_reviewed_at != null,
     sites_count: client._count?.sites ?? client.sites?.length ?? 0,
     sub_clients_count: client._count?.sub_clients ?? 0,
     sites: client.sites?.map(formatSiteResponse),
@@ -126,6 +129,10 @@ export function formatSiteResponse(site: any) {
     portal_chat_enabled: site.portal_chat_enabled ?? false,
     ga4_property: site.ga4_property ?? null,
     gsc_property: site.gsc_property ?? null,
+    // Priority rework (spec 9.5)
+    tier: site.tier ?? 2,
+    tier_reviewed: site.tier_reviewed_at != null,
+    update_window: site.update_window ?? 'off_hours',
     domains_count: site._count?.domains ?? site.domains?.length ?? 0,
     domains: site.domains?.map(formatDomainResponse),
     primary_domain: primaryDomain ? formatDomainResponse(primaryDomain) : null,

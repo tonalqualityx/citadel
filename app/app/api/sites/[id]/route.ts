@@ -10,6 +10,8 @@ import { resolveImage } from '@/lib/images/lookup';
 import { SITE_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
 import { syncEngineRowsSafe } from '@/lib/recurring-work/engine-sync';
 import { urlChanged } from '@/lib/images/restamp';
+import { tierReviewStamp } from '@/lib/priority/tier';
+import { updateWindowReviewStamp } from '@/lib/priority/update-window';
 
 const updateSiteSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -44,6 +46,9 @@ const updateSiteSchema = z.object({
   portal_chat_enabled: z.boolean().optional(),
   ga4_property: z.string().max(64).regex(/^properties\/\d+$/).optional().nullable(),
   gsc_property: z.string().max(255).regex(/^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i).optional().nullable(),
+  // Priority rework (spec 9.5): setting either marks it reviewed (the tier by the caller).
+  tier: z.number().int().min(1).max(3).optional(),
+  update_window: z.enum(['off_hours', 'any_time']).optional(),
 });
 
 const CHAT_SITE_FIELDS = ['portal_chat_enabled', 'ga4_property', 'gsc_property'] as const;
@@ -162,7 +167,7 @@ export async function PATCH(
 
     const site = await prisma.site.update({
       where: { id },
-      data: { ...data, ...stamp },
+      data: { ...data, ...stamp, ...tierReviewStamp(data.tier, auth.userId), ...updateWindowReviewStamp(data.update_window) },
       include: {
         client: {
           select: { id: true, name: true },

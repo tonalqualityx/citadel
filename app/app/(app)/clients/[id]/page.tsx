@@ -28,6 +28,7 @@ import { ClientContactsTab } from '@/components/domain/clients/client-contacts-t
 import { BrandTab } from '@/components/domain/brand/brand-tab';
 import { MeetingList } from '@/components/domain/meetings/MeetingList';
 import { ImageSwap } from '@/components/domain/image-swap';
+import { TierInlineSelect } from '@/components/domain/priority/tier-selects';
 import type { UpdateClientInput, ClientType, ClientStatus, RetainerUsageMode } from '@/types/entities';
 
 interface Props {
@@ -165,6 +166,11 @@ export default function ClientDetailPage({ params }: Props) {
               onChange={(value) => handleUpdate({ type: value as ClientType })}
               allowClear={false}
               className="text-text-sub"
+            />
+            <TierInlineSelect
+              tier={client.tier}
+              reviewed={client.tier_reviewed}
+              onChange={(tier) => handleUpdate({ tier })}
             />
           </div>
         </div>

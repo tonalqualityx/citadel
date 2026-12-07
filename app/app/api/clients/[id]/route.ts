@@ -9,6 +9,7 @@ import { readDeals } from '@/lib/deals/read';
 import { redactForDox } from '@/lib/dox/guard';
 import { resolveImage } from '@/lib/images/lookup';
 import { CLIENT_IMAGE_FIELDS, imageFieldsOf } from '@/lib/images/fields';
+import { tierReviewStamp } from '@/lib/priority/tier';
 
 const updateClientSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -24,6 +25,8 @@ const updateClientSchema = z.object({
   notes: z.string().optional().nullable(),
   // QuickBooks customer id (set by the invoice sync mapper; null unmaps).
   qbo_customer_id: z.string().trim().min(1).max(64).optional().nullable(),
+  // Priority rework (spec 9.5): setting a tier marks it reviewed by the caller.
+  tier: z.number().int().min(1).max(3).optional(),
 });
 
 export async function GET(
@@ -88,6 +91,7 @@ export async function PATCH(
       data: {
         ...data,
         email: data.email === '' ? null : data.email,
+        ...tierReviewStamp(data.tier, auth.userId),
       },
       include: {
         _count: { select: { sites: true, sub_clients: true } },
