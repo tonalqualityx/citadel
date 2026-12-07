@@ -7,7 +7,7 @@ import { QUEST_COPY, sizeWords, stripCardPrefix } from './copy';
 import { ensureToday, ymd, type QuestDb, type TodayContext } from './day';
 import { isOpenEmergency, orderItems } from './order';
 import { resolvePictures } from './picture';
-import { boardSections, isGroupKey } from './sections';
+import { boardSections, isGroupKey, orderBySections } from './sections';
 import { closingWords } from '@/lib/priority/copy';
 import { parseBoardRef } from './ref';
 import {
@@ -289,8 +289,10 @@ export async function boardFor(db: QuestDb, ownerId: string, today: TodayContext
   const contexts = ordered.map(({ item }) => cardContext(item, snap));
   const pictures = await resolvePictures(db, contexts.map((c) => ({ site_id: c.site?.id ?? null, client_id: c.client?.id ?? null, project_id: c.project?.id ?? null })));
   const extras: CardExtras = { effort, send, timezone, now };
-  const items = ordered.map(({ item, slot }, i) => buildCard(item, slot, contexts[i], pictures[i], extras));
-  const sections = boardSections(items);
+  const cards = ordered.map(({ item, slot }, i) => buildCard(item, slot, contexts[i], pictures[i], extras));
+  // With a run on the board, the cards come in section order (spec priority-rework 8.6), the order the screen shows them.
+  const sections = boardSections(cards.map((c, i) => ({ id: c.id, slot: c.slot, group: c.group, position: ordered[i].item.position })));
+  const items = sections ? orderBySections(cards, sections) : cards;
   const closing = sections ? await closingFor(db, items, rows) : null;
   return {
     date,

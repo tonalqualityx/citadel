@@ -16,7 +16,7 @@ import { buildDay } from '../day';
 import { boardListFromRun, cardLabel, cardReason, isMikesCard, BOARD_GROUP_ORDER } from '../publish';
 import type { PriorityRunDto } from '../run';
 import type { Pool, RankedUnit, RankFacts } from '../types';
-import { boardSections } from '@/lib/quest-board/sections';
+import { boardSections, orderBySections } from '@/lib/quest-board/sections';
 import { parseBoardRef } from '@/lib/quest-board/ref';
 import { CLIENTS, SCENARIOS, SITES, TZ, type Scenario } from './fixtures/scenarios';
 
@@ -77,7 +77,7 @@ function messageGroups(run: PriorityRunDto): { key: string; unit_keys: string[] 
 /** What the dashboard shows: the board's sections, from cards built in the board list's order, read back as unit keys. */
 function dashboardGroups(run: PriorityRunDto): { key: string; unit_keys: string[] }[] {
   const list = boardListFromRun(run);
-  const cards = list.items.map((it) => ({ id: it.ref, slot: 'open' as const, group: list.fields.get(it.ref)!.group_key as 'now' | 'today' | 'quick' | 'new' }));
+  const cards = list.items.map((it, position) => ({ id: it.ref, slot: 'open' as const, group: list.fields.get(it.ref)!.group_key as 'now' | 'today' | 'quick' | 'new', position }));
   const sections = boardSections(cards) ?? [];
   return sections.map((s) => ({ key: s.key, unit_keys: s.item_ids.map((ref) => list.fields.get(ref)!.unit_key) }));
 }
@@ -166,17 +166,43 @@ describe('which cards are Mike\'s and stay as he set them', () => {
 
 describe('the board sections', () => {
   it('are null when no run placed a card, so the screen keeps its one row', () => {
-    expect(boardSections([{ id: 'a', slot: 'open', group: null }])).toBeNull();
+    expect(boardSections([{ id: 'a', slot: 'open', group: null, position: 0 }])).toBeNull();
   });
   it('follow the run order, put an unplaced emergency in Needs you now and the rest last', () => {
     const s = boardSections([
-      { id: 'e', slot: 'emergency', group: null },
-      { id: 'q', slot: 'open', group: 'quick' },
-      { id: 't', slot: 'open', group: 'today' },
-      { id: 'm', slot: 'open', group: null },
-      { id: 'f', slot: 'finished', group: 'today' },
+      { id: 'e', slot: 'emergency', group: null, position: 9 },
+      { id: 'q', slot: 'open', group: 'quick', position: 2 },
+      { id: 't', slot: 'open', group: 'today', position: 1 },
+      { id: 'm', slot: 'open', group: null, position: 5 },
+      { id: 'f', slot: 'finished', group: 'today', position: 0 },
     ])!;
     expect(s.map((x) => [x.key, x.item_ids])).toEqual([['now', ['e']], ['today', ['t', 'f']], ['quick', ['q']], ['other', ['m']]]);
     expect(s.map((x) => x.label)).toEqual(['Needs you now', 'Today', 'Quick ones', 'Also on your board']);
+  });
+
+  it('keep two morning crises in the run order, not in the order they were flagged (a carried crisis comes second)', () => {
+    // The board reads emergencies oldest flag first, so the carried crisis arrives first; the run placed it second.
+    const s = boardSections([
+      { id: 'carried', slot: 'emergency', group: 'now', position: 1 },
+      { id: 'higher', slot: 'emergency', group: 'now', position: 0 },
+      { id: 't', slot: 'open', group: 'today', position: 2 },
+    ])!;
+    expect(s[0]).toMatchObject({ key: 'now', item_ids: ['higher', 'carried'] });
+  });
+
+  it('show a card Mike flags an emergency in Needs you now, after the run\'s own crises, keeping its group', () => {
+    const s = boardSections([
+      { id: 'flagged', slot: 'emergency', group: 'quick', position: 3 },
+      { id: 'crisis', slot: 'open', group: 'now', position: 0 },
+      { id: 't', slot: 'open', group: 'today', position: 1 },
+      { id: 'q', slot: 'open', group: 'quick', position: 2 },
+    ])!;
+    expect(s.map((x) => [x.key, x.item_ids])).toEqual([['now', ['crisis', 'flagged']], ['today', ['t']], ['quick', ['q']]]);
+  });
+
+  it('order the board\'s cards by section so the numbers run through the sections as shown', () => {
+    const cards = [{ id: 'carried' }, { id: 'higher' }, { id: 't' }, { id: 'stray' }];
+    const out = orderBySections(cards, [{ key: 'now', label: 'Needs you now', item_ids: ['higher', 'carried'] }, { key: 'today', label: 'Today', item_ids: ['t'] }]);
+    expect(out.map((c) => c.id)).toEqual(['higher', 'carried', 't', 'stray']);
   });
 });

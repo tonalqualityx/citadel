@@ -13,7 +13,11 @@ import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { readBoard } from '@/lib/quest-board/board';
 import { actOnItem, addItem, setBoard, type Writer } from '@/lib/quest-board/service';
 import type { QuestBoardResponse } from '@/lib/quest-board/types';
-import { publishMorningRun } from '../publish';
+import { execFileSync } from 'child_process';
+import { existsSync, mkdtempSync, writeFileSync } from 'fs';
+import { homedir, tmpdir } from 'os';
+import { join } from 'path';
+import { cardLabel, publishMorningRun } from '../publish';
 import { toRunDto, type PriorityRunDto } from '../run';
 import type { PriorityGroup, RankedUnit } from '../types';
 
@@ -54,17 +58,17 @@ function unit(key: string, ref: string, title: string, minutes: number, position
   } as RankedUnit;
 }
 
-async function storeRun(groups: PriorityGroup[], units: RankedUnit[], builtAt: Date): Promise<PriorityRunDto> {
+async function storeRun(groups: PriorityGroup[], units: RankedUnit[], builtAt: Date, date = '2027-02-10'): Promise<PriorityRunDto> {
   const row = await prisma.priorityRun.create({
     data: {
       owner_user_id: MIKE_USER_ID,
-      date: new Date('2027-02-10T00:00:00.000Z'),
+      date: new Date(`${date}T00:00:00.000Z`),
       kind: 'morning',
       ruleset: 'test',
       built_at: builtAt,
       units: units as never,
       groups: groups as never,
-      day: { date: '2027-02-10', timezone: 'America/New_York', free_minutes: 240, leave_at: null, meetings: [], deep_unit_key: null } as never,
+      day: { date, timezone: 'America/New_York', free_minutes: 240, leave_at: null, meetings: [], deep_unit_key: null } as never,
       counts: { moving_without_you: 4, waiting_on_others: 6, held_for_admin_day: 1 } as never,
     },
   });
@@ -84,7 +88,7 @@ describe.skipIf(!SCRATCH)('the morning run publishes to the Quest Board (real da
     await prisma.questBoardDay.deleteMany({ where: { owner_user_id: MIKE_USER_ID } });
     const client = await prisma.client.create({ data: { name: `${tag} client` } });
     clientId = client.id;
-    for (const k of ['now', 'today1', 'today2', 'quick', 'old']) {
+    for (const k of ['now', 'today1', 'today2', 'quick', 'old', 'hi', 'carried', 't3']) {
       const t = await prisma.task.create({ data: { title: `${tag} ${k}`, client_id: clientId, status: 'not_started', assignee_id: MIKE_USER_ID } });
       tasks[k] = t.id;
     }
@@ -156,5 +160,38 @@ describe.skipIf(!SCRATCH)('the morning run publishes to the Quest Board (real da
     b = await addItem(prisma, FRONT, { ref: `task:${tasks.now}`, group_key: 'new', unit_key: 'item:now', position: 0 }, LATER);
     expect(b.items.find((c) => c.ref_key === `task:${tasks.now}`)).toMatchObject({ group: 'new', unit_key: 'item:now', state: 'open' });
     expect(sectionsOf(b).map(([k]) => k)).toEqual(['new', 'today', 'quick', 'other']);
+  });
+
+  it('reads two crises in the run order, a carried crisis second, the same order as the rendered message', async () => {
+    const before = new Date('2027-03-01T15:00:00Z');
+    const at = new Date('2027-03-02T10:00:00Z'); // 5:00 New York
+    // Yesterday the carried crisis was flagged an emergency; the flag comes over with the carry and is older than any today.
+    await addItem(prisma, FRONT, { ref: `task:${tasks.carried}`, emergency: true }, before);
+    const units = [
+      unit('item:hi', `task:${tasks.hi}`, 'Higher', 15, 0),
+      unit('item:carried', `task:${tasks.carried}`, 'Carried', 15, 1),
+      unit('item:t3', `task:${tasks.t3}`, 'Third', 30, 2),
+    ];
+    const run = await storeRun(
+      [{ key: 'now', label: 'Needs you now', unit_keys: ['item:hi', 'item:carried'] }, { key: 'today', label: 'Today', unit_keys: ['item:t3'] }],
+      units,
+      at,
+      '2027-03-02',
+    );
+    await publishMorningRun(prisma, run);
+    const b = (await readBoard(prisma, MIKE_USER_ID, at)) as QuestBoardResponse;
+    const ours = [`task:${tasks.hi}`, `task:${tasks.carried}`, `task:${tasks.t3}`];
+    // The board's own order (the order the screen numbers and shows the cards) and its sections.
+    expect(b.items.map((c) => c.ref_key).filter((r) => ours.includes(r))).toEqual(ours);
+    expect(sectionsOf(b)).toEqual([['now', ours.slice(0, 2)], ['today', ours.slice(2)]]);
+
+    const renderer = join(homedir(), '.claude/tools/front-session/priority_message.py');
+    if (!existsSync(renderer)) return;
+    const file = join(mkdtempSync(join(tmpdir(), 'priority-publish-')), 'run.json');
+    writeFileSync(file, JSON.stringify(run));
+    const message = execFileSync('python3', [renderer, 'render', file], { encoding: 'utf8' });
+    const at_ = (u: RankedUnit) => message.indexOf(`- ${cardLabel(u)}`);
+    const inMessage = [...units].filter((u) => at_(u) >= 0).sort((x, y) => at_(x) - at_(y)).map((u) => u.line.move!.ref);
+    expect(inMessage).toEqual(b.items.map((c) => c.ref_key).filter((r) => ours.includes(r)));
   });
 });
