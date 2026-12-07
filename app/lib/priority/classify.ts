@@ -15,6 +15,7 @@ import {
   ADMIN_URGENT_HOURS,
   AT_FINISH_MAX_OPEN_TASKS,
   FINISH_STEP_RE,
+  UPKEEP_RE,
   FINISH_STEP_TAGS,
   CLUTTER_DAYS,
   CRISIS_TITLE_FRESH_DAYS,
@@ -172,7 +173,10 @@ function leadHasMeeting(item: PoolItem, emails: ReadonlySet<string>): boolean {
 function isClientAsked(item: PoolItem): boolean {
   if (item.source === 'thread' && item.person && item.person.type === 'contact') return true;
   const src = fact(item, 'task_source');
-  if (src === 'email' || src === 'portal') return true;
+  if (src === 'portal') return true;
+  // A task made from an email is a client's request unless it is site upkeep no contact asked for: an alert email
+  // (WPMU DEV, Wordfence) turned into "re-enable the updates" has no client waiting on it.
+  if (src === 'email' && !(fact(item, 'requested_by_contact') !== true && (isSiteUpdate(item) || MAINTENANCE_RE.test(item.title) || UPKEEP_RE.test(item.title)))) return true;
   if (fact(item, 'requested_by_contact') === true) return true;
   if (item.person && item.person.type === 'contact') return true;
   return tagSet(item).has('client-raised');
@@ -283,7 +287,7 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
 
   let rung: RungId;
   let reason: string;
-  if (!internal && (isSiteUpdate(item) || isSecurity(item) || MAINTENANCE_RE.test(t))) {
+  if (!internal && (isSiteUpdate(item) || isSecurity(item) || MAINTENANCE_RE.test(t) || UPKEEP_RE.test(t))) {
     rung = 'maintenance';
     reason = 'updates or non-urgent security on a client site';
   } else if (!internal && (hasMoney(project) || fact(item, 'brings_money') === true)) {

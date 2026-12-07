@@ -100,6 +100,8 @@ export const QUOTE_RE = /\b(quote|quotes|pricing|price|estimate|proposal|scope (
 export const REPORT_RE = /\b(report|update|recap|summary)\b/i;
 export const SITE_UPDATE_RE = /\b(plugin|core|theme|wordpress|wp)\b[^.]{0,30}\bupdates?\b|\bupdates?\b[^.]{0,30}\b(plugin|core|theme)s?\b/i;
 export const MAINTENANCE_RE = /\b(security|vulnerab\w*|spam (check|protection)|turnstile|hardening|backups?)\b/i;
+/** Site upkeep an alert asks for (a WPMU DEV or Wordfence email made into a task): updates switched off, PHP, plugins. */
+export const UPKEEP_RE = /\b(re-?enable|disabled) (the )?(disabled )?updates?\b|\bphp version\b|\bwpmu ?dev\b|\bwordfence\b/i;
 /** A follow-up to someone else: never the finishing step itself when the project waits on Mike. */
 export const FOLLOW_UP_RE = /\b(follow[ -]?up|nudge|chase|has not (answered|replied)|hasn't (answered|replied))\b/i;
 /** A crisis read only from a title (no tag, no incident) counts while the item is this many days old or newer. */
