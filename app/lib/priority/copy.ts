@@ -75,3 +75,25 @@ export function lineWords(line: PriorityLine): LineWords {
     waits: waitsWords(line),
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Group words (task 6f6fe575; spec 8.1 and 8.7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type GroupKey = 'now' | 'today' | 'quick' | 'new';
+
+const GROUP_LABELS: Record<GroupKey, string> = {
+  now: 'Needs you now',
+  today: 'Today',
+  quick: 'Quick ones',
+  new: 'New since this morning',
+};
+
+export function groupLabel(key: GroupKey): string {
+  return GROUP_LABELS[key];
+}
+
+/** The first day back's inbox item (spec 8.7): "Get through the inbox: 140 emails since Dec 24". */
+export function inboxWords(count: number, sinceWords: string): string {
+  return `Get through the inbox: ${count} ${count === 1 ? 'email' : 'emails'} since ${sinceWords}`;
+}

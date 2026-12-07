@@ -284,6 +284,12 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/quest-board/summary'),
     // Priority rework (project 76f2a754; spec 9.0): Mike's lines, built from live reads (task 74d489ab)
     r('GET', '/api/priority/lines'),
+    // Runs: the stored morning build, the day's one source, and the at-once compare (task 6f6fe575; spec 9.2 to 9.4)
+    r('POST', '/api/priority/runs'),
+    r('GET', '/api/priority/runs'),
+    r('PATCH', '/api/priority/runs/:id'),
+    r('GET', '/api/priority/today'),
+    r('GET', '/api/priority/rank'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -657,6 +663,12 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/quest-board/summary'),
     // Priority rework (project 76f2a754; spec 9.0): Mike's lines, built from live reads (task 74d489ab)
     r('GET', '/api/priority/lines'),
+    // Runs: the stored morning build, the day's one source, and the at-once compare (task 6f6fe575; spec 9.2 to 9.4)
+    r('POST', '/api/priority/runs'),
+    r('GET', '/api/priority/runs'),
+    r('PATCH', '/api/priority/runs/:id'),
+    r('GET', '/api/priority/today'),
+    r('GET', '/api/priority/rank'),
   ],
   // Content feed (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): the machine pipelines' helper
   // (~/.claude/tools/content-feed/report.py) reports a piece's stage, fault or end. Bast user, always enforced, this route only.

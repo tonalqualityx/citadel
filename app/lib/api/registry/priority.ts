@@ -49,3 +49,108 @@ export const priorityEndpoints: ApiEndpoint[] = [
     ],
   },
 ];
+
+const rankedUnit = {
+  line: 'object (a line, as /api/priority/lines; after-6pm words added to a held site update\'s move text)',
+  rung: 'string (one of the 24 ladder rungs, e.g. crisis | risk_cut | finish_step | client_waiting | clutter)',
+  tier: 'number|null (1 to 3; null for internal work and a lead with no client)',
+  shifted_index: 'number',
+  sort_key: ['number|string'],
+  why: ['string (reasons, never shown to Mike)'],
+  position: 'number (0 is the top)',
+};
+
+const run = {
+  id: 'uuid',
+  owner_user_id: 'uuid',
+  date: 'string (YYYY-MM-DD, Mike\'s local date)',
+  kind: 'morning|preview',
+  ruleset: 'string (v2)',
+  built_at: 'ISO-8601',
+  units: [rankedUnit],
+  groups: [{ key: 'now|today|quick|new', label: 'string', unit_keys: ['string'] }],
+  day: { date: 'YYYY-MM-DD', timezone: 'string', free_minutes: 'number', leave_at: 'ISO-8601|null', meetings: [{ event_id: 'string', title: 'string', starts_at: 'ISO-8601', ends_at: 'ISO-8601', external: 'boolean', prep_unit_key: 'string|null' }], deep_unit_key: 'string|null' },
+  counts: { moving_without_you: 'number', waiting_on_others: 'number', held_for_admin_day: 'number' },
+  message_text: 'string|null',
+  delivered_at: 'ISO-8601|null',
+  delivery: { path: 'tmux|fallback', detail: 'string' },
+  created_at: 'ISO-8601',
+  updated_at: 'ISO-8601',
+};
+
+priorityEndpoints.push(
+  {
+    path: '/api/priority/runs',
+    group: 'priority',
+    methods: [
+      {
+        method: 'POST',
+        summary: 'Build Mike\'s ranking now (pool, lines, ladder v2, day), store it as a run, and for a morning run publish it to the board. Front session and bast lane.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'kind', type: 'string', required: true, description: 'morning | preview' },
+          { name: 'force', type: 'boolean', required: false, description: 'build a new morning run even when one exists for today' },
+        ],
+        responseExample: { run, board: { board: 'written|not_built', version: 'number' } },
+        responseNotes: '201 with the new run. A second morning call on the same date answers the existing run with 200 and existing: true, unless force. board is null for a preview. 404 not_found for any other caller.',
+      },
+      {
+        method: 'GET',
+        summary: 'Runs between two of Mike\'s local dates, inclusive, newest first. Owner session, front session, bast lane.',
+        auth: 'required',
+        queryParams: [
+          { name: 'from', type: 'string', required: false, description: 'YYYY-MM-DD' },
+          { name: 'to', type: 'string', required: false, description: 'YYYY-MM-DD' },
+          { name: 'kind', type: 'string', required: false, description: 'morning | preview' },
+        ],
+        responseExample: { runs: [run] },
+        responseNotes: 'At most 200 rows.',
+      },
+    ],
+  },
+  {
+    path: '/api/priority/runs/:id',
+    group: 'priority',
+    methods: [
+      {
+        method: 'PATCH',
+        summary: 'The daily message job writes back the text it delivered, once per run. Front session and bast lane.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'message_text', type: 'string', required: true, description: 'the message as delivered' },
+          { name: 'delivered_at', type: 'ISO-8601', required: true, description: 'when it was delivered' },
+          { name: 'delivery', type: 'object', required: true, description: '{ path: tmux | fallback, detail: string }' },
+        ],
+        responseExample: { run },
+        responseNotes: '409 already_delivered on a second write. 404 not_found for an unknown run.',
+      },
+    ],
+  },
+  {
+    path: '/api/priority/today',
+    group: 'priority',
+    methods: [
+      {
+        method: 'GET',
+        summary: 'Today\'s morning run: the one source for the dashboard and the 5am message. Owner session, front session, bast lane.',
+        auth: 'required',
+        responseExample: { run },
+        responseNotes: '404 not_built when no morning run exists for Mike\'s local date.',
+      },
+    ],
+  },
+  {
+    path: '/api/priority/rank',
+    group: 'priority',
+    methods: [
+      {
+        method: 'GET',
+        summary: 'A fresh rank, built now and not stored. With against_run, also the units that outrank everything still open today. Owner session, front session, bast lane.',
+        auth: 'required',
+        queryParams: [{ name: 'against_run', type: 'uuid', required: false, description: 'the run to compare against (usually today\'s morning run)' }],
+        responseExample: { built_at: 'ISO-8601', units: [rankedUnit], outranks: [rankedUnit] },
+        responseNotes: 'outranks holds units new since the run (not among its now, today and quick units nor on today\'s board) that rank above every unit still open in those groups and every open board card. Crisis units never appear in it. 404 not_found for an unknown run.',
+      },
+    ],
+  },
+);

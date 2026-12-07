@@ -114,7 +114,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly fifteen routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool and the eight Quest Board board routes', () => {
+  it('holds exactly twenty-one routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines and the five priority run routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -133,6 +133,12 @@ describe('lane front-session', () => {
       'GET /api/quest-board/skips',
       'GET /api/quest-board/summary',
       'GET /api/priority/lines',
+      // Priority runs (task 6f6fe575; spec 9.2 to 9.4): the morning build, its delivery write-back, today's run and the at-once compare
+      'POST /api/priority/runs',
+      'GET /api/priority/runs',
+      'PATCH /api/priority/runs/:id',
+      'GET /api/priority/today',
+      'GET /api/priority/rank',
     ]);
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);

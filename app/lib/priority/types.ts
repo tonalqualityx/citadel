@@ -117,3 +117,153 @@ export interface Pool {
 
 /** Orders two items of one unit, best first (negative when `a` comes first). The ranking task passes its own (spec 6.3). */
 export type ItemOrder = (a: PoolItem, b: PoolItem) => number;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ranking, day and run shapes (task 6f6fe575; spec 4.2, 7 and 8)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A place on the ladder (spec 7.1), top first. The table and its order live in `rules.ts` (`RUNGS`). */
+export type RungId =
+  | 'crisis'
+  | 'risk_cut'
+  | 'own_mistake'
+  | 'finish_nudge'
+  | 'fresh_lead'
+  | 'person_blocked'
+  | 'finish_step'
+  | 'pay_people'
+  | 'agent_blocked'
+  | 'client_waiting'
+  | 'quote_new'
+  | 'admin_48h'
+  | 'finish_free'
+  | 'internal_clears'
+  | 'admin_due'
+  | 'reports_due'
+  | 'failed_agent'
+  | 'proactive_paid'
+  | 'internal_now'
+  | 'maintenance'
+  | 'proactive_free'
+  | 'internal_other'
+  | 'long_bet'
+  | 'clutter';
+
+export type TierValue = 1 | 2 | 3;
+
+export interface RankedUnit {
+  line: PriorityLine;
+  rung: RungId;
+  tier: TierValue | null; // null for internal and personal work
+  shifted_index: number; // rung index after tier and age moves (spec 7.3, 7.4)
+  sort_key: (number | string)[]; // full key, for tests and the week comparison; never shown
+  position: number; // 0 based, dense, the rank
+  why: string[]; // internal reasons, never shown to Mike
+}
+
+export type PriorityGroupKey = 'now' | 'today' | 'quick' | 'new';
+
+export interface PriorityGroup {
+  key: PriorityGroupKey;
+  label: string;
+  unit_keys: string[];
+}
+
+export interface DayMeeting {
+  event_id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  external: boolean;
+  prep_unit_key: string | null;
+}
+
+export interface DayFacts {
+  date: string;
+  timezone: string;
+  free_minutes: number; // spec 8.2
+  leave_at: string | null; // spec 8.3
+  meetings: DayMeeting[];
+  deep_unit_key: string | null; // spec 8.4
+}
+
+export interface PriorityRunCounts {
+  moving_without_you: number;
+  waiting_on_others: number;
+  held_for_admin_day: number;
+}
+
+/** A tier holder as the ranking reads it (spec 4.6): the stored tier and whether anyone has reviewed it. */
+export interface RankTierHolder {
+  tier: number | null;
+  tier_reviewed_at: string | null;
+}
+
+export interface RankClient extends RankTierHolder {
+  name: string;
+  parent_agency_id: string | null;
+  internal: boolean; // the client is Indelible itself
+}
+
+export interface RankSite extends RankTierHolder {
+  client_id: string | null;
+  update_window: string | null;
+}
+
+/**
+ * Everything the ladder reads besides the lines, loaded by `run.ts` (live) or written by a test. Pure input: the ranking
+ * never reads the clock or the database.
+ */
+export interface RankFacts {
+  timezone: string;
+  /** Every pool item, by ref. */
+  items: Record<string, PoolItem>;
+  projects: Record<string, PoolProject>;
+  clients: Record<string, RankClient>;
+  sites: Record<string, RankSite>;
+  /** Lowercased attendee emails of calendar events in the next 14 days (a lead with a meeting booked, spec 7.2). */
+  upcoming_meeting_emails: string[];
+}
+
+export interface DayEvent {
+  event_id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  all_day: boolean;
+  /** At least one attendee outside Indelible. */
+  external: boolean;
+  /** The outside party is a client (not a prospect or lead); client meeting prep comes before internal. */
+  client: boolean;
+}
+
+export interface AwayWindowFact {
+  starts_at: string;
+  ends_at: string;
+}
+
+/** The day's calendar and the facts `buildDay` reads (spec 8). */
+export interface DayCalendar {
+  events: DayEvent[];
+  /** Mike's away windows (spec 8.7). */
+  away_windows: AwayWindowFact[];
+  /** Local dates (YYYY-MM-DD) of his Quest Board days in the last 5 calendar days (spec 8.7). */
+  board_days: string[];
+  /** When the newest morning run was built, if any (spec 8.7). */
+  last_morning_run_at: string | null;
+  /** When each open email ask owed his reply arrived (ISO), for the first day back's inbox item (spec 8.7). */
+  open_asks_received: string[];
+}
+
+export interface DayResult {
+  groups: PriorityGroup[];
+  day: DayFacts;
+  /** Units the day made that the ranking did not (the inbox on the first day back), already ranked first in `today`. */
+  extra_units: RankedUnit[];
+  /** The order of the whole day: now, today in the order the day runs, then every other unit by rank. For tests and the week comparison. */
+  order: string[];
+  /** Units held to after 6pm by their site's update window (spec 8.5). */
+  after_six: string[];
+  /** Every unit of the run, the day's extra units first, then the ranked ones; a unit held to after 6pm says so in its move. */
+  units: RankedUnit[];
+}

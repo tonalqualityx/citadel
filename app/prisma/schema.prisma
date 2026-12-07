@@ -117,6 +117,7 @@ model User {
   home_score_weights      HomeScoreWeight[]      @relation("HomeScoreWeightUser")
   // Quest Board (task 95cfe4ed): the owner's boards, one per local day
   quest_board_days        QuestBoardDay[]        @relation("QuestBoardDayOwner")
+  priority_runs           PriorityRun[]          @relation("PriorityRunOwner")
 
   @@map("users")
 }
@@ -6767,4 +6768,29 @@ model HealthSnapshot {
 
   @@unique([measure, day])
   @@map("health_snapshots")
+}
+
+// PRIORITY REWORK (project 76f2a754; spec ~/Documents/projects/priority-rework/spec.md, 3.2)
+/// One stored build of Mike's ranking (task 6f6fe575). The morning run is the day's one source for the dashboard and the 5am
+/// message. Rows are never deleted: the week comparison reads them. One morning run per owner per date, enforced in code.
+model PriorityRun {
+  id            String    @id @default(uuid()) @db.Uuid
+  owner_user_id String    @db.Uuid
+  owner         User      @relation("PriorityRunOwner", fields: [owner_user_id], references: [id], onDelete: Cascade)
+  date          DateTime  @db.Date // Mike's local day
+  kind          String    @db.VarChar(12) // morning | preview
+  ruleset       String    @db.VarChar(20) // RULESET from lib/priority/rules.ts
+  built_at      DateTime
+  units         Json // RankedUnit[] in rank order
+  groups        Json // PriorityGroup[]
+  day           Json // DayFacts
+  counts        Json // { moving_without_you, waiting_on_others, held_for_admin_day }
+  message_text  String?   @db.Text // the text the daily message job delivered
+  delivered_at  DateTime?
+  delivery      Json? // { path: 'tmux' | 'fallback', detail }
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@index([owner_user_id, date, kind])
+  @@map("priority_runs")
 }
