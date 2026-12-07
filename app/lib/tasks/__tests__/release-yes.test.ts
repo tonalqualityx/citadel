@@ -68,6 +68,28 @@ describe('the answer: a clear yes or his own release instruction', () => {
     ];
     for (const a of refused) expect(code(ask({ answer: a })), a).toBe('not_clear_yes');
   });
+  it('accepts a yes that also names the release, as he said it on 2026-12-06 (task 576c36e3)', () => {
+    for (const a of ['Yes, release this', 'yes release this.', 'Yeah, release it', 'OK, release this card', 'Yes, go ahead and release this', 'Yes, please release that', 'Yes, release it now', 'Release this now, thanks']) {
+      expect(code(ask({ answer: a })), a).toBe('ok:release_instruction');
+      expect(code(ask({ question: `${WHY}\n\nAnything else you want on it?`, answer: a })), a).toBe('ok:release_instruction');
+    }
+    for (const p of ['yes release it', 'go ahead and release it', 'please release it', 'release the card']) expect(RELEASE_PHRASES).toContain(p);
+  });
+  it('still refuses a release that carries more than the release, or describes the work', () => {
+    const refused = [
+      'Yes, release this and add billing',
+      'yes, release this after the billing card',
+      'release this project with the pricing page',
+      'yes, release it but change the title',
+      'Release the priority rework',
+      "Let's release it",
+      'yes the release looks right',
+      'releasing this would be good',
+      'release',
+      'yes release',
+    ];
+    for (const a of refused) expect(code(ask({ answer: a })), a).toBe('not_clear_yes');
+  });
   it('normAnswer and readAnswer', () => {
     expect(normAnswer('Yes, please!!')).toBe('yes');
     expect(normAnswer('OK thanks.')).toBe('ok');

@@ -39,20 +39,20 @@ export type RefusalCode = 'needs_why' | 'said_at_future' | 'asked_after_answer' 
 
 export type ReleaseYesResult = { ok: true; reading: ReleaseReading } | { ok: false; code: RefusalCode; status: 400 | 409; message: string };
 
-/** Mike's own instruction to release: accepted as it stands, with the why shown in Bast's message just before. */
-export const RELEASE_PHRASES = [
-  'release it',
-  'release this',
-  'release that',
-  'release the card',
-  'release this card',
-  'release that card',
-  'go ahead and release it',
-  'please release it',
-  'yes release it',
-  'yes, release it',
-  'yes go ahead and release it',
-] as const;
+/**
+ * Mike's own instruction to release: accepted as it stands, with the why shown in Bast's message just before. Built from word lists, never
+ * free text: an optional yes ("yes", "yeah", "ok", ...), an optional "go ahead and" or "please", "release", what it releases ("it", "this",
+ * "the card", ...), an optional "now". The whole answer must be one of these; "yes, release it and add billing" is still refused.
+ * Mike, front session, 2026-12-06, answering "Should I release it?": "Yes, release this" (refused before the yes lead was allowed with every
+ * object; task 576c36e3).
+ */
+const RELEASE_YES_LEADS = ['', 'yes ', 'yep ', 'yeah ', 'yup ', 'ok ', 'okay ', 'sure '] as const;
+const RELEASE_LEADS = ['', 'go ahead and ', 'please '] as const;
+const RELEASE_OBJECTS = ['it', 'this', 'that', 'the card', 'this card', 'that card'] as const;
+const RELEASE_TAILS = ['', ' now'] as const;
+export const RELEASE_PHRASES: readonly string[] = RELEASE_YES_LEADS.flatMap((y) =>
+  RELEASE_LEADS.flatMap((l) => RELEASE_OBJECTS.flatMap((o) => RELEASE_TAILS.map((t) => `${y}${l}release ${o}${t}`))),
+);
 
 /** A bare yes: accepted only as the answer to a release question (RELEASE_QUESTIONS). */
 export const YES_WORDS = ['yes', 'y', 'yep', 'yeah', 'yup', 'yes please', 'sure', 'ok', 'okay', 'go ahead', 'do it', 'approved', 'yes go ahead', 'yes do it'] as const;
