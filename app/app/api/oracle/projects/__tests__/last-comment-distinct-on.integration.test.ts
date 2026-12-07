@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PrismaClient, Prisma } from '@prisma/client';
-import * as fs from 'fs';
-import * as path from 'path';
 
 // Oracle Projects Tab Phase 3 — MEDIUM-2. GET /api/oracle/projects's `lastComments`
 // query used to cast the COLUMN (`c.task_id::text IN (...)`), which defeats
@@ -9,25 +7,15 @@ import * as path from 'path';
 // index to satisfy an equality test against a CASTED column, so every call fell back to
 // a sequential scan. Fixed by casting the PARAMETER instead: `c.task_id = ANY($1::uuid[])`.
 //
-// This is a REAL integration test against the local dev Postgres (not a mock) — it runs
-// exactly this route's query shape, seeds real rows, and proves both correctness
-// (DISTINCT ON returns the newest comment per task) and the index fix (an EXPLAIN under
-// `SET enable_seqscan=off` shows `comments_task_id_idx`, not a sequential scan). Skips
-// when no DATABASE_URL is available (CI / a fresh checkout with no local DB) — that's a
-// "can't check" state, not a failure.
-function loadDatabaseUrl(): string | undefined {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    const envPath = path.resolve(process.cwd(), '.env');
-    const text = fs.readFileSync(envPath, 'utf-8');
-    const match = text.match(/^DATABASE_URL\s*=\s*"?([^"\n]+)"?\s*$/m);
-    return match ? match[1] : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const DATABASE_URL = loadDatabaseUrl();
+// This is a REAL integration test against Postgres (not a mock): it runs exactly this
+// route's query shape, seeds real rows, and proves both correctness (DISTINCT ON returns the
+// newest comment per task) and the index fix (an EXPLAIN under `SET enable_seqscan=off` shows
+// `comments_task_id_idx`, not a sequential scan). Like every other integration suite here it
+// runs only against the scratch database (a DATABASE_URL naming "scratch"), since it writes
+// rows; with no scratch database it skips, a "can't check" state, not a failure. It used to
+// fall back to the DATABASE_URL in .env, which made the no-database suite red.
+const DATABASE_URL = process.env.DATABASE_URL;
+const RUN = !!DATABASE_URL && /scratch/i.test(DATABASE_URL);
 
 interface LastCommentRow {
   id: string;
@@ -35,7 +23,7 @@ interface LastCommentRow {
   content: string;
 }
 
-describe.skipIf(!DATABASE_URL)('last-comment DISTINCT ON query — MEDIUM-2 index fix (local DB)', () => {
+describe.skipIf(!RUN)('last-comment DISTINCT ON query — MEDIUM-2 index fix (local DB)', () => {
   const client = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
   const taskIds: string[] = [];
   let userId: string | null = null;
@@ -101,8 +89,8 @@ describe.skipIf(!DATABASE_URL)('last-comment DISTINCT ON query — MEDIUM-2 inde
   });
 });
 
-if (!DATABASE_URL) {
+if (!RUN) {
   describe('last-comment DISTINCT ON query — MEDIUM-2 index fix', () => {
-    it.skip('SKIPPED: no DATABASE_URL available (CI / fresh checkout with no local DB) — cannot run this integration test here', () => {});
+    it.skip('SKIPPED: no scratch database (DATABASE_URL naming scratch), so this integration test cannot run here', () => {});
   });
 }

@@ -12,6 +12,8 @@ vi.mock('@/lib/services/client-auth', () => ({
   validateClientSession: vi.fn(),
 }));
 vi.mock('@/components/portal/booking-picker', () => ({ BookingPicker: () => null }));
+// The view-as lookup reads the database; a normal client session is not a view-as one.
+vi.mock('@/lib/portal/view-as-guard', () => ({ isViewAsToken: vi.fn(async () => false) }));
 
 import BookMeetingPage from '@/app/(portal)/portal/book/page';
 import { validateClientSession } from '@/lib/services/client-auth';
