@@ -173,3 +173,62 @@ describe('Dox guard: pure checks', () => {
     expect(doxProjectOf(hdr())).toBeNull();
   });
 });
+
+// Task ef8dd80f: the setup calls on a project's setup card. The project binding runs against a stub of the three reads it makes (the project, its
+// brief, the open pass), so the allowed cases reach the tag merge; the routes' own integration tests keep the real database cases.
+describe('Dox guard: the setup calls on a project\'s setup card', () => {
+  const OTHER = '7f1c0000-0000-4000-8000-000000000002';
+  const dox = { lane: 'dox' };
+  const db = {
+    project: { findFirst: async ({ where }: { where: { id: string } }) => (where.id === P ? { id: P, status: 'in_progress', type: 'internal', client_id: null, name: 'p' } : null) },
+    engagementBrief: { findUnique: async () => ({ id: 'brief-1' }) },
+    engagementPass: { findMany: async () => [{ id: 'pass-1', lane: 'dox', mode: 'live' }] },
+  } as unknown as Parameters<typeof guardDoxTaskPatch>[4];
+  const setup = { id: CARD, status: 'in_progress', project_id: P, tags: ['kickoff', 'from-triage'], assignee_id: DOX_USER_ID, created_by_id: MIKE_USER_ID };
+  const patch = (body: unknown, head: Parameters<typeof guardDoxTaskPatch>[3] = setup, h = hdr(P)) => guardDoxTaskPatch(dox, h, body, head, db);
+
+  it('adds no-architecture-spec and a build-or-job label on the setup card of the project in play', async () => {
+    expect(await patch({ tags_add: ['no-architecture-spec', 'project:job'] })).toEqual({ tags: ['kickoff', 'from-triage', 'no-architecture-spec', 'project:job'] });
+    expect(await patch({ tags_add: ['project:build'] })).toEqual({ tags: ['kickoff', 'from-triage', 'project:build'] });
+    // on a not-started or done setup card too: only Triage status is closed
+    expect(await patch({ tags_add: ['project:job'] }, { ...setup, status: 'done' })).toEqual({ tags: ['kickoff', 'from-triage', 'project:job'] });
+  });
+  it('project:build and project:job are one label: adding one takes the other off', async () => {
+    expect(await patch({ tags_add: ['project:build'] }, { ...setup, tags: [...setup.tags, 'project:job', 'no-architecture-spec'] })).toEqual({ tags: ['kickoff', 'from-triage', 'no-architecture-spec', 'project:build'] });
+    expect(await patch({ tags_add: ['project:job'] }, { ...setup, tags: [...setup.tags, 'project:build'] })).toEqual({ tags: ['kickoff', 'from-triage', 'project:job'] });
+    // adding the label the card already has leaves one copy
+    expect(await patch({ tags_add: ['project:job'] }, { ...setup, tags: [...setup.tags, 'project:job'] })).toEqual({ tags: ['kickoff', 'from-triage', 'project:job'] });
+    // both at once is two labels, refused
+    await expect(patch({ tags_add: ['project:build', 'project:job'] })).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+  });
+  it('takes the three off the setup card', async () => {
+    const head = { ...setup, tags: [...setup.tags, 'no-architecture-spec', 'project:build'] };
+    expect(await patch({ tags_remove: ['no-architecture-spec'] }, head)).toEqual({ tags: ['kickoff', 'from-triage', 'project:build'] });
+    expect(await patch({ tags_remove: ['project:build'] }, head)).toEqual({ tags: ['kickoff', 'from-triage', 'no-architecture-spec'] });
+    expect(await patch({ tags_remove: ['project:job'] }, { ...setup, tags: [...setup.tags, 'project:job'] })).toEqual({ tags: ['kickoff', 'from-triage'] });
+  });
+  it('refuses another project\'s setup card, no header, a card that is not a setup card, and a Triage-status card', async () => {
+    // the card's project is not the one in play
+    await expect(patch({ tags_add: ['project:job'] }, setup, hdr(OTHER))).rejects.toMatchObject({ statusCode: 403, code: 'dox_outside_project' });
+    await expect(patch({ tags_add: ['project:job'] }, setup, hdr())).rejects.toMatchObject({ code: 'dox_no_project' });
+    // a task of the project that was not released from Triage
+    for (const body of [{ tags_add: ['no-architecture-spec'] }, { tags_add: ['project:build'] }, { tags_remove: ['project:job'] }]) {
+      await expect(patch(body, { ...setup, tags: ['from-dox'], assignee_id: BAST_USER_ID }), JSON.stringify(body)).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    }
+    // a released card with no project
+    await expect(patch({ tags_add: ['project:job'] }, { ...setup, project_id: null })).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    // a card still in Triage: the looks-done mark only
+    await expect(patch({ tags_add: ['project:job'] }, { ...setup, status: 'triage' })).rejects.toMatchObject({ statusCode: 403, code: 'dox_triage_closed' });
+    await expect(patch({ tags_remove: ['no-architecture-spec'] }, { ...setup, status: 'triage' })).rejects.toMatchObject({ statusCode: 403, code: 'dox_triage_closed' });
+  });
+  it('opens nothing else on the setup card', async () => {
+    for (const t of ['needs-mike', 'kickoff', 'project:other', 'Project:Job', 'architecture-spec', 'tier:frontier']) {
+      await expect(patch({ tags_add: [t] }), t).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    }
+    for (const t of ['kickoff', 'from-triage', 'needs-mike']) {
+      await expect(patch({ tags_remove: [t] }), t).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    }
+    await expect(patch({ title: 'x', tags_add: ['project:job'] })).rejects.toMatchObject({ statusCode: 403, code: 'dox_field_closed' });
+    await expect(patch({ status: 'review', tags_add: ['project:job'] })).rejects.toMatchObject({ statusCode: 403, code: 'dox_status_closed' });
+  });
+});

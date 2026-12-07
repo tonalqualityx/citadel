@@ -62,6 +62,15 @@ export const SETUP_TAG_PREFIX = 'setup:';
 export const DOX_TIER_TAGS = ['tier:standard', 'tier:craft', 'tier:reasoning', 'tier:grunt'] as const;
 const isTierTag = (t: unknown): boolean => (DOX_TIER_TAGS as readonly unknown[]).includes(t);
 /**
+ * The calls Dox records on a project's setup card (the card released from Triage, tag from-triage, on the project in play): whether the project
+ * is a build or a job (one label: `project:build` or `project:job`, each replaces the other), and `no-architecture-spec` when he decides a
+ * project needs no architecture spec (his setup method and gap check G22 read it). Task ef8dd80f: before this the lane refused all three.
+ */
+export const DOX_PROJECT_KIND_TAGS = ['project:build', 'project:job'] as const;
+export const DOX_SETUP_CALL_TAGS = ['no-architecture-spec', ...DOX_PROJECT_KIND_TAGS] as const;
+const isProjectKindTag = (t: unknown): boolean => (DOX_PROJECT_KIND_TAGS as readonly unknown[]).includes(t);
+const isSetupCallTag = (t: unknown): boolean => (DOX_SETUP_CALL_TAGS as readonly unknown[]).includes(t);
+/**
  * The repo a card with no site works in: one tag `repo:<name>`, the repo's GitHub name in lower case. The worker's gate reads it, so two cards
  * on one repo never run together and a card that names its repo can run beside other work (Mike, 2026-11-23, asked "Should cards with no site be
  * able to name the repo they touch, so that work can run in parallel too?": "Yes").
@@ -555,9 +564,15 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
     if (!only || add.length === 0 || !add.every((t) => t === LOOKS_DONE_TAG)) refuse('On a Triage card Dox can only mark it looks-done.', 'dox_triage_closed');
     return { tags: [...new Set([...existing.tags, LOOKS_DONE_TAG])] };
   }
-  // Off a Triage card the only tags Dox adds are a card's model tier and its repo: one of each, and each replaces the one the card had.
-  if (!add.every((t) => isTierTag(t) || isRepoTag(t)) || add.filter(isTierTag).length > 1 || add.filter(isRepoTag).length > 1) {
-    refuse(`Dox adds one tier tag to a task (${DOX_TIER_TAGS.join(', ')}), one repo tag (repo:<name>), and the looks-done tag to Triage cards only.`, 'dox_tag_closed');
+  // Off a Triage card the only tags Dox adds are a card's model tier and its repo (one of each, and each replaces the one the card had), and on a
+  // project's setup card the setup calls (no-architecture-spec, and one of project:build or project:job, which replace each other).
+  if (!add.every((t) => isTierTag(t) || isRepoTag(t) || isSetupCallTag(t)) || add.filter(isTierTag).length > 1 || add.filter(isRepoTag).length > 1 || add.filter(isProjectKindTag).length > 1) {
+    refuse(`Dox adds one tier tag to a task (${DOX_TIER_TAGS.join(', ')}), one repo tag (repo:<name>), the setup calls (${DOX_SETUP_CALL_TAGS.join(', ')}, one of the last two) to a project's setup card, and the looks-done tag to Triage cards only.`, 'dox_tag_closed');
+  }
+  // The setup calls go only on a project's setup card: released from Triage (from-triage) and on a project. That the project is the one in play is
+  // the binding below (requireProjectInPlay against the card's own project).
+  if ([...add, ...remove].some(isSetupCallTag) && !(existing.project_id && existing.tags.includes(FROM_TRIAGE_TAG))) {
+    refuse(`${DOX_SETUP_CALL_TAGS.join(', ')} go only on a project's setup card (the card released from Triage on that project).`, 'dox_tag_closed');
   }
   // A task a client can see today: nothing the portal or a client email renders may change through this lane (its status, or a tag the portal reads).
   // The text fields (title, client title) and the routing fields are not on this lane's patch list at all (dox_field_closed above); the description
@@ -570,7 +585,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
     if (touched.length > 0) refuse(`A client can see this task, so Dox does not change what the portal shows of it (${touched.join(', ')}).`, 'dox_client_closed');
   }
   for (const t of remove) {
-    if (!(DOX_REMOVABLE_TAGS as readonly unknown[]).includes(t) && !isTierTag(t) && !isRepoTag(t)) refuse('Dox can take off only a dead session hold (cockpit-owned), needs-pm-release, or a tier or repo tag he may set.', 'dox_tag_closed');
+    if (!(DOX_REMOVABLE_TAGS as readonly unknown[]).includes(t) && !isTierTag(t) && !isRepoTag(t) && !isSetupCallTag(t)) refuse('Dox can take off only a dead session hold (cockpit-owned), needs-pm-release, or a tier, repo or setup call tag he may set.', 'dox_tag_closed');
   }
   // needs-pm-release comes off only a card the owner released from Triage (tag from-triage): Dox is picking it up.
   if (remove.includes(PM_RELEASE_TAG) && !existing.tags.includes(FROM_TRIAGE_TAG)) {
@@ -632,7 +647,8 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   delete out.tags_remove;
   let tags = existing.tags;
   if (remove.length > 0) tags = tags.filter((t) => !remove.includes(t));
-  for (const a of add as string[]) tags = [...tags.filter((t) => !(isTierTag(a) ? isTierTag(t) : isRepoTag(t)) && t !== a), a];
+  const sameKind = (a: string, t: string): boolean => (isTierTag(a) ? isTierTag(t) : isRepoTag(a) ? isRepoTag(t) : isProjectKindTag(a) && isProjectKindTag(t));
+  for (const a of add as string[]) tags = [...tags.filter((t) => !sameKind(a, t) && t !== a), a];
   if (assignToBast && !tags.includes(FROM_DOX_TAG)) tags = [...tags, FROM_DOX_TAG];
   if (tags !== existing.tags) out.tags = tags;
   return out;
