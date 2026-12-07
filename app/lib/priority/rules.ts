@@ -2,7 +2,7 @@
  * The ladder, version 2, and every number the ranking and the day decide by (project 76f2a754; spec
  * ~/Documents/projects/priority-rework/spec.md, sections 7 and 8; task 6f6fe575). Model version 2 is the DRAFT MODEL
  * version 1 comment on the home card fcffaa0a, plus fixes 1 to 6 and the six gaps of its MODEL TEST comment, plus interview
- * questions 23 and 24, plus the two rungs Dox set on 2026-12-07 for scenarios 4 and 10 (`client_raised`, `money_owed`;
+ * questions 23 and 24, plus the two rungs Dox set on 2026-12-07 for scenarios 4, 5 and 10 (`client_raised`, `money_owed`;
  * ruleset v2.1). The ten scenarios on that card are the acceptance test (`__tests__/fixtures/scenarios.ts`).
  *
  * Change a rung's place only through Dox (spec 7.7). Bump `RULESET` whenever the ladder or a number here changes, so
@@ -44,7 +44,7 @@ export const RUNGS: readonly Rung[] = [
   { id: 'proactive_free', what: 'proactive work with no money' },
   { id: 'internal_other', what: 'other internal work' },
   { id: 'long_bet', what: 'long bets and other ventures' },
-  { id: 'money_owed', what: 'small money owed for under 14 days' },
+  { id: 'money_owed', what: 'a failed autopay still retrying, unpaid under 14 days' },
   { id: 'clutter', what: 'old low-value items that only need clearing' },
 ];
 
@@ -112,6 +112,8 @@ export const CRISIS_TITLE_FRESH_DAYS = 14;
 /** Proactive work the client has now raised (spec 7.2, client_raised): a client's message about a problem we already held. */
 export const CLIENT_RAISED_TAG = 'client-raised';
 export const MONEY_CHASE_RE = /\b(unpaid|overdue|declined|autopays?|recovery|collect|chase)\b|\bpayments? failed\b/i;
+/** A title naming a failed autopay, whose own retries still run (spec 7.2, money_owed; Dox, 2026-12-07, scenario 5). */
+export const AUTOPAY_RE = /\bautopays?\b/i;
 export const FAILED_AGENT_TAGS: readonly string[] = ['retry-cap', 'access-failure', 'outside-failure', 'ci-failure'];
 export const DEEP_WORK_TAG = 'deep-work';
 
@@ -129,9 +131,10 @@ export const SECURITY_LIFT_DAYS = 3;
 /** A stalled finishing step sorts first inside its rung once it has sat this many business days (spec 7.6). */
 export const STALLED_BUSINESS_DAYS = 10;
 /**
- * Small money owed (spec 7.4; Dox, 2026-12-07, scenarios 2 and 10): unpaid fewer than this many calendar days it sits at
- * `money_owed`, just under the long bets, while a failed autopay's own retries run; at this many days or more it ranks at
- * `proactive_paid`. Counted from the item's `owed_since` fact, else its `created_at`. The money chasing Triage card 7c18c1b2
+ * Small money owed (spec 7.4; Dox, 2026-12-07, scenarios 2, 5 and 10): a failed autopay whose own retries still run sits at
+ * `money_owed`, just under the long bets, for fewer than this many calendar days; at this many days or more it ranks at
+ * `proactive_paid`. Counted from the item's `owed_since` fact, else its `created_at`. Money a person must chase (a declined
+ * renewal, unpaid hosting, a recovery email) ranks at `proactive_paid` at any age. The money chasing Triage card 7c18c1b2
  * may tune it.
  */
 export const MONEY_OWED_LIFT_DAYS = 14;

@@ -201,7 +201,7 @@ export const SCENARIOS: Scenario[] = [
     items: [
       item(2, 'A', { title: 'Review the MN Title report and decide what to quote', client_id: 'nerdherd', minutes: 20, due: { at: '2026-12-08T22:00:00.000Z', outside: true, source: 'Kue' }, facts: { client_name: 'Nerd Herd' } }),
       item(2, 'B', { title: 'Rotate the admin Citadel token', tags: ['security'], created_at: '2026-10-22T15:00:00.000Z', minutes: 10, facts: INTERNAL }),
-      // C: sums owed since the September hosting billing audit (Dox, 2026-12-07: unpaid 14 days or more ranks at proactive_paid).
+      // C: sums owed since the September hosting billing audit; money a person must chase ranks at proactive_paid (Dox, 2026-12-07).
       item(2, 'C', { title: 'Hosting recovery emails: send or drop each', minutes: 30, facts: { ...INTERNAL, owed_since: '2026-09-10T16:00:00.000Z' } }),
       item(2, 'D', { title: 'Nudge Dan for the vcdp.org DNS records', client_id: 'vcdp', project_id: 'p-vcdp', minutes: 5, facts: { client_name: 'VCDP' } }),
       item(2, 'E', { title: 'Add a spam check to the Lifeline contact form', client_id: 'lifeline', site_id: 'lifeline-site', tags: ['security'], created_at: '2026-09-15T15:00:00.000Z', minutes: 10, facts: { client_name: 'Lifeline' } }),
@@ -282,11 +282,6 @@ export const SCENARIOS: Scenario[] = [
     calendar: calendar({ events: [event('s5-meeting', 'Call with a prospect', '2026-12-14T18:00:00.000Z', '2026-12-14T19:00:00.000Z', true)] }),
     upcoming_meeting_emails: [],
     expected: [['H'], ['D'], ['C'], ['B'], ['A'], ['E'], ['G'], ['F']],
-    pending: {
-      question:
-        'Mike puts G (approve the note about a declined hosting renewal) seventh, above F (write up the new Citadel idea, internal): "The declined payment SHOULD go here". Spec 7.2 puts a declined payment owed under 14 days at money_owed (rung 25), below internal_other, so F ranks first. Recommendation: money_owed holds only a failed autopay whose own retries still run (the 7.1 wording); a declined renewal or unpaid hosting that a person must chase ranks at proactive_paid at any age.',
-      ladder: [['H'], ['D'], ['C'], ['B'], ['A'], ['E'], ['F'], ['G']],
-    },
   },
   {
     id: 6,
@@ -407,7 +402,7 @@ export const SCENARIOS: Scenario[] = [
     items: [
       thread(10, 'B', { title: 'Reply to a client: a change that touches scope', client_id: 'other', person: contact('scope', 'A client'), waiting_since: '2026-12-30T15:00:00.000Z', minutes: 15, facts: { client_name: 'A client' } }),
       thread(10, 'C', { title: 'Reply to Brian: the launch inputs', client_id: 'trinity', project_id: 'p-stronghold', person: contact('brian', 'Brian'), waiting_since: '2026-12-28T15:00:00.000Z', minutes: 30, facts: { client_name: 'Trinity' } }),
-      item(10, 'E', { title: 'Check on the two failed autopays', minutes: 15, created_at: '2027-01-02T15:00:00.000Z', facts: INTERNAL }),
+      item(10, 'E', { title: 'Check on the two failed autopays', minutes: 15, created_at: '2027-01-02T15:00:00.000Z', facts: { ...INTERNAL, autopay: true } }),
       item(10, 'F', { ref: 'note:s10-triage', title: 'Look over the Triage pile', minutes: 30, ask_kind: 'decide', created_at: '2027-01-04T13:00:00.000Z', facts: { triage: true, internal: true } }),
       thread(10, 'G', { title: 'Reply to the Saiph founders: a launch timeline check-in', client_id: 'saiph', person: contact('saiph', 'The Saiph founders'), waiting_since: '2027-01-02T15:00:00.000Z', minutes: 15, facts: { client_name: 'Saiph' } }),
       item(10, 'H', { title: 'Quarterly estimated tax payment', tags: ['business-admin'], due: { at: '2027-01-15T22:00:00.000Z', outside: true, source: 'IRS' }, minutes: 30, created_at: '2026-12-15T15:00:00.000Z', facts: INTERNAL }),

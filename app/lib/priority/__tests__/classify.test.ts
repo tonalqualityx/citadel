@@ -74,6 +74,15 @@ describe('the two rungs Dox set on 2026-12-07 (scenarios 4 and 10)', () => {
     const tagged = item(83, 'E', { title: 'Hosting for the bakery', created_at: '2026-11-01T15:00:00.000Z', minutes: 10, tags: ['priority:money-owed'], facts: { internal: true } });
     expect(classifyItem(tagged, ctx).rung).toBe('proactive_paid');
     expect(classifyItem({ ...tagged, created_at: '2026-12-10T15:00:00.000Z' }, ctx).rung).toBe('money_owed');
+    const flagged = item(83, 'F', { title: 'Card charge for the bakery', created_at: '2026-12-13T15:00:00.000Z', minutes: 10, facts: { internal: true, autopay: true } });
+    expect(classifyItem(flagged, ctx).rung).toBe('money_owed');
+  });
+
+  it('money a person must chase ranks at proactive_paid from day one (scenario 5)', () => {
+    const declined = item(83, 'G', { title: 'Approve the note about a declined hosting renewal', client_id: 'other', created_at: '2026-12-13T15:00:00.000Z', minutes: 5, facts: { client_name: 'A client' } });
+    expect(classifyItem(declined, ctx).rung).toBe('proactive_paid');
+    const unpaid = item(83, 'H', { title: 'Unpaid hosting invoice for the bakery', created_at: '2026-12-13T15:00:00.000Z', minutes: 10, facts: { internal: true } });
+    expect(classifyItem(unpaid, ctx).rung).toBe('proactive_paid');
   });
 });
 

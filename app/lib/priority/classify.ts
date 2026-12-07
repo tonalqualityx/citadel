@@ -20,6 +20,7 @@ import {
   CLUTTER_DAYS,
   CLIENT_RAISED_TAG,
   MONEY_OWED_LIFT_DAYS,
+  AUTOPAY_RE,
   CRISIS_TITLE_FRESH_DAYS,
   FOLLOW_UP_RE,
   EASY_ABUSE_SERVICES_RE,
@@ -202,7 +203,12 @@ export function owedDays(item: PoolItem, now: Date): number {
   return Number.isFinite(since) ? Math.max(0, Math.floor((now.getTime() - since) / DAY_MS)) : 0;
 }
 
-/** Small money owed (spec 7.4): under 14 days unpaid it is `money_owed`; at 14 days or more it ranks at `proactive_paid`. */
+/** A failed autopay whose own retries still run (spec 7.2, money_owed): fact `autopay: true`, or a title naming an autopay. */
+function isAutopay(item: PoolItem): boolean {
+  return fact(item, 'autopay') === true || AUTOPAY_RE.test(item.title);
+}
+
+/** A failed autopay (spec 7.4): under 14 days unpaid it is `money_owed`; at 14 days or more it ranks at `proactive_paid`. */
 function moneyOwed(item: PoolItem, now: Date, via: string): Classification {
   const days = owedDays(item, now);
   if (days >= MONEY_OWED_LIFT_DAYS) return { rung: 'proactive_paid', reason: `money owed ${days} days (${via})` };
@@ -312,7 +318,10 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
   const tags = tagSet(item);
   if (FAILED_AGENT_TAGS.some((f) => tags.has(f))) return { rung: 'failed_agent', reason: 'a failed agent run' };
 
-  if (MONEY_CHASE_RE.test(t) || fact(item, 'owed_since') !== null) return moneyOwed(item, ctx.now, 'money owed to chase');
+  // Money owed (spec 7.2 and 7.4): a failed autopay's own retries run, so it waits at money_owed for 14 days; money a person
+  // must chase (a declined renewal, unpaid hosting, a recovery email) ranks at proactive_paid from day one.
+  if (isAutopay(item)) return moneyOwed(item, ctx.now, 'a failed autopay');
+  if (MONEY_CHASE_RE.test(t) || fact(item, 'owed_since') !== null) return { rung: 'proactive_paid', reason: 'money a person must chase' };
 
   let rung: RungId;
   let reason: string;
