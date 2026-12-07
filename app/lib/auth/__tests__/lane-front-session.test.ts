@@ -132,6 +132,7 @@ describe('lane front-session', () => {
       'POST /api/quest-board/items/:id/act',
       'GET /api/quest-board/skips',
       'GET /api/quest-board/summary',
+      'GET /api/priority/lines',
     ]);
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);

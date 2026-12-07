@@ -497,7 +497,7 @@ async function loadKeeperLines(db: PrismaClient, userId: string, now: Date): Pro
 // ============================================================================
 
 /** U's open site incidents, plus uptime-mail ones closed as answered in the last 3 days (they keep their mails out of Needs you now). */
-async function loadSiteIncidents(db: PrismaClient, userId: string, now: Date): Promise<RawSiteIncident[]> {
+export async function loadSiteIncidents(db: PrismaClient, userId: string, now: Date): Promise<RawSiteIncident[]> {
   const rows = await db.homeSiteIncident.findMany({
     where: {
       user_id: userId,
@@ -925,7 +925,7 @@ function toRawAsk(a: AskRow): RawEmailAsk {
   };
 }
 
-async function loadThreads(db: PrismaClient): Promise<RawThread[]> {
+export async function loadThreads(db: PrismaClient): Promise<RawThread[]> {
   const rows = await db.emailAsk.findMany({
     where: { state: 'open', is_urgent: false },
     select: ASK_SELECT,
