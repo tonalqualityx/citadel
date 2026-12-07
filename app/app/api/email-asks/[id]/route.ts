@@ -65,9 +65,59 @@ const patchSchema = z.object({
   { message: 'closed_reason and closed_by are written together with a state that leaves open' },
 );
 
+/**
+ * The front session (task 9f587bd6; Mike, front session 2026-12-07: "Matt isn't getting a reply. Close that task." and
+ * "Ash DOES NOT NEED A REPLY ON THAT EMAIL. Close the task please."): on Mike's word that an email needs no reply, the
+ * session closes the ask for him. Its key may send a state that leaves open (handled or dismissed) and nothing else; the
+ * close is recorded as his (closed_reason mike, closed_by mike). It never reopens, links, notes or archives, and an ask
+ * whose task is security-tagged is refused so it stays for his own tap.
+ */
+const frontSessionSchema = z.object({
+  state: z.enum(['handled', 'dismissed']),
+  closed_reason: z.literal('mike').optional(),
+  closed_by: z.literal('mike').optional(),
+}).strict();
+
+async function frontSessionClose(id: string, body: unknown) {
+  const parsed = frontSessionSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new ApiError('The front session may only close an ask: send state handled or dismissed and nothing else', 400);
+  }
+  const existing = await prisma.emailAsk.findUnique({ where: { id } });
+  if (!existing) {
+    throw new ApiError('Email ask not found', 404);
+  }
+  // Already closed: nothing to write, the ask is off his list either way.
+  if (existing.state !== 'open') {
+    return NextResponse.json({ ...formatEmailAskResponse(existing), unchanged: true });
+  }
+  if (existing.task_id) {
+    const linked = await prisma.task.findUnique({ where: { id: existing.task_id, is_deleted: false }, select: { tags: true } });
+    if (linked && isSecurityTagged(linked.tags)) {
+      throw new ApiError('This ask belongs to a security task; Mike closes it himself in Citadel', 409);
+    }
+  }
+  const updated = await prisma.emailAsk.update({
+    where: { id },
+    data: {
+      state: parsed.data.state,
+      closed_at: new Date(),
+      closed_reason: 'mike',
+      closed_by: 'mike',
+      draft_started_at: null,
+      draft_url: null,
+    },
+  });
+  return NextResponse.json(formatEmailAskResponse(updated));
+}
+
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await requireAuth();
+    if (auth.role !== 'admin' && auth.lane === 'front-session') {
+      const { id } = await params;
+      return await frontSessionClose(id, await request.json());
+    }
     // Admin, or the Porter lane key (the email classifier, fleet item 6). Porter never touches a note
     // Mike typed: it may write training_note only over an empty note and only an AUTO_NOTE_PREFIX
     // note, and it may set calendar_requested to false (clearing after the event) but never true.

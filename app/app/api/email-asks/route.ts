@@ -32,6 +32,9 @@ const queryParamsSchema = z.object({
   subject: z.string().trim().min(1).max(200).optional(),
   received_after: z.coerce.date().optional(),
   received_before: z.coerce.date().optional(),
+  // A Gmail thread or message id (task 9f587bd6): the front session finds the ask behind a thread link Mike names.
+  // Matches thread_id or message_id exactly.
+  thread: z.string().trim().min(1).max(255).optional(),
 });
 
 /** The words of a subject search, at most 8, each matched anywhere in the subject. */
@@ -55,6 +58,7 @@ export async function GET(request: NextRequest) {
       subject: searchParams.get('subject') ?? undefined,
       received_after: searchParams.get('received_after') ?? undefined,
       received_before: searchParams.get('received_before') ?? undefined,
+      thread: searchParams.get('thread') ?? undefined,
     });
 
     const received: Prisma.DateTimeFilter = {
@@ -76,6 +80,11 @@ export async function GET(request: NextRequest) {
       }),
       ...(words.length > 0 && { AND: words.map((w) => ({ subject: { contains: w, mode: 'insensitive' as const } })) }),
     };
+    // thread sits beside `from`'s OR, so it goes in AND with it rather than over it.
+    if (parsed.thread !== undefined) {
+      const byThread: Prisma.EmailAskWhereInput = { OR: [{ thread_id: parsed.thread }, { message_id: parsed.thread }] };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []), byThread];
+    }
     const paged = parsed.limit !== undefined || parsed.offset !== undefined;
 
     const asks = await prisma.emailAsk.findMany({

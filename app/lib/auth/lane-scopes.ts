@@ -79,7 +79,7 @@ export const LANE_IDENTITY: Record<Lane, 'bast' | 'troubador' | 'oracle' | 'desi
   'design-notes': 'bast', // the meeting intake's design statements (portal v2, SPEC 8.1); never the design worker
   dox: 'dox', // the office manager (operating model, PLAN-dox-office-manager): his own user, dox@indelible.bot (migration 20261121090000_dox_user), stamped as lane dox
   'triage-desk': 'bast', // a Claude session reading a card's chat and editing the card (PLAN-triage-investigations decision 5): Bast user, stamped as lane triage-desk
-  'front-session': 'bast', // the front session Mike talks to from his phone (project 1e374bad): Bast user, stamped as lane front-session; it reads a Triage card and releases it on Mike's clear yes to a release question that showed its why, records his words on a card as a silent internal comment, answers a card's question with his words, sorts a Triage card (kind and project link), reads the Quest Board pool, and writes Mike's Quest Board (sets, adds to, drops from and reorders today's list, flags an emergency, records a talk, reads the skips and the tiles), reads the API docs, nothing else
+  'front-session': 'bast', // the front session Mike talks to from his phone (project 1e374bad): Bast user, stamped as lane front-session; it reads a Triage card and releases it on Mike's clear yes to a release question that showed its why, records his words on a card as a silent internal comment, answers a card's question with his words, sorts a Triage card (kind and project link), reads the Quest Board pool, and writes Mike's Quest Board (sets, adds to, drops from and reorders today's list, flags an emergency, records a talk, reads the skips and the tiles), reads the API docs, finds an email ask and closes it on Mike's word that it needs no reply, nothing else
   'content-feed': 'bast', // the machine content pipelines (KNT, Indelible daily) reporting where each piece is (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): Bast user, one route
 };
 
@@ -672,6 +672,11 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),
+    // Email asks (task 9f587bd6; Mike, front session 2026-12-07: "Ash DOES NOT NEED A REPLY ON THAT EMAIL. Close the task please."):
+    // find the ask behind a thread link, and close it as handled or dismissed on Mike's word. The PATCH route takes only a
+    // closing state from this key, records the close as Mike's, and refuses an ask whose task is security-tagged.
+    r('GET', '/api/email-asks'),
+    r('PATCH', '/api/email-asks/:id'),
   ],
   // Content feed (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): the machine pipelines' helper
   // (~/.claude/tools/content-feed/report.py) reports a piece's stage, fault or end. Bast user, always enforced, this route only.

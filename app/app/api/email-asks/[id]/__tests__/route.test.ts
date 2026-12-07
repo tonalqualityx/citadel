@@ -584,3 +584,92 @@ describe('PATCH /api/email-asks/[id]: work stage A closing record', () => {
     expect(mockUpdate.mock.calls[0][0].data).toEqual({});
   });
 });
+
+// The front session closes an ask on Mike's word that it needs no reply (task 9f587bd6).
+describe('PATCH /api/email-asks/[id]: the front-session key', () => {
+  const front = { userId: 'bast', role: 'pm', email: 'bast@example.com', via: 'api_key', apiKeyId: 'k', lane: 'front-session' };
+  const TASK = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';
+
+  it.each(['handled', 'dismissed'])('closes an open ask as %s, recorded as Mike\'s close', async (state) => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask({ draft_url: 'https://mail.google.com/x', draft_started_at: new Date() }));
+    mockUpdate.mockResolvedValue(ask({ state, closed_reason: 'mike', closed_by: 'mike' }));
+    const res = await PATCH(req({ state }), ctx());
+    expect(res.status).toBe(200);
+    const data = mockUpdate.mock.calls[0][0].data;
+    expect(data).toMatchObject({ state, closed_reason: 'mike', closed_by: 'mike', draft_url: null, draft_started_at: null });
+    expect(data.closed_at).toBeInstanceOf(Date);
+    expect(Object.keys(data).sort()).toEqual(['closed_at', 'closed_by', 'closed_reason', 'draft_started_at', 'draft_url', 'state']);
+  });
+
+  it('accepts closed_reason and closed_by only as mike', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask());
+    mockUpdate.mockResolvedValue(ask({ state: 'dismissed' }));
+    expect((await PATCH(req({ state: 'dismissed', closed_reason: 'mike', closed_by: 'mike' }), ctx())).status).toBe(200);
+    expect((await PATCH(req({ state: 'dismissed', closed_reason: 'no_action' }), ctx())).status).toBe(400);
+    expect((await PATCH(req({ state: 'dismissed', closed_by: 'bast' }), ctx())).status).toBe(400);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses anything but a close: reopen, archive, links, notes, calendar and drafts', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask());
+    for (const body of [
+      { state: 'open' },
+      { state: 'archive_requested' },
+      {},
+      { state: 'handled', task_id: TASK },
+      { state: 'handled', training_note: 'x' },
+      { training_note: 'x' },
+      { calendar_requested: true },
+      { state: 'dismissed', conversation_key: 'root@mail.test' },
+    ]) {
+      expect((await PATCH(req(body), ctx())).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('an ask whose task is security-tagged stays open for Mike\'s own tap (409, no write)', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask({ task_id: TASK }));
+    mockTaskFindUnique.mockResolvedValue({ id: TASK, tags: ['Security'] });
+    const res = await PATCH(req({ state: 'dismissed' }), ctx());
+    expect(res.status).toBe(409);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('an ask linked to an ordinary task closes', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask({ task_id: TASK }));
+    mockTaskFindUnique.mockResolvedValue({ id: TASK, tags: ['repo:citadel'] });
+    mockUpdate.mockResolvedValue(ask({ state: 'dismissed' }));
+    expect((await PATCH(req({ state: 'dismissed' }), ctx())).status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('an ask already closed answers unchanged and writes nothing', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(ask({ state: 'handled', closed_reason: 'with_task', closed_by: 'classifier' }));
+    const res = await PATCH(req({ state: 'dismissed' }), ctx());
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.unchanged).toBe(true);
+    expect(body.state).toBe('handled');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a missing ask answers 404', async () => {
+    mockRequireAuth.mockResolvedValue(front as never);
+    mockFindUnique.mockResolvedValue(null);
+    expect((await PATCH(req({ state: 'dismissed' }), ctx())).status).toBe(404);
+  });
+
+  it('the admin path is unchanged: an admin still closes a security-tagged ask', async () => {
+    mockFindUnique.mockResolvedValue(ask({ task_id: TASK }));
+    mockTaskFindUnique.mockResolvedValue({ id: TASK, tags: ['security'] });
+    mockUpdate.mockResolvedValue(ask({ state: 'handled' }));
+    expect((await PATCH(req({ state: 'handled' }), ctx())).status).toBe(200);
+    expect(mockUpdate.mock.calls[0][0].data.state).toBe('handled');
+  });
+});

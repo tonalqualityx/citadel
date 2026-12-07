@@ -427,6 +427,7 @@ export const clarityEndpoints: ApiEndpoint[] = [
           { name: 'subject', type: 'string', required: false, description: 'Every word (up to 8) appears in the subject, any case (max 200)' },
           { name: 'received_after', type: 'ISO-8601', required: false, description: 'received_at on or after this time; a bare date is midnight UTC' },
           { name: 'received_before', type: 'ISO-8601', required: false, description: 'received_at strictly before this time; a bare date is midnight UTC' },
+          { name: 'thread', type: 'string', required: false, description: 'A Gmail thread or message id (the last part of a thread link); matches thread_id or message_id exactly. The front-session lane key may read this list to find the ask behind a link Mike names (task 9f587bd6).' },
         ],
         responseExample: {
           asks: [
@@ -471,7 +472,10 @@ export const clarityEndpoints: ApiEndpoint[] = [
           'classification, and (Phase 6 addendum) the machine-side calendar executor\'s ' +
           'completion write. Admin, or the Porter lane key (the email classifier), which may write an ' +
           '"[auto] " training_note only over an empty note and may only clear calendar_requested; ' +
-          'anything else it sends there is dropped and listed in ignored_fields.',
+          'anything else it sends there is dropped and listed in ignored_fields. The front-session lane key (task 9f587bd6) may only ' +
+          'close an open ask on Mike\'s word that it needs no reply: body { state: handled|dismissed } and nothing else (closed_reason and ' +
+          'closed_by may be sent only as "mike"); the close is stamped closed_reason mike, closed_by mike. An ask already closed answers 200 ' +
+          'with unchanged: true and no write; an ask whose task is security-tagged answers 409 and stays open for Mike\'s own tap.',
         auth: 'required',
         roles: ['admin'],
         bodySchema: [

@@ -109,6 +109,13 @@ const DENIED: [string, string][] = [
   ['PATCH', DOCS],
   ['DELETE', DOCS],
   ['GET', '/api/docs/extra'],
+  // Email asks (task 9f587bd6): list and close only; never a link, a new task, a delete or an ask's own read
+  ['POST', '/api/email-asks'],
+  ['DELETE', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
+  ['GET', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
+  ['POST', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11/attach'],
+  ['POST', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11/create-task'],
+  ['POST', '/api/home/act'],
 ];
 
 describe('lane front-session', () => {
@@ -121,7 +128,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly twenty-two routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes and the API docs read', () => {
+  it('holds exactly twenty-four routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the API docs read and the two email ask routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -148,6 +155,9 @@ describe('lane front-session', () => {
       'GET /api/priority/rank',
       // API docs, read only (task 5f3f6eab): the front session checks a route before a call it has not made
       'GET /api/docs',
+      // Email asks (task 9f587bd6): find the ask behind a thread link, close it on Mike's word that it needs no reply
+      'GET /api/email-asks',
+      'PATCH /api/email-asks/:id',
     ]);
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);
@@ -206,6 +216,17 @@ describe('lane front-session', () => {
     expect(laneAllows('front-session', 'GET', `${DOCS}?group=tasks`)).toBe(true);
     findKey.mockResolvedValue(key(['lane:front-session', 'scope-mode:enforce']));
     request(`GET ${DOCS}`);
+    const auth = await requireAuth();
+    expect(auth.lane).toBe('front-session');
+    expect(auth.laneEnforced).toBe(true);
+    expect(createViolation).not.toHaveBeenCalled();
+  });
+
+  it('an enforced front-session key finds an email ask and closes it (task 9f587bd6)', async () => {
+    expect(laneAllows('front-session', 'GET', '/api/email-asks?thread=1a1c573216d9ca34')).toBe(true);
+    expect(laneAllows('front-session', 'PATCH', '/api/email-asks/fc3b2e22-5cb2-4bb1-9e9e-c845f777b82c')).toBe(true);
+    findKey.mockResolvedValue(key(['lane:front-session', 'scope-mode:enforce']));
+    request('PATCH /api/email-asks/fc3b2e22-5cb2-4bb1-9e9e-c845f777b82c');
     const auth = await requireAuth();
     expect(auth.lane).toBe('front-session');
     expect(auth.laneEnforced).toBe(true);

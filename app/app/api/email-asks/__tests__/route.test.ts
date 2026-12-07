@@ -233,6 +233,25 @@ describe('GET /api/email-asks', () => {
       );
     });
 
+    it('finds the ask behind a thread link by thread or message id, beside the other filters (task 9f587bd6)', async () => {
+      await GET(getRequest({ thread: '1a1c573216d9ca34', subject: 'November' }));
+      expect(mockFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { subject: { contains: 'November', mode: 'insensitive' } },
+              { OR: [{ thread_id: '1a1c573216d9ca34' }, { message_id: '1a1c573216d9ca34' }] },
+            ],
+          },
+        })
+      );
+      mockFindMany.mockClear();
+      await GET(getRequest({ thread: '1a219bed7e7dc811' }));
+      expect(mockFindMany.mock.calls[0][0].where).toEqual({
+        AND: [{ OR: [{ thread_id: '1a219bed7e7dc811' }, { message_id: '1a219bed7e7dc811' }] }],
+      });
+    });
+
     it('rejects a bad offset or date', async () => {
       expect((await GET(getRequest({ offset: '-1' }))).status).toBe(400);
       expect((await GET(getRequest({ received_after: 'not a date' }))).status).toBe(400);
