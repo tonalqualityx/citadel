@@ -14,6 +14,8 @@ import {
   ACTIVE_COMPROMISE_TAGS,
   ADMIN_URGENT_HOURS,
   AT_FINISH_MAX_OPEN_TASKS,
+  FINISH_STEP_RE,
+  FINISH_STEP_TAGS,
   CLUTTER_DAYS,
   CRISIS_TITLE_FRESH_DAYS,
   FOLLOW_UP_RE,
@@ -138,9 +140,15 @@ export function isSiteUpdate(item: PoolItem): boolean {
   return tags.has('site-update') || tags.has('plugin-updates') || SITE_UPDATE_RE.test(item.title);
 }
 
+/** A client approval or a launch step: the work left when a project is at its finish (spec 7.6). */
+export function isFinishStep(title: string | null | undefined, tags: readonly string[] | null | undefined): boolean {
+  if ((tags ?? []).some((t) => FINISH_STEP_TAGS.includes(t.toLowerCase()))) return true;
+  return FINISH_STEP_RE.test(title ?? '');
+}
+
 /** "At its finish": the project's open work is a client approval, a launch step, or 2 open tasks or fewer (spec 7.6). */
 export function atFinish(project: PoolProject | null): boolean {
-  return !!project && project.open_task_count <= AT_FINISH_MAX_OPEN_TASKS;
+  return !!project && (project.open_task_count <= AT_FINISH_MAX_OPEN_TASKS || project.only_finish_left === true);
 }
 
 export function hasMoney(project: PoolProject | null): boolean {
@@ -170,11 +178,10 @@ function isClientAsked(item: PoolItem): boolean {
   return tagSet(item).has('client-raised');
 }
 
+/** Spec 7.2: a staff member or client contact's open task is blocked by this item, or their question waits on him. */
 function isPersonBlocked(item: PoolItem): boolean {
-  const who = item.person?.type;
-  if (who !== 'staff' && who !== 'contact') return false;
   if (fact(item, 'blocking_staff') === true || fact(item, 'blocking_contact') === true) return true;
-  return item.source === 'question' && who === 'staff';
+  return item.source === 'question' && item.person?.type === 'staff';
 }
 
 function isAgentBlocked(item: PoolItem): boolean {

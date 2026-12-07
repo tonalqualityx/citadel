@@ -70,6 +70,9 @@ export const RISK_CUT_MAX_MINUTES = 30;
 export const FINISH_NUDGE_MAX_MINUTES = 15;
 /** "At its finish": a project's open work is 2 open tasks or fewer (spec 7.6). */
 export const AT_FINISH_MAX_OPEN_TASKS = 2;
+/** A client approval or a launch step (spec 7.6, "at its finish"). */
+export const FINISH_STEP_RE = /\b(launch|go[ -]?live|flip the dns|dns (switch|cutover|change)|client approv\w*|sign[ -]?off|final review)\b/i;
+export const FINISH_STEP_TAGS: readonly string[] = ['launch', 'go-live', 'client-approval', 'final-step'];
 /** A lead with a calendar event in this many days has a meeting booked (spec 7.2, fresh_lead). */
 export const LEAD_MEETING_LOOKAHEAD_DAYS = 14;
 /** Admin inside this many hours of its outside deadline (spec 7.1, rung 12). */

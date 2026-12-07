@@ -2,7 +2,7 @@
  * Classification edges of ladder v2 (spec ~/Documents/projects/priority-rework/spec.md 7.2; task 6f6fe575).
  */
 import { describe, it, expect } from 'vitest';
-import { classifyItem, isCrisis } from '../classify';
+import { classifyItem, isCrisis, isFinishStep } from '../classify';
 import { item } from './fixtures/scenarios';
 
 const NOW = new Date('2026-12-15T14:00:00.000Z');
@@ -30,6 +30,20 @@ describe('classifyItem', () => {
   });
 });
 
+describe('the fixes from the second check', () => {
+  it('a card that blocks a staff member\'s open task is a person blocked, even with no person on the card (spec 7.2)', () => {
+    const i = item(81, 'A', { title: 'Pick the hero photo for the About page', minutes: 10, facts: { blocking_staff: true, internal: true } });
+    expect(classifyItem(i, ctx).rung).toBe('person_blocked');
+  });
+
+  it('a project whose open work is only a client approval and a launch step is at its finish (spec 7.6)', () => {
+    const project = { project_id: 'p', name: 'Big build', client_id: 'trinity', money: { amount: 4500, basis: 'scheduled_invoice' as const, at_finish: true }, last_movement_at: null, waits_on: { who: 'nobody' as const, name: null, since: null }, open_task_count: 4, only_finish_left: true };
+    const i = item(81, 'B', { title: 'Look over the staged store', client_id: 'trinity', project_id: 'p', minutes: 30, facts: { client_name: 'Trinity' } });
+    expect(classifyItem(i, { ...ctx, project }).rung).toBe('finish_step');
+    expect(classifyItem(i, { ...ctx, project: { ...project, only_finish_left: false } }).rung).not.toBe('finish_step');
+  });
+});
+
 describe('isCrisis', () => {
   it('a site-down tag is a crisis at any age', () => {
     expect(isCrisis({ title: 'Check the site', tags: ['site-down'], age_days: 40 })).toBe(true);
@@ -38,5 +52,14 @@ describe('isCrisis', () => {
   it('a crisis read only from the title counts while the item is fresh', () => {
     expect(isCrisis({ title: 'Checkout is throwing errors on the store', tags: [], age_days: 2 })).toBe(true);
     expect(isCrisis({ title: 'Checkout is throwing errors on the store', tags: [], age_days: 30 })).toBe(false);
+  });
+});
+
+describe('isFinishStep', () => {
+  it('reads launch and client approval steps, by title or tag', () => {
+    expect(isFinishStep('Launch the site', [])).toBe(true);
+    expect(isFinishStep('Client approval of the staged site', [])).toBe(true);
+    expect(isFinishStep('Anything', ['go-live'])).toBe(true);
+    expect(isFinishStep('Build the footer', [])).toBe(false);
   });
 });

@@ -95,6 +95,8 @@ export interface PoolProject {
   waits_on: LineWaitsOn;
   /** Open tasks left on the project (any assignee), for "at its finish" (spec 7.6). */
   open_task_count: number;
+  /** Every open task left is a client approval or a launch step (spec 7.6); absent reads as false. */
+  only_finish_left?: boolean;
 }
 
 /** Money an item outside a project chases: the unpaid invoice it names (spec 6.2, person or item). */

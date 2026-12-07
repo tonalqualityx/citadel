@@ -14,6 +14,7 @@ import { isOwnDomain } from '@/lib/home/emergency/rule';
 import { BOT_USER_IDS } from '@/lib/oracle/projects/gate-constants';
 import { loadProjectSignalsWithoutNextStep, type ProjectSignals } from '@/lib/oracle/projects/load-signals';
 import type { Blocker } from '@/lib/oracle/projects/blockers';
+import { isFinishStep } from './classify';
 import { notActivelyWaitingWhere } from '@/lib/tasks/waiting';
 import { BLOCKER_FINISH_SELECT, noOpenBlockerWhere, readySince } from '@/lib/tasks/ready';
 import { countTriage } from '@/lib/tasks/triage';
@@ -200,7 +201,7 @@ async function loadProjects(db: PrismaClient, ids: string[], ownerId: string, no
         budget_amount: true,
         scheduled_invoices: { select: { amount_cached: true, trigger_type: true, due_on: true, sent_at: true, status: true } },
         milestones: { select: { billing_amount: true, billing_status: true } },
-        tasks: { where: { is_deleted: false, status: { notIn: CLOSED_STATUSES as never } }, select: { id: true } },
+        tasks: { where: { is_deleted: false, status: { notIn: CLOSED_STATUSES as never } }, select: { id: true, title: true, tags: true } },
       },
     }),
   ]);
@@ -216,6 +217,7 @@ async function loadProjects(db: PrismaClient, ids: string[], ownerId: string, no
       last_movement_at: s?.movement?.at ?? null,
       waits_on: s ? waitsOnFromSignals(s.blockers, s.candidate, ownerId) : { who: 'nobody', name: null, since: null },
       open_task_count: p.tasks.length,
+      only_finish_left: p.tasks.length > 0 && p.tasks.every((t) => isFinishStep(t.title, t.tags)),
     };
   }
   return out;

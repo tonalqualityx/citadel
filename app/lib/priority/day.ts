@@ -270,6 +270,8 @@ export function buildDay(ranked: readonly RankedUnit[], calendar: DayCalendar, n
 
   const nowUnits = ranked.filter((u) => NOW_RUNGS.includes(u.rung));
   const nowKeys = new Set(nowUnits.map((u) => u.line.unit_key));
+  // Spec 8.5 keeps a site update out of `today`; a crisis or risk cut in `now` is an emergency on its own path (a live site
+  // down, an active compromise) and is never held to the evening.
   const afterSix = ranked.filter((u) => !nowKeys.has(u.line.unit_key) && heldToAfterSix(u, input, ymd, tz));
   const afterSixKeys = new Set(afterSix.map((u) => u.line.unit_key));
   const candidates = ranked.filter((u) => !nowKeys.has(u.line.unit_key) && !prepKeys.has(u.line.unit_key) && !afterSixKeys.has(u.line.unit_key));

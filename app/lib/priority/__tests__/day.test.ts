@@ -47,6 +47,13 @@ describe('site updates and the update window (spec 8.5)', () => {
     expect(groupOf(day, 's90-b')).not.toBeNull();
   });
 
+  it('an emergency site update stays in now: a crisis is never held to the evening', () => {
+    const down = item(90, 'C', { title: 'Run the plugin updates: the site is down after the host change', client_id: 'vtstandard', site_id: 'vt-site', tags: ['site-update', 'site-down'], minutes: 10, facts: { client_name: 'VT Standard' } });
+    const { day } = dayOf([down]);
+    expect(groupOf(day, 's90-c')).toBe('now');
+    expect(day.after_six).toEqual([]);
+  });
+
   it('heldToAfterSix reads the site window through updateWindowAllows (weekends are open)', () => {
     const saturday = '2026-12-19';
     const { ranked } = dayOf([offHours]);
