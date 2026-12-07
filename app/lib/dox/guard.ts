@@ -44,12 +44,14 @@ export const DOX_CARD_HEADER = 'x-dox-card';
 export const DOX_REMOVABLE_TAGS = ['cockpit-owned', PM_RELEASE_TAG, ASKED_DOX_TAG] as const;
 export const DOX_ADDABLE_TAGS = [LOOKS_DONE_TAG] as const;
 /**
- * The only tags a task Dox creates may carry: `from-dox`, `setup:<card id>` (ties a created task to the setup card it came from), and the two
- * marks of the tasks setup always makes: `billing` (Addendum 4) and `project-report` (Addendum 8). Neither is read by anything in Citadel today;
- * Dox's gap check finds the billing and report tasks by them.
+ * The only tags a task Dox creates may carry: `from-dox`, `setup:<card id>` (ties a created task to the setup card it came from), and the marks
+ * of the tasks setup makes: `billing` (Addendum 4) and `project-report` (Addendum 8), which Dox's gap check finds the billing and report tasks
+ * by; `architecture-spec` and `software-build`, the spec a software project starts with and each task that builds to it (Dox's setup tools and
+ * gap check, ~/.claude/tools/dox/dox_common.py SPEC_TAG and BUILD_TAG); and `finalize-step`, the person's final step task, which review coverage
+ * reads (lib/tasks/review-coverage.ts FINALIZE_STEP_TAG). Task fc577002: the setup tools sent the last three and the guard refused them.
  */
 export const FROM_DOX_TAG = 'from-dox';
-export const DOX_MARK_TAGS = ['billing', 'project-report'] as const;
+export const DOX_MARK_TAGS = ['billing', 'project-report', 'architecture-spec', 'software-build', 'finalize-step'] as const;
 export const SETUP_TAG_PREFIX = 'setup:';
 /**
  * The model tier of a card, read by the worker's model policy: Opus high (standard), Opus medium (craft), Sonnet medium (reasoning) or Haiku
@@ -304,6 +306,17 @@ const DOX_TRIAGE_CLOSED_FIELDS = ['assignee_id', 'function_id', 'sop_id', 'block
  * phase is refused with a clear message (dox_field_closed) rather than ignored.
  */
 const PATCH_TASK_FIELDS = new Set(['assignee_id', 'due_date', 'blocked_by_ids', 'phase', 'tags_add', 'tags_remove', 'status', 'plan_item_ids']);
+/**
+ * The text of a task Dox filed himself, while nobody has started it: its description and its checklist. Setup writes them right after the create
+ * (the spec's checklist; the work's "Finalized by" line linking the step it just filed). Only on his own from-dox task of the project in play
+ * (the binding below), not started or blocked, and never one a client can see. Task fc577002.
+ */
+const DOX_OWN_TEXT_FIELDS = new Set(['description', 'requirements']);
+const DOX_OWN_TEXT_STATUSES = ['not_started', 'blocked'] as const;
+/** A task whose description and checklist Dox may still write: he filed it (from-dox), it belongs to a project, and nobody has started it. */
+export function doxOwnUnstartedTask(existing: Pick<DoxTaskHead, 'created_by_id' | 'tags' | 'project_id' | 'status'>): boolean {
+  return existing.created_by_id === DOX_USER_ID && existing.tags.includes(FROM_DOX_TAG) && !!existing.project_id && (DOX_OWN_TEXT_STATUSES as readonly string[]).includes(existing.status);
+}
 
 export interface DoxTaskHead {
   id?: string;
@@ -525,6 +538,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   const body = requireObject(rawBody);
   for (const k of Object.keys(body)) {
     if (k === 'phase_id') refuse('Dox sets a task\'s phase when it creates the task; moving it to another phase is not something this lane does.', 'dox_field_closed');
+    if (DOX_OWN_TEXT_FIELDS.has(k) && doxOwnUnstartedTask(existing)) continue;
     if (!PATCH_TASK_FIELDS.has(k)) refuse(`Dox cannot change "${k}" on a task.`, 'dox_field_closed');
   }
   if ((body.tags_add !== undefined && !Array.isArray(body.tags_add)) || (body.tags_remove !== undefined && !Array.isArray(body.tags_remove))) {
@@ -546,8 +560,11 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
     refuse(`Dox adds one tier tag to a task (${DOX_TIER_TAGS.join(', ')}), one repo tag (repo:<name>), and the looks-done tag to Triage cards only.`, 'dox_tag_closed');
   }
   // A task a client can see today: nothing the portal or a client email renders may change through this lane (its status, or a tag the portal reads).
-  // The text fields (title, description, checklist, client title) and the routing fields are not on this lane's patch list at all (dox_field_closed above).
+  // The text fields (title, client title) and the routing fields are not on this lane's patch list at all (dox_field_closed above); the description
+  // and checklist only on his own unstarted task, and never on one shown here.
   if (isShownInPortal(existing)) {
+    const ownText = Object.keys(body).filter((k) => DOX_OWN_TEXT_FIELDS.has(k));
+    if (ownText.length > 0) refuse(`A client can see this task, so Dox does not change its ${ownText.join(' or ')}.`, 'dox_client_closed');
     const changedNames = [...(body.status !== undefined ? ['status'] : []), ...(remove.length > 0 ? ['tags'] : [])];
     const touched = renderedFieldsTouched(changedNames, { before: existing.tags, after: existing.tags.filter((t) => !remove.includes(t)) }, { strict: true });
     if (touched.length > 0) refuse(`A client can see this task, so Dox does not change what the portal shows of it (${touched.join(', ')}).`, 'dox_client_closed');
@@ -748,7 +765,11 @@ export function redactForDox<T>(auth: LaneAuth, value: T): T {
 
 // ---------------------------------------------------------------- projects
 
-const PROJECT_PATCH_FIELDS = new Set(['start_date', 'target_date', 'dependencies_ordering_only', 'date_source']);
+/**
+ * plan_folder: the path of the project's plan folder on the Bast machine, which workers read before a task (skills/dox/jobs/setup.md, step 3). An
+ * internal field no client sees; Dox links it during setup of the project in play. Task fc577002.
+ */
+const PROJECT_PATCH_FIELDS = new Set(['start_date', 'target_date', 'dependencies_ordering_only', 'date_source', 'plan_folder']);
 
 export interface DoxProjectHead {
   id: string;

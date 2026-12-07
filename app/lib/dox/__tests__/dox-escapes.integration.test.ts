@@ -312,6 +312,65 @@ describe.skipIf(!SCRATCH)('Dox escape attempts (real database)', () => {
     });
   });
 
+  describe('setup marks and his own task text (task fc577002)', () => {
+    it('create allows architecture-spec, software-build and finalize-step', async () => {
+      as(dox());
+      for (const tags of [['from-dox', 'architecture-spec', 'tier:standard'], ['from-dox', 'software-build'], ['from-dox', 'finalize-step']]) {
+        const r = await json(await createTask(call(P, { title: `${fx.tag} marks ${tags[1]}`, project_id: P, tags })));
+        expect(r.status, JSON.stringify(r.body)).toBe(201);
+        fx.taskIds.push(r.body.id);
+        expect((await taskRow(r.body.id)).tags.sort()).toEqual([...tags].sort());
+      }
+    });
+
+    it('Dox writes the description and checklist of a task he filed until it is started; never another task\'s, a started one, one a client sees, or one outside the project in play', async () => {
+      // the live Dox key runs as Dox's own user, so a task he files carries his id
+      as({ ...dox(), userId: DOX_USER_ID, email: 'dox@indelible.bot' });
+      const made = await json(await createTask(call(P, { title: `${fx.tag} own spec`, project_id: P, tags: ['from-dox', 'architecture-spec'], description: 'first' })));
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const own = made.body.id as string;
+      fx.taskIds.push(own);
+      expect((await taskRow(own)).created_by_id).toBe(DOX_USER_ID);
+      const reqs = [{ id: '7f1c0000-0000-4000-8000-0000000000d1', type: 'item', text: 'Design the data model', completed: false, sort_order: 0 }];
+      const r1 = await json(await patchTask(call(P, { requirements: reqs }, 'PATCH'), idParams(own)));
+      expect(r1.status, JSON.stringify(r1.body)).toBe(200);
+      const r2 = await json(await patchTask(call(P, { description: 'Finalized by: a step Mike takes: link' }, 'PATCH'), idParams(own)));
+      expect(r2.status, JSON.stringify(r2.body)).toBe(200);
+      const row = await taskRow(own);
+      expect(row.description).toContain('Finalized by: a step Mike takes: link');
+      expect((row.requirements as Array<{ text: string }>).map((x) => x.text)).toEqual(['Design the data model']);
+      // the title stays closed even on his own task
+      expect((await json(await patchTask(call(P, { title: 'renamed' }, 'PATCH'), idParams(own)))).body.code).toBe('dox_field_closed');
+      // outside the project in play: refused, nothing changes
+      expect((await json(await patchTask(call(L2, { description: 'elsewhere' }, 'PATCH'), idParams(own)))).status).toBe(403);
+      const ownNoPass = await fx.mkTask('His, no pass', { project_id: NOPASS, status: 'not_started', tags: ['from-dox'], created_by_id: DOX_USER_ID, description: 'kept' });
+      expect((await json(await patchTask(call(NOPASS, { description: 'x' }, 'PATCH'), idParams(ownNoPass)))).status).toBe(403);
+      expect((await taskRow(ownNoPass)).description).toBe('kept');
+      // started, someone else's, untagged, or shown to a client: refused
+      const started = await fx.mkTask('His, started', { project_id: P, status: 'in_progress', tags: ['from-dox'], created_by_id: DOX_USER_ID, description: 'kept' });
+      const mikes = await fx.mkTask('Mike filed it', { project_id: P, status: 'not_started', tags: ['from-dox'], created_by_id: MIKE_USER_ID, description: 'kept' });
+      const untagged = await fx.mkTask('His, untagged', { project_id: P, status: 'not_started', created_by_id: DOX_USER_ID, description: 'kept' });
+      for (const id of [started, mikes, untagged]) {
+        expect((await json(await patchTask(call(P, { description: 'x' }, 'PATCH'), idParams(id)))).body.code).toBe('dox_field_closed');
+        expect((await json(await patchTask(call(P, { requirements: [] }, 'PATCH'), idParams(id)))).body.code).toBe('dox_field_closed');
+        expect((await taskRow(id)).description).toBe('kept');
+      }
+      const shown = await fx.mkTask('His, shown to the client', { project_id: P, status: 'not_started', tags: ['from-dox'], created_by_id: DOX_USER_ID, client_visible: true, description: 'kept' });
+      expect((await json(await patchTask(call(P, { description: 'x' }, 'PATCH'), idParams(shown)))).body.code).toBe('dox_client_closed');
+      expect((await taskRow(shown)).description).toBe('kept');
+    });
+
+    it('Dox links the plan folder of the project in play, and no other project field opens', async () => {
+      as(dox());
+      const ok = await json(await patchProject(call(P, { plan_folder: '/home/mike/Documents/projects/doxesc' }, 'PATCH'), idParams(P)));
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: P } })).plan_folder).toBe('/home/mike/Documents/projects/doxesc');
+      expect((await json(await patchProject(call(NOPASS, { plan_folder: '/x' }, 'PATCH'), idParams(NOPASS)))).status).toBe(403);
+      expect((await prisma.project.findUniqueOrThrow({ where: { id: NOPASS } })).plan_folder).toBeNull();
+      expect((await json(await patchProject(call(P, { notes: 'x' }, 'PATCH'), idParams(P)))).body.code).toBe('dox_field_closed');
+    });
+  });
+
   describe('assignees', () => {
     it('refuses a client contact id (400, not a crash), another bot user, and an inactive user; allows staff', async () => {
       const gone = await fx.mkStaff('Gone');

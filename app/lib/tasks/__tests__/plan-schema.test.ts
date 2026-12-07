@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEM_SCHEMAS, PLAN_SECTIONS, isProjectDateLabel, patchBody, putBody } from '../plan-schema';
+import { ITEM_SCHEMAS, PLAN_SECTIONS, isInternalProject, isProjectDateLabel, patchBody, planSourceFits, putBody } from '../plan-schema';
 import { planLine, shortDay } from '../plan-summary';
 import { laneAllows, LANES } from '@/lib/auth/lane-scopes';
 
@@ -139,5 +139,20 @@ describe('lane scopes for the plan routes', () => {
     for (const l of LANES.filter((x) => !['bast-chat', 'dox', 'bast'].includes(x))) {
       for (const [m, p] of [['GET', GET], ['PUT', PUT], ['PATCH', PUT]] as const) expect(laneAllows(l, m, p), `${l} ${m}`).toBe(false);
     }
+  });
+});
+
+describe('an internal project, for a date from the plan (task fc577002)', () => {
+  it('type internal, or a client whose name starts with the word Indelible', () => {
+    expect(isInternalProject({ type: 'internal', client_name: 'Acme' })).toBe(true);
+    for (const n of ['Indelible', ' indelible ', 'Indelible (internal)', 'INDELIBLE LLC']) {
+      expect(isInternalProject({ type: 'project', client_name: n }), n).toBe(true);
+    }
+    for (const n of ['Acme', 'Indelibles Inc', 'Not Indelible', '', null]) {
+      expect(isInternalProject({ type: 'project', client_name: n }), String(n)).toBe(false);
+    }
+    expect(planSourceFits({ kind: 'plan' }, { type: 'project', client_name: 'Indelible (internal)' })).toBe(true);
+    expect(planSourceFits({ kind: 'plan' }, { type: 'retainer', client_name: 'Acme' })).toBe(false);
+    expect(planSourceFits({ kind: 'sow' }, { type: 'project', client_name: 'Acme' })).toBe(true);
   });
 });

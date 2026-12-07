@@ -414,6 +414,12 @@ describe.skipIf(!SCRATCH)('access and plan fixes (real database)', () => {
         expect(r.status, JSON.stringify(r.body)).toBe(200);
         as(mikeSession());
         expect((await json(await patchProject(call({ target_date: '2026-12-13T12:00:00.000Z', date_source: PLAN }, 'PATCH'), idp(own)))).status).toBe(200);
+        // the internal client as it is named on the live Citadel (task fc577002)
+        await prisma.client.update({ where: { id: fx.clientId }, data: { name: 'Indelible (internal)' } });
+        as(dox());
+        const named = await json(await patchProject(call({ target_date: '2026-12-14T12:00:00.000Z', date_source: PLAN }, 'PATCH', { 'x-dox-project': own }), idp(own)));
+        expect(named.status, JSON.stringify(named.body)).toBe(200);
+        expect((await prisma.project.findUniqueOrThrow({ where: { id: own } })).target_date?.toISOString().slice(0, 10)).toBe('2026-12-14');
       } finally {
         await prisma.client.update({ where: { id: fx.clientId }, data: { name: ownName } });
       }

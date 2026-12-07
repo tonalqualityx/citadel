@@ -4,6 +4,7 @@ import {
   DOX_PROJECT_HEADER,
   checkCreateTags,
   doxFiledForMike,
+  doxOwnUnstartedTask,
   doxProjectOf,
   guardDoxComment,
   guardDoxProjectCreate,
@@ -103,6 +104,42 @@ describe('Dox guard: pure checks', () => {
       expect(status(() => checkCreateTags([bad])), bad).toEqual({ status: 403, code: 'dox_tag_closed' });
     }
     expect(status(() => checkCreateTags(['repo:a', 'repo:b']))).toEqual({ status: 403, code: 'dox_tag_closed' });
+  });
+  it('created tasks may carry the spec, build and final-step marks his setup tools send (task fc577002)', () => {
+    expect(checkCreateTags(['from-dox', 'architecture-spec', 'tier:standard', `setup:${CARD}`])).toEqual(['from-dox', 'architecture-spec', 'tier:standard', `setup:${CARD}`]);
+    expect(checkCreateTags(['from-dox', 'software-build'])).toEqual(['from-dox', 'software-build']);
+    expect(checkCreateTags(['from-dox', 'finalize-step', `setup:${CARD}`])).toEqual(['from-dox', 'finalize-step', `setup:${CARD}`]);
+    for (const bad of ['Architecture-Spec', 'software-builds', 'finalize', 'no-architecture-spec', 'review-card']) {
+      expect(status(() => checkCreateTags(['from-dox', bad])), bad).toEqual({ status: 403, code: 'dox_tag_closed' });
+    }
+  });
+  it('his own text: only a from-dox task he filed, in a project, not started or blocked', () => {
+    const own = { created_by_id: DOX_USER_ID, tags: ['from-dox'], project_id: P, status: 'not_started' };
+    expect(doxOwnUnstartedTask(own)).toBe(true);
+    expect(doxOwnUnstartedTask({ ...own, status: 'blocked' })).toBe(true);
+    for (const t of [
+      { ...own, created_by_id: MIKE_USER_ID },
+      { ...own, created_by_id: null },
+      { ...own, tags: [] },
+      { ...own, project_id: null },
+      { ...own, status: 'in_progress' },
+      { ...own, status: 'review' },
+      { ...own, status: 'triage' },
+      { ...own, status: 'done' },
+    ]) {
+      expect(doxOwnUnstartedTask(t), JSON.stringify(t)).toBe(false);
+    }
+  });
+  it('a description or checklist edit: his own unstarted task passes the field check; anyone else\'s task, or a started one, is refused before the binding', async () => {
+    const dox = { lane: 'dox' };
+    const own = { status: 'not_started', project_id: P, tags: ['from-dox'], created_by_id: DOX_USER_ID };
+    for (const body of [{ description: 'x' }, { requirements: [] }]) {
+      for (const head of [{ ...own, created_by_id: MIKE_USER_ID }, { ...own, status: 'in_progress' }, { ...own, tags: [] }]) {
+        await expect(guardDoxTaskPatch(dox, hdr(P), body, head), JSON.stringify([body, head])).rejects.toMatchObject({ statusCode: 403, code: 'dox_field_closed' });
+      }
+      await expect(guardDoxTaskPatch(dox, hdr(P), body, { ...own, client_visible: true, requested_by_contact_id: CARD }), JSON.stringify(body)).rejects.toMatchObject({ statusCode: 403 });
+    }
+    await expect(guardDoxTaskPatch(dox, hdr(P), { title: 'x' }, own)).rejects.toMatchObject({ statusCode: 403, code: 'dox_field_closed' });
   });
   it('a task Dox filed for Mike closes with the status alone, no project in play needed; nobody else\'s task does', async () => {
     const dox = { lane: 'dox' };

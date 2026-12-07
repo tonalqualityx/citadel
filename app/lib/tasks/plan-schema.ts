@@ -137,11 +137,15 @@ export type DateSource = z.infer<typeof projectDateSourceSchema>;
 export const DATE_SOURCE_MESSAGE = "Give the source for the date (the deal, the SOW, a client email, or Mike's words).";
 export const PLAN_SOURCE_MESSAGE =
   "A date from the plan is for an internal project only. A client project's date needs the deal, the SOW, a client email, or Mike's words.";
-/** Indelible's own client: a project of it is internal whatever its stored type (the same test Dox's sweep uses, cadence.is_internal). */
+/**
+ * Indelible's own clients: a project of one is internal whatever its stored type (the same test Dox's sweep uses, cadence.is_internal). A client
+ * name that starts with the word Indelible: "Indelible" and "Indelible (internal)" both (task fc577002; the priority pool reads it the same way).
+ */
 export const INTERNAL_CLIENT_NAME = 'indelible';
+const INTERNAL_CLIENT_RE = /^indelible\b/i;
 /** An internal project: type internal, or a project of Indelible itself. */
 export function isInternalProject(p: { type?: string | null; client_name?: string | null }): boolean {
-  return p.type === 'internal' || (p.client_name ?? '').trim().toLowerCase() === INTERNAL_CLIENT_NAME;
+  return p.type === 'internal' || INTERNAL_CLIENT_RE.test((p.client_name ?? '').trim());
 }
 /** True unless the source is the plan and the project is not internal. */
 export function planSourceFits(source: Pick<DateSource, 'kind'> | undefined | null, project: { type?: string | null; client_name?: string | null }): boolean {
