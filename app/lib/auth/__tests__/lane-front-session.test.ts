@@ -51,6 +51,7 @@ const COMMENT = '/api/tasks/7f1c/comments';
 const QUESTIONS = '/api/tasks/7f1c/questions';
 const ANSWER = '/api/tasks/7f1c/questions/9a/answer';
 const POOL = '/api/quest-board/pool';
+const DOCS = '/api/docs';
 
 const DENIED: [string, string][] = [
   // every other way to move a card or a task
@@ -102,6 +103,12 @@ const DENIED: [string, string][] = [
   ['POST', '/api/quest-board/today'],
   ['PUT', '/api/quest-board/items/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
   ['GET', '/api/quest-board/items/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11/act'],
+  // API docs: read only (task 5f3f6eab); never write, and never a path below it
+  ['POST', DOCS],
+  ['PUT', DOCS],
+  ['PATCH', DOCS],
+  ['DELETE', DOCS],
+  ['GET', '/api/docs/extra'],
 ];
 
 describe('lane front-session', () => {
@@ -114,7 +121,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly twenty-one routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines and the five priority run routes', () => {
+  it('holds exactly twenty-two routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes and the API docs read', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -139,6 +146,8 @@ describe('lane front-session', () => {
       'PATCH /api/priority/runs/:id',
       'GET /api/priority/today',
       'GET /api/priority/rank',
+      // API docs, read only (task 5f3f6eab): the front session checks a route before a call it has not made
+      'GET /api/docs',
     ]);
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);
@@ -189,6 +198,17 @@ describe('lane front-session', () => {
     request(`GET ${POOL}`);
     const auth = await requireAuth();
     expect(auth.lane).toBe('front-session');
+    expect(createViolation).not.toHaveBeenCalled();
+  });
+
+  it('an enforced front-session key reads the API docs (task 5f3f6eab), with or without a group', async () => {
+    expect(laneAllows('front-session', 'GET', DOCS)).toBe(true);
+    expect(laneAllows('front-session', 'GET', `${DOCS}?group=tasks`)).toBe(true);
+    findKey.mockResolvedValue(key(['lane:front-session', 'scope-mode:enforce']));
+    request(`GET ${DOCS}`);
+    const auth = await requireAuth();
+    expect(auth.lane).toBe('front-session');
+    expect(auth.laneEnforced).toBe(true);
     expect(createViolation).not.toHaveBeenCalled();
   });
 
