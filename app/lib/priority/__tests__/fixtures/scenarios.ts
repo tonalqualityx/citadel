@@ -201,7 +201,8 @@ export const SCENARIOS: Scenario[] = [
     items: [
       item(2, 'A', { title: 'Review the MN Title report and decide what to quote', client_id: 'nerdherd', minutes: 20, due: { at: '2026-12-08T22:00:00.000Z', outside: true, source: 'Kue' }, facts: { client_name: 'Nerd Herd' } }),
       item(2, 'B', { title: 'Rotate the admin Citadel token', tags: ['security'], created_at: '2026-10-22T15:00:00.000Z', minutes: 10, facts: INTERNAL }),
-      item(2, 'C', { title: 'Hosting recovery emails: send or drop each', minutes: 30, facts: INTERNAL }),
+      // C: sums owed since the September hosting billing audit (Dox, 2026-12-07: unpaid 14 days or more ranks at proactive_paid).
+      item(2, 'C', { title: 'Hosting recovery emails: send or drop each', minutes: 30, facts: { ...INTERNAL, owed_since: '2026-09-10T16:00:00.000Z' } }),
       item(2, 'D', { title: 'Nudge Dan for the vcdp.org DNS records', client_id: 'vcdp', project_id: 'p-vcdp', minutes: 5, facts: { client_name: 'VCDP' } }),
       item(2, 'E', { title: 'Add a spam check to the Lifeline contact form', client_id: 'lifeline', site_id: 'lifeline-site', tags: ['security'], created_at: '2026-09-15T15:00:00.000Z', minutes: 10, facts: { client_name: 'Lifeline' } }),
       item(2, 'F', { title: 'Herba Pumps checkout has thrown an error since 6am', client_id: 'herba', site_id: 'herba-site', person: staff('sabeen', 'Sabeen'), waiting_since: '2026-12-07T13:30:00.000Z', created_at: '2026-12-07T13:30:00.000Z', minutes: 30, facts: { client_name: 'Herba Pumps' } }),
@@ -258,11 +259,6 @@ export const SCENARIOS: Scenario[] = [
     calendar: calendar({ events: [event('s4-leave', 'Leave for an appointment', '2026-12-10T20:00:00.000Z', '2026-12-10T21:00:00.000Z', false)] }),
     upcoming_meeting_emails: [],
     expected: [['A'], ['E'], ['B'], ['H'], ['C'], ['F'], ['D'], ['G']],
-    pending: {
-      question:
-        'Mike puts B (Riley\'s form, due inside 48 hours) before H (Lifeline\'s two spam submissions, raised by the client today). The spec places proactive work a client raised at client_waiting (rung 10), above admin_48h (rung 12), so H ranks first. Recommendation: a client_raised rung just under admin_48h ("climbs the ladder a bit").',
-      ladder: [['A'], ['E'], ['H'], ['B'], ['C'], ['F'], ['D'], ['G']],
-    },
   },
   {
     id: 5,
@@ -286,6 +282,11 @@ export const SCENARIOS: Scenario[] = [
     calendar: calendar({ events: [event('s5-meeting', 'Call with a prospect', '2026-12-14T18:00:00.000Z', '2026-12-14T19:00:00.000Z', true)] }),
     upcoming_meeting_emails: [],
     expected: [['H'], ['D'], ['C'], ['B'], ['A'], ['E'], ['G'], ['F']],
+    pending: {
+      question:
+        'Mike puts G (approve the note about a declined hosting renewal) seventh, above F (write up the new Citadel idea, internal): "The declined payment SHOULD go here". Spec 7.2 puts a declined payment owed under 14 days at money_owed (rung 25), below internal_other, so F ranks first. Recommendation: money_owed holds only a failed autopay whose own retries still run (the 7.1 wording); a declined renewal or unpaid hosting that a person must chase ranks at proactive_paid at any age.',
+      ladder: [['H'], ['D'], ['C'], ['B'], ['A'], ['E'], ['F'], ['G']],
+    },
   },
   {
     id: 6,
@@ -419,11 +420,6 @@ export const SCENARIOS: Scenario[] = [
     }),
     upcoming_meeting_emails: ['lead10@example.com'],
     expected: [['INBOX'], ['C'], ['B'], ['H'], ['F'], ['G'], ['E']],
-    pending: {
-      question:
-        'Mike puts E (check on two failed autopays) last, after G (the Saiph founders, long_bet). Scenario 2 needs a hosting payment recovery at proactive_paid (rung 18) or higher, so no single rung for money chasing satisfies both. Recommendation: a failed autopay with no client named and no amount stays at proactive_paid (Mike likely ranked it last because his Stripe retries run on their own); or tell us the rule that separates it from scenario 2\'s recovery.',
-      ladder: [['INBOX'], ['C'], ['B'], ['H'], ['E'], ['F'], ['G']],
-    },
     absent: { A: 'The inbox is not a pool item: the day makes it on the first day back (spec 8.7); it is the INBOX label.', D: 'The booked call is on Wednesday; the pool makes prep items only for meetings today (spec 5), and Mike: "doesn\'t really have any work that must be done today".' },
   },
 ];

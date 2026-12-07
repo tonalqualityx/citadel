@@ -58,6 +58,25 @@ describe('alert emails are not a client waiting', () => {
   });
 });
 
+describe('the two rungs Dox set on 2026-12-07 (scenarios 4 and 10)', () => {
+  it('proactive work the client has now raised is client_raised, not client_waiting (scenario 4)', () => {
+    const i = item(83, 'A', { ref: 'thread:s83-a', source: 'thread', title: 'Reply to Lifeline: spam came through the form', client_id: 'lifeline', minutes: 10, tags: ['client-raised'], person: { key: 'contact:l', name: 'Lifeline', type: 'contact' }, facts: { client_name: 'Lifeline' } });
+    expect(classifyItem(i, ctx).rung).toBe('client_raised');
+    const owed = item(83, 'B', { ref: 'thread:s83-b', source: 'thread', title: 'Reply to Lifeline: the new hours', client_id: 'lifeline', minutes: 10, person: { key: 'contact:l', name: 'Lifeline', type: 'contact' }, facts: { client_name: 'Lifeline' } });
+    expect(classifyItem(owed, ctx).rung).toBe('client_waiting');
+  });
+
+  it('small money owed under 14 days is money_owed; at 14 days or more it is proactive_paid (spec 7.4)', () => {
+    const fresh = item(83, 'C', { title: 'Check on the two failed autopays', created_at: '2026-12-13T15:00:00.000Z', minutes: 15, facts: { internal: true } });
+    expect(classifyItem(fresh, ctx).rung).toBe('money_owed');
+    const old = item(83, 'D', { title: 'Check on the two failed autopays', created_at: '2026-12-13T15:00:00.000Z', minutes: 15, facts: { internal: true, owed_since: '2026-12-01T14:00:00.000Z' } });
+    expect(classifyItem(old, ctx).rung).toBe('proactive_paid');
+    const tagged = item(83, 'E', { title: 'Hosting for the bakery', created_at: '2026-11-01T15:00:00.000Z', minutes: 10, tags: ['priority:money-owed'], facts: { internal: true } });
+    expect(classifyItem(tagged, ctx).rung).toBe('proactive_paid');
+    expect(classifyItem({ ...tagged, created_at: '2026-12-10T15:00:00.000Z' }, ctx).rung).toBe('money_owed');
+  });
+});
+
 describe('isCrisis', () => {
   it('a site-down tag is a crisis at any age', () => {
     expect(isCrisis({ title: 'Check the site', tags: ['site-down'], age_days: 40 })).toBe(true);

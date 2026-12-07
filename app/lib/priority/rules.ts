@@ -2,14 +2,15 @@
  * The ladder, version 2, and every number the ranking and the day decide by (project 76f2a754; spec
  * ~/Documents/projects/priority-rework/spec.md, sections 7 and 8; task 6f6fe575). Model version 2 is the DRAFT MODEL
  * version 1 comment on the home card fcffaa0a, plus fixes 1 to 6 and the six gaps of its MODEL TEST comment, plus interview
- * questions 23 and 24. The ten scenarios on that card are the acceptance test (`__tests__/fixtures/scenarios.ts`).
+ * questions 23 and 24, plus the two rungs Dox set on 2026-12-07 for scenarios 4 and 10 (`client_raised`, `money_owed`;
+ * ruleset v2.1). The ten scenarios on that card are the acceptance test (`__tests__/fixtures/scenarios.ts`).
  *
  * Change a rung's place only through Dox (spec 7.7). Bump `RULESET` whenever the ladder or a number here changes, so
  * stored runs say which rules built them.
  */
 import type { RungId } from './types';
 
-export const RULESET = 'v2';
+export const RULESET = 'v2.1';
 
 export interface Rung {
   id: RungId;
@@ -31,6 +32,7 @@ export const RUNGS: readonly Rung[] = [
   { id: 'client_waiting', what: 'a client or partner waiting on an answer' },
   { id: 'quote_new', what: 'new paid work to quote' },
   { id: 'admin_48h', what: 'admin inside 48 hours of an outside deadline' },
+  { id: 'client_raised', what: 'proactive work the client has now raised' },
   { id: 'finish_free', what: 'a project step with no money at the finish' },
   { id: 'internal_clears', what: 'internal work that clears a current client project' },
   { id: 'admin_due', what: 'admin with an outside deadline before the next admin day' },
@@ -42,6 +44,7 @@ export const RUNGS: readonly Rung[] = [
   { id: 'proactive_free', what: 'proactive work with no money' },
   { id: 'internal_other', what: 'other internal work' },
   { id: 'long_bet', what: 'long bets and other ventures' },
+  { id: 'money_owed', what: 'small money owed for under 14 days' },
   { id: 'clutter', what: 'old low-value items that only need clearing' },
 ];
 
@@ -106,6 +109,8 @@ export const UPKEEP_RE = /\b(re-?enable|disabled) (the )?(disabled )?updates?\b|
 export const FOLLOW_UP_RE = /\b(follow[ -]?up|nudge|chase|has not (answered|replied)|hasn't (answered|replied))\b/i;
 /** A crisis read only from a title (no tag, no incident) counts while the item is this many days old or newer. */
 export const CRISIS_TITLE_FRESH_DAYS = 14;
+/** Proactive work the client has now raised (spec 7.2, client_raised): a client's message about a problem we already held. */
+export const CLIENT_RAISED_TAG = 'client-raised';
 export const MONEY_CHASE_RE = /\b(unpaid|overdue|declined|autopays?|recovery|collect|chase)\b|\bpayments? failed\b/i;
 export const FAILED_AGENT_TAGS: readonly string[] = ['retry-cap', 'access-failure', 'outside-failure', 'ci-failure'];
 export const DEEP_WORK_TAG = 'deep-work';
@@ -123,6 +128,13 @@ export const SMALL_ASK_SECOND_LIFT_DAYS = 5;
 export const SECURITY_LIFT_DAYS = 3;
 /** A stalled finishing step sorts first inside its rung once it has sat this many business days (spec 7.6). */
 export const STALLED_BUSINESS_DAYS = 10;
+/**
+ * Small money owed (spec 7.4; Dox, 2026-12-07, scenarios 2 and 10): unpaid fewer than this many calendar days it sits at
+ * `money_owed`, just under the long bets, while a failed autopay's own retries run; at this many days or more it ranks at
+ * `proactive_paid`. Counted from the item's `owed_since` fact, else its `created_at`. The money chasing Triage card 7c18c1b2
+ * may tune it.
+ */
+export const MONEY_OWED_LIFT_DAYS = 14;
 /** An item still this many calendar days or more, whose rung would be proactive_free or internal_other, is clutter. */
 export const CLUTTER_DAYS = 60;
 

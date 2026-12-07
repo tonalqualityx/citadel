@@ -18,6 +18,8 @@ import {
   UPKEEP_RE,
   FINISH_STEP_TAGS,
   CLUTTER_DAYS,
+  CLIENT_RAISED_TAG,
+  MONEY_OWED_LIFT_DAYS,
   CRISIS_TITLE_FRESH_DAYS,
   FOLLOW_UP_RE,
   EASY_ABUSE_SERVICES_RE,
@@ -185,8 +187,26 @@ function isClientAsked(item: PoolItem): boolean {
   const src = fact(item, 'task_source');
   if (src === 'email' || src === 'portal') return true;
   if (fact(item, 'requested_by_contact') === true) return true;
-  if (item.person && item.person.type === 'contact') return true;
-  return tagSet(item).has('client-raised');
+  return !!item.person && item.person.type === 'contact';
+}
+
+/** Proactive work the client has now raised (spec 7.2, client_raised): it climbs "a bit", never up to client_waiting. */
+function isClientRaised(item: PoolItem): boolean {
+  return tagSet(item).has(CLIENT_RAISED_TAG);
+}
+
+/** Calendar days a sum has been owed: from the `owed_since` fact, else from when the item was made (spec 7.2, money_owed). */
+export function owedDays(item: PoolItem, now: Date): number {
+  const owed = typeof item.facts.owed_since === 'string' ? Date.parse(item.facts.owed_since) : NaN;
+  const since = Number.isFinite(owed) ? owed : Date.parse(item.created_at);
+  return Number.isFinite(since) ? Math.max(0, Math.floor((now.getTime() - since) / DAY_MS)) : 0;
+}
+
+/** Small money owed (spec 7.4): under 14 days unpaid it is `money_owed`; at 14 days or more it ranks at `proactive_paid`. */
+function moneyOwed(item: PoolItem, now: Date, via: string): Classification {
+  const days = owedDays(item, now);
+  if (days >= MONEY_OWED_LIFT_DAYS) return { rung: 'proactive_paid', reason: `money owed ${days} days (${via})` };
+  return { rung: 'money_owed', reason: `money owed under ${MONEY_OWED_LIFT_DAYS} days (${via})` };
 }
 
 /** Spec 7.2: a staff member or client contact's open task is blocked by this item, or their question waits on him. */
@@ -231,6 +251,7 @@ export function itemStillDays(item: PoolItem, now: Date): number {
  */
 export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classification {
   const override = overrideRung(item.tags);
+  if (override === 'money_owed') return moneyOwed(item, ctx.now, 'tag priority:money-owed');
   if (override) return { rung: override, reason: `tag priority:${override.replace(/_/g, '-')}` };
 
   const internal = isInternalItem(item);
@@ -279,6 +300,7 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
 
   // A quote ask is new paid work even when the client wrote it (spec 7.2, quote_new); any other ask of theirs waits on an answer.
   if ((!internal || isLeadAsk(item)) && (QUOTE_RE.test(t) || isLeadAsk(item))) return { rung: 'quote_new', reason: 'new paid work to quote' };
+  if (!internal && isClientRaised(item)) return { rung: 'client_raised', reason: 'proactive work the client has now raised' };
   if (!internal && isClientAsked(item)) return { rung: 'client_waiting', reason: 'a client or partner waiting' };
 
   if (atFinish(project) && project!.money.basis === 'none' && !internal) return { rung: 'finish_free', reason: 'a project step with no money at the finish' };
@@ -290,7 +312,7 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
   const tags = tagSet(item);
   if (FAILED_AGENT_TAGS.some((f) => tags.has(f))) return { rung: 'failed_agent', reason: 'a failed agent run' };
 
-  if (MONEY_CHASE_RE.test(t)) return { rung: 'proactive_paid', reason: 'money owed to chase' };
+  if (MONEY_CHASE_RE.test(t) || fact(item, 'owed_since') !== null) return moneyOwed(item, ctx.now, 'money owed to chase');
 
   let rung: RungId;
   let reason: string;

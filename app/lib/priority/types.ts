@@ -138,6 +138,7 @@ export type RungId =
   | 'client_waiting'
   | 'quote_new'
   | 'admin_48h'
+  | 'client_raised'
   | 'finish_free'
   | 'internal_clears'
   | 'admin_due'
@@ -149,6 +150,7 @@ export type RungId =
   | 'proactive_free'
   | 'internal_other'
   | 'long_bet'
+  | 'money_owed'
   | 'clutter';
 
 export type TierValue = 1 | 2 | 3;

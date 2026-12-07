@@ -8,6 +8,7 @@ import { prisma } from '@/lib/db/prisma';
 import { SCRATCH } from '@/lib/engine/__tests__/seed';
 import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { buildRun, findMorningRun, toRunDto } from '../run';
+import { RULESET } from '../rules';
 
 const made: string[] = [];
 
@@ -23,7 +24,7 @@ describe.skipIf(!SCRATCH)('priority runs (real database)', () => {
     const row = await buildRun(prisma, MIKE_USER_ID, 'morning', now);
     made.push(row.id);
     const dto = toRunDto(row);
-    expect(dto.ruleset).toBe('v2');
+    expect(dto.ruleset).toBe(RULESET);
     expect(Array.isArray(dto.units)).toBe(true);
     for (const g of dto.groups) expect(['now', 'today', 'quick', 'new']).toContain(g.key);
     expect(dto.groups.flatMap((g) => g.unit_keys).every((k) => dto.units.some((u) => u.line.unit_key === k))).toBe(true);
