@@ -51,7 +51,7 @@ const card = {
   finished: { at: 'ISO-8601', outcome: 'string', finisher_id: 'uuid|null' },
   group: 'now|today|quick|new|null (the morning run group that placed it; priority-rework spec 3.3)',
   unit_key: 'string|null (the run unit it stands for)',
-  source: { task_id: 'uuid|null', question_id: 'uuid|null', question_version: 'string|null (send back as version with an answer)', task_status: 'string|null', review_of_task_id: 'uuid|null' },
+  source: { task_id: 'uuid|null', question_id: 'uuid|null', question_version: 'string|null (send back as version with an answer)', question_project_id: 'uuid|null (a project question: answer at /api/projects/:id/questions/:qid/answer)', task_status: 'string|null', review_of_task_id: 'uuid|null' },
   question: '{ state, what_it_is: string|null, options: [{ id, label, consequence: string|null, recommended: boolean }], recommend_why: string|null }|null (question cards only)',
   email: '{ from, subject, messages: [{ from, gist: string|null, received_at }], bast_read: string|null, suggested_answer: string|null, draft_text: string|null }|null (email cards only)',
 };

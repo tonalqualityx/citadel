@@ -80,8 +80,16 @@ export interface QuestCard {
   /**
    * review_of_task_id: the work a review card is about, so Send it back comments there (spec 3.17); null when not a review.
    * question_version: the question's version as the board read it, sent back with an answer tap (task 747b5073); null on other cards.
+   * question_project_id: on a project question (no task), the project it belongs to, where an answer tap posts (task 8a62999e); null otherwise.
    */
-  source: { task_id: string | null; question_id: string | null; question_version: string | null; task_status: string | null; review_of_task_id: string | null };
+  source: {
+    task_id: string | null;
+    question_id: string | null;
+    question_version: string | null;
+    question_project_id: string | null;
+    task_status: string | null;
+    review_of_task_id: string | null;
+  };
   /** A question card's explanation (task c7bf76df): what it is, each option with what it leads to, the recommended one; null on other cards. */
   question: QuestQuestionDetail | null;
   /** An email card's own details (task c7bf76df): who wrote, the subject, recent messages, Bast's read and draft; null on other cards. */

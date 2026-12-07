@@ -53,6 +53,7 @@ export const ITEM_INCLUDE = {
       recommended_option_id: true,
       recommend_why: true,
       updated_at: true,
+      project_id: true,
       task: { select: TASK_SELECT },
       project: { select: { id: true, name: true, client: { select: { id: true, name: true } } } },
     },
@@ -237,6 +238,8 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
       question_id: item.question_id,
       // The question's version as this board read it (task 747b5073): an answer tap sends it, and a question changed since answers 409.
       question_version: item.question ? item.question.updated_at.toISOString() : null,
+      // A project question has no task (task 8a62999e): its project id tells an answer tap where to post.
+      question_project_id: item.question && !item.question.task ? item.question.project_id ?? null : null,
       task_status: ctx.task?.status ?? null,
       review_of_task_id: item.review_of_task_id ?? null,
     },

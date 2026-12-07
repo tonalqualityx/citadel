@@ -167,7 +167,16 @@ export function useQuestController() {
           return;
         }
         case 'answer': {
-          if (!taskId || !questionId) {
+          // A card question answers on its task; a project question has no task and answers on its project (task 8a62999e).
+          const projectId = card.source.question_project_id;
+          const answerPath = questionId
+            ? taskId
+              ? `/tasks/${taskId}/questions/${questionId}/answer`
+              : projectId
+                ? `/projects/${projectId}/questions/${questionId}/answer`
+                : null
+            : null;
+          if (!answerPath) {
             await finish(card, 'answered');
             return;
           }
@@ -183,7 +192,7 @@ export function useQuestController() {
           }
           const body: QuestionAnswerBody = action.option_id ? { option_id: action.option_id, version } : { text: text ?? '', version };
           try {
-            await apiClient.post(`/tasks/${taskId}/questions/${questionId}/answer`, body);
+            await apiClient.post(answerPath, body);
           } catch (e) {
             if (e instanceof Error && e.message === QUESTION_CHANGED_MESSAGE) {
               await questionChanged();

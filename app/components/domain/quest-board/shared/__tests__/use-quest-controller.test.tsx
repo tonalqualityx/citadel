@@ -42,7 +42,7 @@ function card(over: Partial<QuestCard> = {}): QuestCard {
     size_words: 'About 15 minutes', client: null, project: null, site: null,
     picture: { kind: 'icon', url: null, url_dark: null, icon: 'Building2', tint: '--quest-tint-0', alt: '' },
     links: [], actions: [], emergency: null, talk_requested: false, send: null, due: null, finished: null, group: null, unit_key: null,
-    source: { task_id: 't1', question_id: null, question_version: null, task_status: 'in_progress', review_of_task_id: null }, question: null, email: null,
+    source: { task_id: 't1', question_id: null, question_version: null, question_project_id: null, task_status: 'in_progress', review_of_task_id: null }, question: null, email: null,
     ...over,
   };
 }
@@ -112,7 +112,7 @@ describe('useQuestController', () => {
 
   it('asks for words before sending work back, then comments on the work under review', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
-    const c = card({ ask_kind: 'review', source: { task_id: 't1', question_id: null, question_version: null, task_status: 'review', review_of_task_id: 'work-9' } });
+    const c = card({ ask_kind: 'review', source: { task_id: 't1', question_id: null, question_version: null, question_project_id: null, task_status: 'review', review_of_task_id: 'work-9' } });
     const { result } = renderHook(() => useQuestController());
     await act(() => result.current.run(c, { id: 'reject', label: 'Send it back', needs_text: true }));
     expect(result.current.textAsk?.action.id).toBe('reject');
@@ -124,7 +124,7 @@ describe('useQuestController', () => {
 
   const VERSION = '2026-12-07T15:02:11.123Z';
   const decide = (version: string | null = VERSION) =>
-    card({ ask_kind: 'decide', source: { task_id: 't1', question_id: 'q1', question_version: version, task_status: 'in_progress', review_of_task_id: null } });
+    card({ ask_kind: 'decide', source: { task_id: 't1', question_id: 'q1', question_version: version, question_project_id: null, task_status: 'in_progress', review_of_task_id: null } });
 
   it('answers a question by its option with the version the board read, then finishes it answered', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
@@ -144,6 +144,19 @@ describe('useQuestController', () => {
     expect(bodies).toHaveLength(2);
     for (const b of bodies) expect(questionAnswerSchema.safeParse(b).success).toBe(true);
     expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('posts a project question tap (no task) to its project answer endpoint with the version (task 8a62999e)', async () => {
+    mocks.act.mockResolvedValue({ board_cleared: false });
+    const pq = card({
+      ref_key: 'question:q9', ask_kind: 'decide',
+      source: { task_id: null, question_id: 'q9', question_version: VERSION, question_project_id: 'p1', task_status: null, review_of_task_id: null },
+    });
+    const { result } = renderHook(() => useQuestController());
+    await act(() => result.current.run(pq, { id: 'answer', label: 'From the printer', option_id: 'printer' }));
+    expect(mocks.post).toHaveBeenCalledWith('/projects/p1/questions/q9/answer', { option_id: 'printer', version: VERSION });
+    expect(questionAnswerSchema.safeParse(mocks.post.mock.calls[0][1]).success).toBe(true);
+    expect(mocks.act).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'answered' }));
   });
 
   it('says plainly when the question changed since the board loaded, reads the board again and leaves the card open', async () => {
@@ -186,7 +199,7 @@ describe('useQuestController', () => {
 
   it('opens the card own chat for Talk it through on a Triage card', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
-    const t = card({ source: { task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', question_id: null, question_version: null, task_status: 'triage', review_of_task_id: null } });
+    const t = card({ source: { task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', question_id: null, question_version: null, question_project_id: null, task_status: 'triage', review_of_task_id: null } });
     const { result } = renderHook(() => useQuestController());
     await act(() => result.current.run(t, { id: 'talk', label: 'Talk it through' }));
     expect(mocks.talkAbout).toHaveBeenCalledWith(expect.objectContaining({ task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', own_conversation: true }));

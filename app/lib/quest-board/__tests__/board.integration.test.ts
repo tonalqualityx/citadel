@@ -104,6 +104,7 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     const qRow = await prisma.taskQuestion.findUniqueOrThrow({ where: { id: questionId }, select: { updated_at: true } });
     expect(q.source.question_version).toBe(qRow.updated_at.toISOString());
     expect(a.source.question_version).toBeNull();
+    expect(q.source.question_project_id).toBeNull(); // a card question answers on its task
     const day = await prisma.questBoardDay.findFirstOrThrow({ where: { owner_user_id: MIKE_USER_ID, date: new Date('2027-01-14T00:00:00Z') } });
     expect(day.set_by).toBe('front-session');
     const ev = await prisma.questBoardEvent.findFirstOrThrow({ where: { day_id: day.id, action: 'set' } });

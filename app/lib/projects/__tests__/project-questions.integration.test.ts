@@ -22,6 +22,11 @@ import { GET as listAll } from '@/app/api/questions/route';
 import { buildProjectSnapshot } from '@/lib/engagement/snapshot';
 import { loadProjectCommunication } from '@/lib/projects/communication';
 import { chatLane, dox, idParams, makeFixture, mikeSession, type Fx } from '@/lib/dox/__tests__/fixture';
+import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
+import { readBoard } from '@/lib/quest-board/board';
+import { addItem } from '@/lib/quest-board/service';
+import type { QuestBoardResponse } from '@/lib/quest-board/types';
+import type { QuestionAnswerBody } from '@/lib/tasks/question-context';
 
 const authMock = requireAuth as Mock;
 const as = (a: AuthPayload) => authMock.mockResolvedValue(a);
@@ -248,5 +253,35 @@ describe.skipIf(!SCRATCH)('project questions (real database)', () => {
     }
     const over = await json(await askProjectQ(call({ ...CONTEXT, question: 'Is an eleventh question allowed here?' }), idParams(P)));
     expect([over.status, over.body.code]).toEqual([409, 'too_many_open']);
+  });
+  it('a tap on a Quest Board answer button records the answer to a project question (task 8a62999e)', async () => {
+    const BOARD_DAY = new Date('2027-04-13T15:00:00Z'); // a scratch day on Mike's board, 11:00 New York
+    const P = await fx.mkProject('Board tap', { status: 'in_progress' });
+    const q = await prisma.taskQuestion.create({
+      data: {
+        project_id: P, position: 0, question: 'Do orders ship from our stock or from the printer?', ...CONTEXT, asked_by_user_id: MIKE_USER_ID,
+        options: [{ id: 'stock', label: 'From our stock' }, { id: 'printer', label: 'Straight from the printer' }], recommended_option_id: 'printer',
+      },
+    });
+    try {
+      await addItem(prisma, { ownerId: MIKE_USER_ID, actor: 'mike', lane: null, setBy: 'mike' }, { ref: `question:${q.id}`, ask_kind: 'decide' }, BOARD_DAY);
+      const b = (await readBoard(prisma, MIKE_USER_ID, BOARD_DAY)) as QuestBoardResponse;
+      const c = b.items.find((i) => i.ref_key === `question:${q.id}`)!;
+      // The card has no task, so it carries the project the answer posts to.
+      expect(c.source).toMatchObject({ task_id: null, question_id: q.id, question_project_id: P, question_version: q.updated_at.toISOString() });
+      const tap = c.actions.find((a) => a.id === 'answer' && a.option_id === 'printer')!;
+      expect(tap).toBeTruthy();
+      // The body and address the board's controller posts for that tap (use-quest-controller.ts, case 'answer').
+      const body: QuestionAnswerBody = { option_id: tap.option_id!, version: c.source.question_version! };
+      as(mikeSession());
+      const res = await json(await answerProjectQ(call(body), qp(c.source.question_project_id!, c.source.question_id!)));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const row = await prisma.taskQuestion.findUniqueOrThrow({ where: { id: q.id } });
+      expect(row).toMatchObject({ state: 'answered', answer_option_id: 'printer', answered_by_id: MIKE_USER_ID });
+      // A second tap from the same, now stale, card is refused as changed.
+      expect((await answerProjectQ(call(body), qp(P, q.id))).status).toBe(409);
+    } finally {
+      await prisma.questBoardDay.deleteMany({ where: { owner_user_id: MIKE_USER_ID, date: new Date('2027-04-13T00:00:00Z') } });
+    }
   });
 });
