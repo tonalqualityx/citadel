@@ -4,9 +4,10 @@ import { useCallback, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api/client';
 import { useAuth } from '@/lib/hooks/use-auth';
 import { postHomeSend } from '@/lib/hooks/use-home';
-import { useQuestAct, useQuestPick } from '@/lib/hooks/use-quest-board';
+import { useQuestAct, useQuestBoardRefresh, useQuestPick } from '@/lib/hooks/use-quest-board';
 import { showToast } from '@/lib/hooks/use-toast';
 import { QUEST_SCREEN_COPY } from '@/lib/quest-board/copy';
+import { QUESTION_CHANGED_MESSAGE, type QuestionAnswerBody } from '@/lib/tasks/question-context';
 import type { QuestFlourishEntry } from '@/lib/quest-board/pool/format';
 import type { FinishOutcome, QuestAction, QuestCard } from '@/lib/quest-board/types';
 import { useBastChatShell } from '@/components/domain/bast-chat/BastChatProvider';
@@ -56,6 +57,7 @@ async function readTask(id: string): Promise<TaskLite | null> {
 export function useQuestController() {
   const act = useQuestAct();
   const pick = useQuestPick();
+  const refreshBoard = useQuestBoardRefresh();
   const { user } = useAuth();
   const shell = useBastChatShell();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -122,6 +124,16 @@ export function useQuestController() {
     [userId],
   );
 
+  /** The question changed after the board read it: say so plainly and read the board again; the card stays open. */
+  const questionChanged = useCallback(async () => {
+    showToast.error(C.toast.questionChanged);
+    try {
+      await refreshBoard();
+    } catch {
+      // the poll reads it again shortly
+    }
+  }, [refreshBoard]);
+
   const doRun = useCallback(
     async (card: QuestCard, action: QuestAction, text?: string) => {
       const taskId = card.source.task_id;
@@ -163,8 +175,22 @@ export function useQuestController() {
             setTextAsk({ card, action });
             return;
           }
-          const body = action.option_id ? { option_id: action.option_id } : { text: text ?? '' };
-          await apiClient.post(`/tasks/${taskId}/questions/${questionId}/answer`, body);
+          const version = card.source.question_version;
+          if (!version) {
+            // A board read before cards carried the version: read it again so the next tap has one.
+            await questionChanged();
+            return;
+          }
+          const body: QuestionAnswerBody = action.option_id ? { option_id: action.option_id, version } : { text: text ?? '', version };
+          try {
+            await apiClient.post(`/tasks/${taskId}/questions/${questionId}/answer`, body);
+          } catch (e) {
+            if (e instanceof Error && e.message === QUESTION_CHANGED_MESSAGE) {
+              await questionChanged();
+              return;
+            }
+            throw e;
+          }
           await finish(card, 'answered');
           return;
         }
@@ -209,7 +235,7 @@ export function useQuestController() {
           return;
       }
     },
-    [boardAct, closeOwnTask, finish, shell, userId],
+    [boardAct, closeOwnTask, finish, questionChanged, shell, userId],
   );
 
   const run = useCallback(

@@ -100,6 +100,10 @@ describe.skipIf(!SCRATCH)('Quest Board (real database)', () => {
     const q = card(b, `question:${questionId}`)!;
     expect(q.title).toBe('Which hero image?');
     expect(q.actions.slice(0, 3).map((x) => x.label)).toEqual(['The lake', 'The barn', 'Talk it through']);
+    // An answer tap sends this back as `version` (task 747b5073): it is the question row's own version.
+    const qRow = await prisma.taskQuestion.findUniqueOrThrow({ where: { id: questionId }, select: { updated_at: true } });
+    expect(q.source.question_version).toBe(qRow.updated_at.toISOString());
+    expect(a.source.question_version).toBeNull();
     const day = await prisma.questBoardDay.findFirstOrThrow({ where: { owner_user_id: MIKE_USER_ID, date: new Date('2027-01-14T00:00:00Z') } });
     expect(day.set_by).toBe('front-session');
     const ev = await prisma.questBoardEvent.findFirstOrThrow({ where: { day_id: day.id, action: 'set' } });

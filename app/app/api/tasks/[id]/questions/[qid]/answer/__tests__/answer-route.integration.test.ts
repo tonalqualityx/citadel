@@ -18,6 +18,10 @@ import { requireAuth, type AuthPayload } from '@/lib/auth/middleware';
 import { SCRATCH } from '@/lib/engine/__tests__/seed';
 import { BAST_USER_ID, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { FRONT_SESSION_ANSWER_PREFIX, HELD_TAG, HELD_NEEDS_MIKE_MARK, NEEDS_MIKE_TAG } from '@/lib/tasks/questions';
+import { readBoard } from '@/lib/quest-board/board';
+import { addItem } from '@/lib/quest-board/service';
+import type { QuestBoardResponse } from '@/lib/quest-board/types';
+import type { QuestionAnswerBody } from '@/lib/tasks/question-context';
 import { POST } from '../route';
 
 const authMock = requireAuth as Mock;
@@ -60,7 +64,9 @@ describe.skipIf(!SCRATCH)('answering a card question from the front session (rea
     await prisma.user.upsert({ where: { id: BAST_USER_ID }, update: {}, create: { id: BAST_USER_ID, email: `bast-${tag}@example.test`, password_hash: 'x', name: 'Bast', role: 'pm' } });
     otherId = (await prisma.user.create({ data: { email: `oth-${tag}@example.test`, password_hash: 'x', name: 'Other', role: 'admin' } })).id;
   });
+  const BOARD_DAY = new Date('2027-03-09T15:00:00Z'); // a scratch day on Mike's board, 10:00 New York
   afterAll(async () => {
+    await prisma.questBoardDay.deleteMany({ where: { owner_user_id: MIKE_USER_ID, date: new Date('2027-03-09T00:00:00Z') } });
     await prisma.triageChange.deleteMany({ where: { task_id: { in: ids } } });
     await prisma.taskQuestion.deleteMany({ where: { task_id: { in: ids } } });
     await prisma.comment.deleteMany({ where: { task_id: { in: ids } } });
@@ -141,5 +147,31 @@ describe.skipIf(!SCRATCH)('answering a card question from the front session (rea
     }
     expect((await prisma.taskQuestion.findUniqueOrThrow({ where: { id: q.id } })).state).toBe('open');
     expect(await comments(t)).toHaveLength(0);
+  });
+
+  it('a tap on a Quest Board answer button records Mike\'s answer: the card carries the version the route needs (task 747b5073)', async () => {
+    const t = await mkTask('board tap', { status: 'not_started' });
+    const q = await prisma.taskQuestion.create({
+      data: {
+        task_id: t, position: 0, question: 'Who trains the editors?', what_it_is: 'Editor training for the new site.', sources: [], checked: 'The plan was read.',
+        unknown: 'Who has the time.', if_nobody: 'The card waits.', if_nobody_action: 'wait', asked_by_user_id: BAST_USER_ID,
+        options: [{ id: 'mike', label: 'I give it' }, { id: 'video', label: 'Bast records a walkthrough video instead' }], recommended_option_id: 'video',
+      },
+    });
+    await addItem(prisma, { ownerId: MIKE_USER_ID, actor: 'mike', lane: null, setBy: 'mike' }, { ref: `question:${q.id}`, ask_kind: 'decide' }, BOARD_DAY);
+    const b = (await readBoard(prisma, MIKE_USER_ID, BOARD_DAY)) as QuestBoardResponse;
+    const c = b.items.find((i) => i.ref_key === `question:${q.id}`)!;
+    const tap = c.actions.find((a) => a.id === 'answer' && a.option_id === 'video')!;
+    expect(tap).toBeTruthy();
+    // The body the board's controller posts for that tap (use-quest-controller.ts, case 'answer').
+    const body: QuestionAnswerBody = { option_id: tap.option_id!, version: c.source.question_version! };
+    authMock.mockResolvedValue({ userId: MIKE_USER_ID, role: 'admin', email: 'mike@test', via: 'session' } satisfies AuthPayload);
+    const res = await post(c.source.task_id!, c.source.question_id!, body);
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    const row = await prisma.taskQuestion.findUniqueOrThrow({ where: { id: q.id } });
+    expect(row).toMatchObject({ state: 'answered', answer_option_id: 'video', answered_by_id: MIKE_USER_ID });
+    // A second tap from the same, now stale, card is refused as changed, never as a validation failure.
+    const again = await post(c.source.task_id!, c.source.question_id!, body);
+    expect(again.status).toBe(409);
   });
 });

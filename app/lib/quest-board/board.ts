@@ -52,6 +52,7 @@ export const ITEM_INCLUDE = {
       what_it_is: true,
       recommended_option_id: true,
       recommend_why: true,
+      updated_at: true,
       task: { select: TASK_SELECT },
       project: { select: { id: true, name: true, client: { select: { id: true, name: true } } } },
     },
@@ -231,7 +232,14 @@ export function buildCard(item: BoardItemRow, slot: QuestCard['slot'], ctx: Card
     finished: state === 'finished' && item.state_at ? { at: item.state_at.toISOString(), outcome: item.outcome ?? 'done', finisher_id: item.finisher_id } : null,
     group: isGroupKey(item.group_key) ? item.group_key : null,
     unit_key: item.unit_key ?? null,
-    source: { task_id: item.task_id, question_id: item.question_id, task_status: ctx.task?.status ?? null, review_of_task_id: item.review_of_task_id ?? null },
+    source: {
+      task_id: item.task_id,
+      question_id: item.question_id,
+      // The question's version as this board read it (task 747b5073): an answer tap sends it, and a question changed since answers 409.
+      question_version: item.question ? item.question.updated_at.toISOString() : null,
+      task_status: ctx.task?.status ?? null,
+      review_of_task_id: item.review_of_task_id ?? null,
+    },
     question,
     email: x.emails?.get(item.id) ?? null,
   };

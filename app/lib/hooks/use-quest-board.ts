@@ -74,6 +74,15 @@ export function useQuestBoard() {
   });
 }
 
+/** Reads the whole board again and puts it in the cache (task 747b5073): after a question changed, the card shows its new wording and version. */
+export function useQuestBoardRefresh() {
+  const qc = useQueryClient();
+  return async () => {
+    const board = await apiClient.get<QuestBoardResponse>('/quest-board');
+    qc.setQueryData(questBoardKeys.board(), board);
+  };
+}
+
 export function useQuestSummary() {
   return useQuery({
     queryKey: questBoardKeys.summary(),

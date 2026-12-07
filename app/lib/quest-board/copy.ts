@@ -121,6 +121,7 @@ export const QUEST_SCREEN_COPY = {
     tomorrow: 'Off today. It comes back first tomorrow.',
     notEmergency: 'Back in line.',
     failed: 'That did not go through',
+    questionChanged: 'That question changed since the board loaded. Read it again, then answer.',
   },
   progress: (done: number, total: number) => `${done} of ${total} down`,
   loadFailed: 'Could not read the board.',

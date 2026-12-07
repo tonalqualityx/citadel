@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { QuestCard } from '@/lib/quest-board/types';
+import { QUEST_SCREEN_COPY } from '@/lib/quest-board/copy';
+import { QUESTION_CHANGED_MESSAGE, questionAnswerSchema } from '@/lib/tasks/question-context';
 
 /**
  * What a tap does (task e9886593; spec 3.6, 3.12, 3.17): the work first, then the board act, a celebration on a finish and
@@ -15,18 +17,21 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   send: vi.fn(),
   toastError: vi.fn(),
+  toastPlainError: vi.fn(),
   toastSuccess: vi.fn(),
+  refresh: vi.fn(),
   talkAbout: vi.fn(),
 }));
 
 vi.mock('@/lib/hooks/use-quest-board', () => ({
   useQuestAct: () => ({ mutateAsync: mocks.act }),
   useQuestPick: () => ({ mutateAsync: mocks.pick }),
+  useQuestBoardRefresh: () => mocks.refresh,
 }));
 vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'mike' } }) }));
 vi.mock('@/lib/hooks/use-home', () => ({ postHomeSend: mocks.send }));
 vi.mock('@/lib/api/client', () => ({ apiClient: { get: mocks.get, post: mocks.post, patch: mocks.patch } }));
-vi.mock('@/lib/hooks/use-toast', () => ({ showToast: { apiError: mocks.toastError, success: mocks.toastSuccess } }));
+vi.mock('@/lib/hooks/use-toast', () => ({ showToast: { apiError: mocks.toastError, error: mocks.toastPlainError, success: mocks.toastSuccess } }));
 vi.mock('@/components/domain/bast-chat/BastChatProvider', () => ({ useBastChatShell: () => ({ talkAbout: mocks.talkAbout }) }));
 
 import { useQuestController } from '../use-quest-controller';
@@ -37,7 +42,7 @@ function card(over: Partial<QuestCard> = {}): QuestCard {
     size_words: 'About 15 minutes', client: null, project: null, site: null,
     picture: { kind: 'icon', url: null, url_dark: null, icon: 'Building2', tint: '--quest-tint-0', alt: '' },
     links: [], actions: [], emergency: null, talk_requested: false, send: null, due: null, finished: null, group: null, unit_key: null,
-    source: { task_id: 't1', question_id: null, task_status: 'in_progress', review_of_task_id: null }, question: null, email: null,
+    source: { task_id: 't1', question_id: null, question_version: null, task_status: 'in_progress', review_of_task_id: null }, question: null, email: null,
     ...over,
   };
 }
@@ -107,7 +112,7 @@ describe('useQuestController', () => {
 
   it('asks for words before sending work back, then comments on the work under review', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
-    const c = card({ ask_kind: 'review', source: { task_id: 't1', question_id: null, task_status: 'review', review_of_task_id: 'work-9' } });
+    const c = card({ ask_kind: 'review', source: { task_id: 't1', question_id: null, question_version: null, task_status: 'review', review_of_task_id: 'work-9' } });
     const { result } = renderHook(() => useQuestController());
     await act(() => result.current.run(c, { id: 'reject', label: 'Send it back', needs_text: true }));
     expect(result.current.textAsk?.action.id).toBe('reject');
@@ -117,13 +122,46 @@ describe('useQuestController', () => {
     expect(mocks.act).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'rejected' }));
   });
 
-  it('answers a question by its option, then finishes it answered', async () => {
+  const VERSION = '2026-12-07T15:02:11.123Z';
+  const decide = (version: string | null = VERSION) =>
+    card({ ask_kind: 'decide', source: { task_id: 't1', question_id: 'q1', question_version: version, task_status: 'in_progress', review_of_task_id: null } });
+
+  it('answers a question by its option with the version the board read, then finishes it answered', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
-    const c = card({ ask_kind: 'decide', source: { task_id: 't1', question_id: 'q1', task_status: 'in_progress', review_of_task_id: null } });
     const { result } = renderHook(() => useQuestController());
-    await act(() => result.current.run(c, { id: 'answer', label: 'Yes', option_id: 'yes' }));
-    expect(mocks.post).toHaveBeenCalledWith('/tasks/t1/questions/q1/answer', { option_id: 'yes' });
+    await act(() => result.current.run(decide(), { id: 'answer', label: 'Yes', option_id: 'yes' }));
+    expect(mocks.post).toHaveBeenCalledWith('/tasks/t1/questions/q1/answer', { option_id: 'yes', version: VERSION });
     expect(mocks.act).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'answered' }));
+  });
+
+  it('sends a body the real answer endpoint schema accepts, for an option tap and a written answer (task 747b5073)', async () => {
+    mocks.act.mockResolvedValue({ board_cleared: false });
+    const { result } = renderHook(() => useQuestController());
+    await act(() => result.current.run(decide(), { id: 'answer', label: 'I give it', option_id: 'a' }));
+    await act(() => result.current.run(decide(), { id: 'answer', label: 'Something else', needs_text: true }));
+    await act(() => result.current.submitText('Record a walkthrough.'));
+    const bodies = mocks.post.mock.calls.filter((c) => String(c[0]).endsWith('/answer')).map((c) => c[1]);
+    expect(bodies).toHaveLength(2);
+    for (const b of bodies) expect(questionAnswerSchema.safeParse(b).success).toBe(true);
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('says plainly when the question changed since the board loaded, reads the board again and leaves the card open', async () => {
+    mocks.post.mockRejectedValue(new Error(QUESTION_CHANGED_MESSAGE));
+    const { result } = renderHook(() => useQuestController());
+    await act(() => result.current.run(decide(), { id: 'answer', label: 'Yes', option_id: 'yes' }));
+    expect(mocks.toastPlainError).toHaveBeenCalledWith(QUEST_SCREEN_COPY.toast.questionChanged);
+    expect(mocks.refresh).toHaveBeenCalled();
+    expect(mocks.act).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it('never posts an answer without a version: it reads the board again instead', async () => {
+    const { result } = renderHook(() => useQuestController());
+    await act(() => result.current.run(decide(null), { id: 'answer', label: 'Yes', option_id: 'yes' }));
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalled();
+    expect(mocks.act).not.toHaveBeenCalled();
   });
 
   it('sends the chosen draft through the home send, and a refused send leaves the card open', async () => {
@@ -148,7 +186,7 @@ describe('useQuestController', () => {
 
   it('opens the card own chat for Talk it through on a Triage card', async () => {
     mocks.act.mockResolvedValue({ board_cleared: false });
-    const t = card({ source: { task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', question_id: null, task_status: 'triage', review_of_task_id: null } });
+    const t = card({ source: { task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', question_id: null, question_version: null, task_status: 'triage', review_of_task_id: null } });
     const { result } = renderHook(() => useQuestController());
     await act(() => result.current.run(t, { id: 'talk', label: 'Talk it through' }));
     expect(mocks.talkAbout).toHaveBeenCalledWith(expect.objectContaining({ task_id: '0b0055a1-97c6-4934-832f-3ac09a7f021b', own_conversation: true }));

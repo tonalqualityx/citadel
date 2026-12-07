@@ -36,6 +36,7 @@ vi.mock('@/lib/hooks/use-quest-board', () => ({
   useQuestPool: () => ({ data: { entries: [finisher] } }),
   useQuestAct: () => ({ mutateAsync: vi.fn() }),
   useQuestPick: () => ({ mutateAsync: vi.fn() }),
+  useQuestBoardRefresh: () => vi.fn(),
 }));
 vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: '3ecfb7be-20bb-43cb-9b4d-31c44337dc81' }, isLoading: false }) }));
 vi.mock('@/lib/hooks/use-home', () => ({ postHomeSend: vi.fn() }));
