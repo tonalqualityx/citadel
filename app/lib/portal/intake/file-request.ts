@@ -59,6 +59,22 @@ export interface FileRequestBody {
 /** Sabeen takes WordPress requests; Mike is the fallback when she cannot be found. */
 export const WORDPRESS_ASSIGNEE_EMAIL = 'sabeen@becomeindelible.com';
 
+/**
+ * Sabeen's retainer ends at the end of December 2026 (Mike, front session 2026-12-11: "Yeah,
+ * reroute them to me."). From this moment (2027-01-01 00:00 Eastern) WordPress requests go to Mike.
+ */
+export const WORDPRESS_ASSIGNEE_UNTIL = new Date('2027-01-01T05:00:00Z');
+
+/** Sabeen's user id while she still takes WordPress requests; null from the cutover, so callers fall back to Mike. */
+export async function findWordpressAssigneeId(
+  tx: { user: { findFirst: (args: { where: { email: string; is_active: true }; select: { id: true } }) => Promise<{ id: string } | null> } },
+  now: Date,
+): Promise<string | null> {
+  if (now.getTime() >= WORDPRESS_ASSIGNEE_UNTIL.getTime()) return null;
+  const u = await tx.user.findFirst({ where: { email: WORDPRESS_ASSIGNEE_EMAIL, is_active: true }, select: { id: true } });
+  return u?.id ?? null;
+}
+
 export interface FiledRequest {
   created: boolean;
   /** True only when the emergency alert actually went out. A downgraded emergency is false. */
@@ -238,9 +254,7 @@ export async function fileRequest(
     if (!placement.ok) throw new ApiError('Please choose which project this is for.', 422, 'choose_project');
 
     const isWordpress = Boolean(site && (site.site_type === 'wordpress' || /wordpress/i.test(site.platform ?? '')));
-    const sabeen = isWordpress
-      ? await tx.user.findFirst({ where: { email: WORDPRESS_ASSIGNEE_EMAIL, is_active: true }, select: { id: true } })
-      : null;
+    const wordpressAssigneeId = isWordpress ? await findWordpressAssigneeId(tx, now) : null;
 
     const composed = composeTask({
       type: body.type,
@@ -251,7 +265,7 @@ export async function fileRequest(
       placement,
       client_id: access.clientId,
       site: site ? { id: site.id, is_wordpress: isWordpress } : null,
-      wordpress_assignee_id: sabeen?.id ?? null,
+      wordpress_assignee_id: wordpressAssigneeId,
       urgent: checked.urgent,
       emergency_effects: emergencyEffects,
       suggested_type: suggested,

@@ -14,7 +14,7 @@ import { BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { MIKE_USER_ID } from '@/lib/waits/owner';
 import type { PortalAccess } from '@/lib/portal/access';
 import { composeTitle, TITLE_MAX, CLIENT_INPUT_HEADER } from '@/lib/portal/intake/compose';
-import { LIMITS, requestLimitName, WORDPRESS_ASSIGNEE_EMAIL } from '@/lib/portal/intake/file-request';
+import { LIMITS, requestLimitName, findWordpressAssigneeId } from '@/lib/portal/intake/file-request';
 import { NO_PERMISSION_MESSAGE, RATE_LIMIT_MESSAGE } from '@/lib/portal/intake/tree';
 import { messageLimitName, MESSAGE_MAX_CHARS, MESSAGE_RATE_LIMIT_MESSAGE } from '@/lib/portal/thread';
 import { bindAttachments, FILES_ONLY_TEXT } from '@/lib/portal/chat/attachments';
@@ -116,11 +116,9 @@ export async function startChat(
     const placed = await placeFor(tx, access, { type: 'other', siteId, chosenProjectId: null, now });
     if (!placed.placement.ok) throw new ApiError('Please choose which project this is for.', 422, 'choose_project');
     const placement = placed.placement;
-    const sabeen = placed.isWordpress
-      ? await tx.user.findFirst({ where: { email: WORDPRESS_ASSIGNEE_EMAIL, is_active: true }, select: { id: true } })
-      : null;
+    const wordpressAssigneeId = placed.isWordpress ? await findWordpressAssigneeId(tx, now) : null;
     let assignee = BAST_USER_ID;
-    if (placed.isWordpress) assignee = sabeen?.id ?? MIKE_USER_ID;
+    if (placed.isWordpress) assignee = wordpressAssigneeId ?? MIKE_USER_ID;
     if (placement.owner_mike) assignee = MIKE_USER_ID;
 
     const title = said ? provisionalTitle(text) : 'Request: a photo or file';

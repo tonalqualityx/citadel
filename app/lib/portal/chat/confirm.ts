@@ -13,7 +13,7 @@ import { BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { MIKE_USER_ID } from '@/lib/waits/owner';
 import { composeTitle } from '@/lib/portal/intake/compose';
 import { KIND_TAGS, type IntakeType } from '@/lib/portal/intake/tree';
-import { WORDPRESS_ASSIGNEE_EMAIL } from '@/lib/portal/intake/file-request';
+import { findWordpressAssigneeId } from '@/lib/portal/intake/file-request';
 import { onRequestFiled } from '@/lib/portal/waits';
 import { notifyNewPortalRequest } from '@/lib/portal/staff-notify';
 import { refreshTaskDescription } from '@/lib/portal/chat/description';
@@ -68,9 +68,9 @@ async function fileFromSnapshot(
     placed.placement = fallback.placement;
   }
   const placement = placed.placement as Extract<typeof placed.placement, { ok: true }>;
-  const sabeen = placed.isWordpress ? await tx.user.findFirst({ where: { email: WORDPRESS_ASSIGNEE_EMAIL, is_active: true }, select: { id: true } }) : null;
+  const wordpressAssigneeId = placed.isWordpress ? await findWordpressAssigneeId(tx, now) : null;
   let assignee = BAST_USER_ID;
-  if (placed.isWordpress) assignee = sabeen?.id ?? MIKE_USER_ID;
+  if (placed.isWordpress) assignee = wordpressAssigneeId ?? MIKE_USER_ID;
   if (placement.owner_mike) assignee = MIKE_USER_ID;
 
   const emergency = convo.task.tags.includes('emergency');

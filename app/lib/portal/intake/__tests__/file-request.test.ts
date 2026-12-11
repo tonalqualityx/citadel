@@ -188,6 +188,19 @@ describe('fileRequest: filing', () => {
     expect(createdData().assignee_id).toBe(MIKE_USER_ID);
   });
 
+  it('assigns WordPress requests to Mike from 2027-01-01 Eastern, without looking Sabeen up', async () => {
+    tx.site.findMany.mockResolvedValue([{ ...SITE, site_type: 'wordpress' }]);
+    await fileRequest(access, contact, siteChange, { now: new Date('2027-01-01T05:00:00Z') });
+    expect(createdData().assignee_id).toBe(MIKE_USER_ID);
+    expect(tx.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('still assigns WordPress requests to Sabeen on the last second of 2026 Eastern', async () => {
+    tx.site.findMany.mockResolvedValue([{ ...SITE, site_type: 'wordpress' }]);
+    await fileRequest(access, contact, siteChange, { now: new Date('2027-01-01T04:59:59Z') });
+    expect(createdData().assignee_id).toBe('sabeen-id');
+  });
+
   it('does not look Sabeen up for a non-WordPress site', async () => {
     await fileRequest(access, contact, siteChange, { now: NOW });
     expect(tx.user.findFirst).not.toHaveBeenCalled();
