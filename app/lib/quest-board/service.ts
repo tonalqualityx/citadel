@@ -7,6 +7,7 @@ import { restatesCard, type CardNames } from './copy';
 import { bumpVersion, ensureToday, markClearedIfDone, writeEvents, ymd, type EventRow, type QuestDb, type QuestTx, type TodayContext } from './day';
 import { planSet, type MergeOptions } from './merge';
 import { isOpenEmergency } from './order';
+import { closeThreadAsksForFinish } from './close-thread-asks';
 import { parseBoardRef, siteIdOfRef, type BoardRef } from './ref';
 import type { QuestActBody, QuestAddBody, QuestEditBody, QuestReorderBody, QuestSetBody, QuestSetItem } from './schemas';
 import {
@@ -453,6 +454,10 @@ export async function actOnItem(db: QuestDb, w: Writer, itemId: string, body: Qu
     if (plan.toEnd) {
       const max = await tx.questBoardItem.aggregate({ where: { day_id: t.day.id }, _max: { position: true } });
       await tx.questBoardItem.update({ where: { id: item.id }, data: { position: (max._max.position ?? 0) + 1 } });
+    }
+    // Task 4c1f4d87: his finishing tap on an email card closes the asks behind it, so they never raise the card again.
+    if (w.actor === 'mike' && plan.state === 'finished' && (body.action === 'finish' || body.action === 'handled')) {
+      await closeThreadAsksForFinish(tx, item.ref_key, now);
     }
     if (body.action === 'talk' && item.question_id) {
       const q = await tx.taskQuestion.findUnique({ where: { id: item.question_id }, select: { state: true } });
