@@ -232,3 +232,30 @@ describe('Dox guard: the setup calls on a project\'s setup card', () => {
     await expect(patch({ status: 'review', tags_add: ['project:job'] })).rejects.toMatchObject({ statusCode: 403, code: 'dox_status_closed' });
   });
 });
+
+// Task 9752efcb: Dox takes awaiting-clarification off a card once the question that parked it is answered (the ThermalNetics copy-load card, 2026-12-11).
+describe('Dox guard: clearing awaiting-clarification', () => {
+  const dox = { lane: 'dox' };
+  const db = {
+    project: { findFirst: async ({ where }: { where: { id: string } }) => (where.id === P ? { id: P, status: 'in_progress', type: 'internal', client_id: null, name: 'p' } : null) },
+    engagementBrief: { findUnique: async () => ({ id: 'brief-1' }) },
+    engagementPass: { findMany: async () => [{ id: 'pass-1', lane: 'dox', mode: 'live' }] },
+  } as unknown as Parameters<typeof guardDoxTaskPatch>[4];
+  const parked = { id: CARD, status: 'not_started', project_id: P, tags: ['awaiting-clarification', 'asked-dox'], assignee_id: BAST_USER_ID, created_by_id: MIKE_USER_ID };
+  const patch = (body: unknown, head: Parameters<typeof guardDoxTaskPatch>[3] = parked) => guardDoxTaskPatch(dox, hdr(P), body, head, db);
+
+  it('takes awaiting-clarification off a card parked on a question, leaving its other tags', async () => {
+    expect(await patch({ tags_remove: ['awaiting-clarification'] })).toEqual({ tags: ['asked-dox'] });
+    expect(await patch({ tags_remove: ['awaiting-clarification', 'asked-dox'] })).toEqual({ tags: [] });
+  });
+  it('never lifts it from a card Mike or a live session also holds', async () => {
+    for (const t of ['needs-mike', 'cockpit-owned']) {
+      await expect(patch({ tags_remove: ['awaiting-clarification'] }, { ...parked, tags: [...parked.tags, t] }), t).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    }
+  });
+  it('still cannot take off needs-mike, scheduled or another tag Mike set', async () => {
+    for (const t of ['needs-mike', 'scheduled', 'client-approved']) {
+      await expect(patch({ tags_remove: [t] }, { ...parked, tags: [...parked.tags, t] }), t).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+    }
+  });
+});

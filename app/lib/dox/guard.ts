@@ -35,13 +35,16 @@ import { ASKED_DOX_TAG } from './ask';
 import { DATE_SOURCE_MESSAGE, PLAN_SOURCE_MESSAGE, planSourceFits, projectDateSourceSchema } from '@/lib/tasks/plan-schema';
 import { REPORT_FIELDS, reportPatchSchema, type ReportPatch } from '@/lib/engagement/brief';
 
+export const AWAITING_CLARIFICATION_TAG = 'awaiting-clarification';
 export const DOX_PROJECT_HEADER = 'x-dox-project';
 export const DOX_CARD_HEADER = 'x-dox-card';
 /**
  * Tags Dox may take off a card: a dead session's hold, the old "wait for the PM to release" hold (Release no longer adds it; cards released
- * before that change still carry it), and asked-dox once he has answered the question that put it there.
+ * before that change still carry it), asked-dox once he has answered the question that put it there, and awaiting-clarification once the question
+ * that parked the card has its answer (Mike, front session, 2026-12-14: "Shouldn't Dox have the ability to change tags? As the project manager that
+ * seems kind of like the right thing for him to be able to do"). Never on a card that also carries needs-mike or cockpit-owned (see guardDoxTaskPatch).
  */
-export const DOX_REMOVABLE_TAGS = ['cockpit-owned', PM_RELEASE_TAG, ASKED_DOX_TAG] as const;
+export const DOX_REMOVABLE_TAGS = ['cockpit-owned', PM_RELEASE_TAG, ASKED_DOX_TAG, AWAITING_CLARIFICATION_TAG] as const;
 export const DOX_ADDABLE_TAGS = [LOOKS_DONE_TAG] as const;
 /**
  * The only tags a task Dox creates may carry: `from-dox`, `setup:<card id>` (ties a created task to the setup card it came from), and the marks
@@ -585,7 +588,12 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
     if (touched.length > 0) refuse(`A client can see this task, so Dox does not change what the portal shows of it (${touched.join(', ')}).`, 'dox_client_closed');
   }
   for (const t of remove) {
-    if (!(DOX_REMOVABLE_TAGS as readonly unknown[]).includes(t) && !isTierTag(t) && !isRepoTag(t) && !isSetupCallTag(t)) refuse('Dox can take off only a dead session hold (cockpit-owned), needs-pm-release, or a tier, repo or setup call tag he may set.', 'dox_tag_closed');
+    if (!(DOX_REMOVABLE_TAGS as readonly unknown[]).includes(t) && !isTierTag(t) && !isRepoTag(t) && !isSetupCallTag(t)) refuse('Dox can take off only a dead session hold (cockpit-owned), needs-pm-release, awaiting-clarification (once answered), or a tier, repo or setup call tag he may set.', 'dox_tag_closed');
+  }
+  // awaiting-clarification comes off only a card that is parked on that question alone: needs-mike is Mike's own hold and cockpit-owned is a live
+  // session's, and neither is Dox's to lift (a tag Mike set stays until he says otherwise).
+  if (remove.includes(AWAITING_CLARIFICATION_TAG) && (existing.tags.includes('needs-mike') || existing.tags.includes('cockpit-owned'))) {
+    refuse('awaiting-clarification does not come off a card that also carries needs-mike or cockpit-owned: those are not Dox\'s to lift.', 'dox_tag_closed');
   }
   // needs-pm-release comes off only a card the owner released from Triage (tag from-triage): Dox is picking it up.
   if (remove.includes(PM_RELEASE_TAG) && !existing.tags.includes(FROM_TRIAGE_TAG)) {
