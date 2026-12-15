@@ -10,7 +10,7 @@
  */
 import type { RungId } from './types';
 
-export const RULESET = 'v2.1';
+export const RULESET = 'v2.2'; // v2.2: client_paid_ask (Mike, front session, 2026-12-15)
 
 export interface Rung {
   id: RungId;
@@ -25,6 +25,7 @@ export const RUNGS: readonly Rung[] = [
   { id: 'own_mistake', what: 'our own mistake on a live site of a tier 1 or 2 client' },
   { id: 'finish_nudge', what: 'a short nudge that gets a project with money to its finish' },
   { id: 'fresh_lead', what: 'a new lead with no meeting booked' },
+  { id: 'client_paid_ask', what: 'an existing client asking to spend money on new work' },
   { id: 'person_blocked', what: 'a person blocked on him' },
   { id: 'finish_step', what: 'the step that finishes a project and releases an invoice; an invoice to send' },
   { id: 'pay_people', what: 'paying people' },

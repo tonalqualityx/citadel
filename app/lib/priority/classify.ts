@@ -273,6 +273,9 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
     return { rung: 'long_bet', reason: 'a venture' };
   }
 
+  // A pitch to us is never a lead; one that is not about a venture is proactive work with no money (Mike, 2026-12-15).
+  if (fact(item, 'pitch') === true) return { rung: 'proactive_free', reason: 'a pitch to us, not a lead' };
+
   // Admin first: a tagged admin card that pays something (a tax payment) is admin, not paying people.
   if (isAdminTask(item.tags) || fact(item, 'admin') === true) {
     const hours = item.due?.outside ? hoursUntil(item.due.at, ctx.now) : null;
@@ -286,6 +289,9 @@ export function classifyItem(item: PoolItem, ctx: ClassifyContext): Classificati
     return { rung: 'finish_nudge', reason: 'a short nudge to the client a finishing project waits on' };
   }
 
+  // An existing client's ask for new paid work sits just under fresh_lead (Mike, front session, 2026-12-15: "An existing client
+  // asking to spend money should maybe be #6?" ... "Yeah"), meeting or not: they are already ours to answer.
+  if (isLeadAsk(item) && fact(item, 'existing_client') === true) return { rung: 'client_paid_ask', reason: 'an existing client asking to spend money on new work' };
   if (isLeadAsk(item) && !leadHasMeeting(item, ctx.upcoming_meeting_emails)) return { rung: 'fresh_lead', reason: 'a lead waiting, no meeting booked' };
   if (isPersonBlocked(item)) return { rung: 'person_blocked', reason: 'a person blocked on him' };
 

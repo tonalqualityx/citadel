@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { classifyItem, isCrisis, isFinishStep } from '../classify';
+import { RUNGS } from '../rules';
 import { item } from './fixtures/scenarios';
 
 const NOW = new Date('2026-12-15T14:00:00.000Z');
@@ -103,5 +104,28 @@ describe('isFinishStep', () => {
     expect(isFinishStep('Client approval of the staged site', [])).toBe(true);
     expect(isFinishStep('Anything', ['go-live'])).toBe(true);
     expect(isFinishStep('Build the footer', [])).toBe(false);
+  });
+});
+
+describe('an existing client asking for new paid work (Mike, 2026-12-15)', () => {
+  it('ranks client_paid_ask, just under fresh_lead and above person_blocked, for an email task and for a thread', () => {
+    const task = item(83, 'A', { title: 'Marcia Stankard: games on the site, reply ready for you', client_id: 'marcia', minutes: 10, person: { key: 'client:marcia', name: 'Marcia', type: 'lead' }, facts: { task_source: 'email', lead: true, existing_client: true, client_name: 'Marcia Stankard' } });
+    const thread = item(83, 'B', { source: 'thread', title: 'Reply to Marcia: games page', minutes: 10, person: { key: 'contact:m', name: 'Marcia', type: 'lead' }, facts: { lead: true, existing_client: true } });
+    const stranger = item(83, 'C', { source: 'thread', title: 'Reply to Pat: a rebuild', minutes: 10, person: { key: 'email:pat@x.com', name: 'Pat', type: 'lead' }, facts: { lead: true, from_email: 'pat@x.com' } });
+    expect(classifyItem(task, ctx).rung).toBe('client_paid_ask');
+    expect(classifyItem(thread, ctx).rung).toBe('client_paid_ask');
+    expect(classifyItem(stranger, ctx).rung).toBe('fresh_lead');
+    const order = RUNGS.map((r) => r.id);
+    expect(order.indexOf('client_paid_ask')).toBe(order.indexOf('fresh_lead') + 1);
+    expect(order.indexOf('person_blocked')).toBe(order.indexOf('client_paid_ask') + 1);
+  });
+});
+
+describe('a pitch to us is never a lead (Mike, 2026-12-15)', () => {
+  it('a pitch about a venture is a long bet; any other pitch is proactive work with no money', () => {
+    const about = item(84, 'A', { source: 'thread', title: 'Reply to Josh: Referral partnership idea for Kratom News Today', minutes: 10, person: { key: 'email:j@x.com', name: 'Josh', type: 'contact' }, facts: { pitch: true, client_name: 'Kratom News Today' } });
+    const other = item(84, 'B', { source: 'thread', title: 'Reply to Vee: SEO services for you', minutes: 10, person: { key: 'email:v@x.com', name: 'Vee', type: 'contact' }, facts: { pitch: true } });
+    expect(classifyItem(about, ctx).rung).toBe('long_bet');
+    expect(classifyItem(other, ctx).rung).toBe('proactive_free');
   });
 });

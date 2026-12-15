@@ -69,10 +69,11 @@ interface Fake {
   projects: unknown[];
   linked: unknown[];
   users: unknown[];
+  emails: unknown[];
 }
 
 function fakeDb(f: Partial<Fake> = {}) {
-  const d: Fake = { tasks: [], questions: [], events: [], adminEvents: [], learned: [], comments: [], contacts: [], invoices: [], projects: [], linked: [], users: [], ...f };
+  const d: Fake = { tasks: [], questions: [], events: [], adminEvents: [], learned: [], comments: [], contacts: [], invoices: [], projects: [], linked: [], users: [], emails: [], ...f };
   const db = {
     task: { findMany: vi.fn(async (args: { where: Record<string, unknown> }) => (args.where.assignee_id ? d.tasks : d.linked)) },
     taskQuestion: { findMany: vi.fn(async (_args: { where: Record<string, unknown> }) => d.questions) },
@@ -83,6 +84,7 @@ function fakeDb(f: Partial<Fake> = {}) {
     clientInvoice: { findMany: vi.fn(async () => d.invoices) },
     project: { findMany: vi.fn(async () => d.projects) },
     user: { findMany: vi.fn(async () => d.users) },
+    emailAsk: { findMany: vi.fn(async () => d.emails) },
   };
   return db as unknown as PrismaClient & typeof db;
 }
@@ -182,6 +184,37 @@ describe('loadPool: tasks (spec 5, the ready_for_mike filters)', () => {
     expect(by.get(`task:${T2}`)?.person).toEqual({ key: `agent:${DOX}`, name: 'Dox', type: 'agent' });
     expect(by.get(`task:${T3}`)?.person).toBeNull();
     expect(by.get(`task:${T3}`)?.waiting_since).toBeNull();
+  });
+
+  it('a task made from a client email waits since the email arrived, and a sales email makes it a lead (task e5780db3)', async () => {
+    const db = fakeDb({
+      tasks: [
+        taskRow({
+          title: 'Marcia Stankard: games on the SPRiTELEES site, reply ready for you',
+          source: 'email',
+          source_ref: '1a260c343e1cf1f3',
+          created_at: new Date('2026-12-02T12:00:00.000Z'),
+          client_id: C1,
+          client: { id: C1, name: 'Marcia Stankard' },
+        }),
+      ],
+      emails: [{ message_id: '1a260c343e1cf1f3', received_at: new Date('2026-12-02T09:00:00.000Z'), intent: 'sales', from_email: 'Marcia@Example.com', from_name: 'Marcia Stankard' }],
+    });
+    const pool = await loadPool(db, MIKE, NOW);
+    const [item] = pool.items;
+    expect(item.person).toMatchObject({ name: 'Marcia Stankard', type: 'lead' });
+    expect(item.waiting_since).toBe('2026-12-02T09:00:00.000Z');
+    expect(item.facts).toMatchObject({ lead: true, existing_client: true, from_email: 'marcia@example.com' });
+  });
+
+  it('a pitch to us from a non-client is never a lead and ranks with the venture it names (Mike, 2026-12-15)', async () => {
+    const db = fakeDb({
+      tasks: [taskRow({ source: 'email', source_ref: 'pitch1', title: 'Josh Becker: referral partnership idea, reply ready for you' })],
+      emails: [{ message_id: 'pitch1', received_at: new Date('2026-12-06T09:00:00.000Z'), intent: 'sales', from_email: 'josh@x.com', from_name: 'Josh Becker', subject: 'Referral partnership idea for Kratom News Today', gist: null }],
+    });
+    const [item] = (await loadPool(db, MIKE, NOW)).items;
+    expect(item.facts).toMatchObject({ lead: false, pitch: true, client_name: 'Kratom News Today' });
+    expect(item.person?.type).toBe('contact');
   });
 
   it('holds tagged admin with no deadline before the admin day, and counts it', async () => {

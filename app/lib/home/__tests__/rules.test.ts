@@ -86,7 +86,7 @@ describe('constants match plan 1.3', () => {
     expect(OWN_ADDRESSES.every((a) => a === a.toLowerCase())).toBe(true);
     expect(AUTOMATED_SENDER_PATTERNS).toHaveLength(10);
     expect(CALENDAR_SUBJECT_PREFIXES).toHaveLength(5);
-    expect([...VENTURE_NAMES]).toEqual(['Saiph', 'KNT', 'Kava News', 'Zorp', 'Schoolhouse']);
+    expect([...VENTURE_NAMES]).toEqual(['Saiph', 'KNT', 'Kratom News Today', 'Kava News', 'Zorp', 'Schoolhouse']);
   });
 
   it('importance parts sum to at most the max, and caps are consistent', () => {

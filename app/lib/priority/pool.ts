@@ -10,6 +10,7 @@ import { loadSiteIncidents, loadThreads, zonedDayBounds } from '@/lib/home/load'
 import { threadKey } from '@/lib/home/item-key';
 import { toPlainText, richTextToParagraphs } from '@/lib/home/plain-text';
 import { threadStatus } from '@/lib/home/select';
+import { VENTURE_NAMES } from '@/lib/home/rules';
 import { isOwnDomain } from '@/lib/home/emergency/rule';
 import { BOT_USER_IDS } from '@/lib/oracle/projects/gate-constants';
 import { loadProjectSignalsWithoutNextStep, type ProjectSignals } from '@/lib/oracle/projects/load-signals';
@@ -56,6 +57,21 @@ const MISSING_ANSWER_RE = /^\s*find out\b/i;
 /** A title that chases money, for matching an unpaid invoice when the title names no invoice number. */
 const CHASE_TITLE_RE = /\b(invoice|payment|pay|paid|overdue|balance|owed?)\b/i;
 const INTERNAL_CLIENT_RE = /^indelible\b/i;
+
+/**
+ * Someone pitching us (a partnership, a referral deal, a vendor, cold outreach) is never a lead (Mike, front session,
+ * 2026-12-15: "Someone pitching us ... is never a lead. It ranks with the venture it's about."). Read from the subject and the
+ * one-line gist of mail from someone who is not already a client.
+ */
+const PITCH_RE = /\b(partnerships?|referral|collaborat\w*|sponsor\w*|guest post|backlinks?|link (?:exchange|building)|affiliate|cold outreach|we (?:offer|provide|can help)|our (?:services|agency))\b/i;
+export function isPitch(text: string | null | undefined): boolean {
+  return PITCH_RE.test(text ?? '');
+}
+/** The venture a pitch is about, when its words name one. */
+export function pitchVenture(text: string | null | undefined): string | null {
+  const t = (text ?? '').toLowerCase();
+  return VENTURE_NAMES.find((v) => t.includes(v.toLowerCase())) ?? null;
+}
 
 /** The ask kind a title reads as (the board's ASK_KINDS). */
 export function askKindOf(title: string): AskKind {
@@ -234,6 +250,7 @@ const TASK_SELECT = {
   status: true,
   tags: true,
   source: true,
+  source_ref: true,
   created_at: true,
   created_by_id: true,
   client_id: true,
@@ -299,12 +316,37 @@ function taskPerson(t: TaskRow, ownerId: string): PoolPerson | null {
   return null;
 }
 
-function taskItem(t: TaskRow, ownerId: string, learned: number | null, missingAnswer: string | null): PoolItem {
+/**
+ * The email behind a task Mike was handed (a drafted reply waiting on him). A task the email pipeline made ranks as the email
+ * itself would have as a thread: by how long the sender has waited since writing, and as a lead when the mail asked for new
+ * paid work (Mike, 2026-12-15, task e5780db3).
+ */
+export interface TaskEmail {
+  received_at: Date;
+  intent: string | null;
+  from_email: string;
+  from_name: string | null;
+  subject?: string | null;
+  gist?: string | null;
+}
+
+function taskItem(t: TaskRow, ownerId: string, learned: number | null, missingAnswer: string | null, email: TaskEmail | null = null): PoolItem {
   const energy = calculateEstimatedMinutes(t.energy_estimate, t.mystery_factor, t.battery_impact);
   const { minutes, basis } = minutesOf(t.estimated_minutes, energy, learned);
   const description = toPlainText(t.description);
-  const person = taskPerson(t, ownerId);
+  let person = taskPerson(t, ownerId);
   const ready = readySince(t.created_at, t.blocked_by);
+  const existingClient = !!t.client && !INTERNAL_CLIENT_RE.test(t.client.name);
+  const pitchText = email ? `${email.subject ?? ''} ${email.gist ?? ''} ${t.title}` : '';
+  const pitch = !!email && !existingClient && isPitch(pitchText);
+  const lead = !!email && email.intent === 'sales' && !pitch;
+  if (email && (!person || person.type === 'contact')) {
+    const addr = email.from_email.toLowerCase();
+    const key = person?.key ?? `email:${addr}`;
+    person = { key, name: person?.name ?? (email.from_name || addr), type: lead ? 'lead' : 'contact' };
+  }
+  // The sender's clock starts when the mail arrived, not when the task was made from it.
+  const waitingSince = email ? (ready && ready < email.received_at ? ready : email.received_at) : ready ?? t.created_at;
   return {
     ref: `task:${t.id}`,
     source: 'task',
@@ -313,7 +355,7 @@ function taskItem(t: TaskRow, ownerId: string, learned: number | null, missingAn
     project_id: t.project_id,
     site_id: t.site_id,
     person,
-    waiting_since: person ? iso(ready ?? t.created_at) : null,
+    waiting_since: person ? iso(waitingSince) : null,
     created_at: t.created_at.toISOString(),
     due: t.hard_due_at ? { at: t.hard_due_at.toISOString(), outside: true, source: t.hard_due_source ?? 'hard due date' } : null,
     minutes,
@@ -323,7 +365,7 @@ function taskItem(t: TaskRow, ownerId: string, learned: number | null, missingAn
     facts: {
       status: t.status,
       task_source: t.source,
-      client_name: t.client?.name ?? null,
+      client_name: (pitch ? pitchVenture(pitchText) : null) ?? t.client?.name ?? null,
       project_type: t.project?.type ?? null,
       project_status: t.project?.status ?? null,
       project_name: t.project?.name ?? null,
@@ -340,6 +382,7 @@ function taskItem(t: TaskRow, ownerId: string, learned: number | null, missingAn
       missing_answer: missingAnswer,
       named_action: namedAction(t.description),
       ready_since: iso(ready),
+      ...(email ? { lead, from_email: email.from_email.toLowerCase(), existing_client: existingClient, ...(pitch ? { pitch: true } : {}) } : {}),
     },
   };
 }
@@ -433,7 +476,15 @@ export async function loadPool(db: PrismaClient, ownerId: string, now: Date, opt
     const firstLine = c.content.split('\n')[0].replace(/\s*~\s*(Bast|Dox)\s*$/i, '').trim();
     if (MISSING_ANSWER_RE.test(firstLine)) missing.set(c.task_id, firstLine);
   }
-  for (const t of listed) items.push(taskItem(t, ownerId, learned.get(`task:${t.id}`) ?? null, missing.get(t.id) ?? null));
+  const emailRefs = [...new Set(listed.filter((t) => t.source === 'email' && t.source_ref).map((t) => t.source_ref as string))];
+  const emailRows = emailRefs.length
+    ? await db.emailAsk.findMany({ where: { message_id: { in: emailRefs } }, select: { message_id: true, received_at: true, intent: true, from_email: true, from_name: true, subject: true, gist: true } })
+    : [];
+  const emailByRef = new Map<string, TaskEmail>(emailRows.map((r) => [r.message_id, r]));
+  for (const t of listed) {
+    const email = t.source === 'email' && t.source_ref ? emailByRef.get(t.source_ref) ?? null : null;
+    items.push(taskItem(t, ownerId, learned.get(`task:${t.id}`) ?? null, missing.get(t.id) ?? null, email));
+  }
 
   // Questions -----------------------------------------------------------------------------------------------------------
   const askerIds = [...new Set(questions.map((q) => q.asked_by_user_id).filter((v): v is string => !!v))];
@@ -497,9 +548,12 @@ export async function loadPool(db: PrismaClient, ownerId: string, now: Date, opt
     const oldestAsk = t.asks[t.asks.length - 1];
     const email = newest.from_email.toLowerCase();
     const contact = contactByEmail.get(email);
-    const lead = t.asks.some((a) => a.intent === 'sales');
     const name = contact?.name || newest.from_name || email;
     const client = t.asks.find((a) => a.client)?.client ?? null;
+    const existingClient = !!(client?.id ?? contact?.client_id);
+    const pitchText = t.asks.map((a) => `${a.subject} ${a.gist ?? ''}`).join(' ');
+    const pitch = !existingClient && isPitch(pitchText);
+    const lead = t.asks.some((a) => a.intent === 'sales') && !pitch;
     const projectId = t.asks.find((a) => a.project)?.project?.id ?? t.asks.map((a) => (a.task_id ? taskProject.get(a.task_id) : null)).find((p) => !!p) ?? null;
     items.push({
       ref: threadKey(t.account, t.thread_id),
@@ -519,8 +573,10 @@ export async function loadPool(db: PrismaClient, ownerId: string, now: Date, opt
       facts: {
         intent: newest.intent,
         lead,
+        existing_client: existingClient,
+        ...(pitch ? { pitch: true } : {}),
         has_draft: t.asks.some((a) => !!a.draft_url),
-        client_name: client?.name ?? null,
+        client_name: (pitch ? pitchVenture(pitchText) : null) ?? client?.name ?? null,
         from_email: email,
         asks: t.asks.length,
       },

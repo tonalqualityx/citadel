@@ -111,7 +111,7 @@ export const CALENDAR_SUBJECT_PREFIXES = [
  * Other ventures, matched as whole words, case-insensitive, against the client name or the
  * project name. Not verified against live client names (the verifier checks them, plan 7).
  */
-export const VENTURE_NAMES = ['Saiph', 'KNT', 'Kava News', 'Zorp', 'Schoolhouse'] as const;
+export const VENTURE_NAMES = ['Saiph', 'KNT', 'Kratom News Today', 'Kava News', 'Zorp', 'Schoolhouse'] as const;
 
 // ============================================================================
 // Caps and windows

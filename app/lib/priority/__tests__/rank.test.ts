@@ -9,7 +9,7 @@ import { ladderItemOrder, rankUnits, tierShift } from '../rank';
 import { buildDay } from '../day';
 import { rungIndex } from '../rules';
 import type { Pool, RankFacts, RankedUnit } from '../types';
-import { CLIENTS, SCENARIOS, SITES, TZ, type Scenario } from './fixtures/scenarios';
+import { CLIENTS, SCENARIOS, SITES, TZ, item, type Scenario } from './fixtures/scenarios';
 
 function run(s: Scenario) {
   const now = new Date(s.now);
@@ -88,5 +88,31 @@ describe('fixed points of the ladder', () => {
       expect(u.why.length).toBeGreaterThan(0);
       expect(u.line.move?.text ?? '').not.toMatch(/rung|tier|score/i);
     }
+  });
+});
+
+describe('an email turned into a task for Mike ranks as the email would (task e5780db3)', () => {
+  // A 5-day-old paid-work email from an existing client, as a thread and as a task, among a pile of overdue client replies.
+  const NOW = '2026-12-15T15:00:00.000Z';
+  const WAITED = '2026-12-10T16:31:46.000Z';
+  function placeOf(ref: string, mine: ReturnType<typeof item>[]) {
+    const pile = Array.from({ length: 30 }, (_, n) =>
+      item(90, `P${n}`, { title: `Reply about thing ${n}`, client_id: 'griswold', person: { key: `contact:p${n}`, name: `P${n}`, type: 'contact' }, waiting_since: '2026-11-20T15:00:00.000Z', facts: { task_source: 'email', client_name: 'Griswold Controls' }, due: { at: '2026-12-01T05:00:00.000Z', outside: true, source: 'client_email' } }),
+    );
+    const items = [...pile, ...mine];
+    const now = new Date(NOW);
+    const byRef = Object.fromEntries(items.map((i) => [i.ref, i]));
+    const pool: Pool = { owner_id: 'mike', checked_at: NOW, items, projects: {}, item_money: {}, held_for_admin_day: 0 };
+    const facts: RankFacts = { timezone: TZ, items: byRef, projects: {}, clients: CLIENTS, sites: SITES, upcoming_meeting_emails: [] };
+    const ranked = rankUnits(buildLines(pool, now, { order: ladderItemOrder(facts, now) }), facts, now);
+    return ranked.findIndex((u) => u.line.members.includes(ref)) + 1;
+  }
+  const lead = { type: 'lead' as const };
+
+  it('puts the task in the same top place as the same email left as a thread', () => {
+    const thread = item(91, 'T', { ref: 'thread:mike@becomeindelible.com:t1', source: 'thread', ask_kind: 'answer', title: 'Reply to Marcia: games page', client_id: 'griswold', person: { key: 'contact:marcia', name: 'Marcia', ...lead }, waiting_since: WAITED, created_at: WAITED, facts: { lead: true, existing_client: true } });
+    const task = item(91, 'K', { ref: 'task:k1', title: 'Marcia: games on the site, reply ready for you', client_id: 'griswold', person: { key: 'contact:marcia', name: 'Marcia', ...lead }, waiting_since: WAITED, created_at: '2026-12-10T16:32:58.000Z', due: { at: '2026-12-12T05:00:00.000Z', outside: true, source: 'task' }, facts: { task_source: 'email', lead: true, existing_client: true, client_name: 'Griswold Controls' } });
+    expect(placeOf(thread.ref, [thread])).toBe(1);
+    expect(placeOf(task.ref, [task])).toBe(1);
   });
 });

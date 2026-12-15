@@ -131,6 +131,7 @@ export type RungId =
   | 'own_mistake'
   | 'finish_nudge'
   | 'fresh_lead'
+  | 'client_paid_ask'
   | 'person_blocked'
   | 'finish_step'
   | 'pay_people'

@@ -46,7 +46,7 @@ import type { DayCalendar, DayEvent, DayMeeting, DayResult, PoolItem, PriorityGr
 
 const MINUTE = 60_000;
 const DAY_MS = 86_400_000;
-const REPLY_RUNGS: readonly RungId[] = ['client_waiting', 'person_blocked'];
+const REPLY_RUNGS: readonly RungId[] = ['client_waiting', 'client_paid_ask', 'person_blocked'];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Local time
