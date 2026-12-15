@@ -244,7 +244,23 @@ export async function POST(request: NextRequest) {
         ...(ask.addressed_to !== undefined && { addressed_to: cleanAddressee(ask.addressed_to) }),
       };
 
-      const decisionFields = { ...(plan?.fields ?? {}), ...(plan?.birth?.state === 'handled' ? { closed_at: new Date() } : {}) };
+      // One email sent to both of Mike's addresses is one ask, not two (task bcb09510, Mike 2026-12-15). A brand new row whose
+      // RFC Message-ID already belongs to a row in another mailbox is the second copy: it is born closed, so the first copy is the
+      // one ask. closed_by is its own value so an urgent re-sync never reopens it (planSync reopens only intake closes).
+      let otherCopy = false;
+      const rfcKey = ask.rfc_message_id !== undefined ? normalizeRfc(ask.rfc_message_id) : null;
+      if (!existing && rfcKey) {
+        const sibling = await prisma.emailAsk.findFirst({
+          where: { rfc_message_id: rfcKey, account: { not: ask.account } },
+          select: { id: true },
+        });
+        otherCopy = !!sibling;
+      }
+      const decisionFields = {
+        ...(plan?.fields ?? {}),
+        ...(plan?.birth?.state === 'handled' ? { closed_at: new Date() } : {}),
+        ...(otherCopy ? { state: 'handled' as const, closed_at: new Date(), closed_reason: 'other_copy', closed_by: 'other_copy', decided_by: 'other_copy' } : {}),
+      };
       const row = await prisma.emailAsk.upsert({
         where: { message_id: ask.message_id },
         create: {

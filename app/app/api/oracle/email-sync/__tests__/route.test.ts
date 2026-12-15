@@ -11,6 +11,7 @@ vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     emailAsk: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       upsert: vi.fn(),
       update: vi.fn(),
     },
@@ -45,6 +46,7 @@ import { notifyUrgentEmail } from '@/lib/services/notifications';
 const mockRequireAuth = vi.mocked(requireAuth);
 const mockFindUnique = prisma.emailAsk.findUnique as Mock;
 const mockUpsert = prisma.emailAsk.upsert as Mock;
+const mockFindFirst = prisma.emailAsk.findFirst as Mock;
 const mockEmailAskUpdate = prisma.emailAsk.update as Mock;
 const mockUserFindUnique = prisma.user.findUnique as Mock;
 const mockClientContactFindMany = prisma.clientContact.findMany as Mock;
@@ -76,6 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockRequireAuth.mockResolvedValue({ userId: 'user-123', role: 'admin', email: 'mike@becomeindelible.com' });
   mockFindUnique.mockResolvedValue(null);
+  mockFindFirst.mockResolvedValue(null);
   mockUpsert.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
     Promise.resolve({ id: 'ask-1', ...create })
   );
@@ -597,5 +600,28 @@ describe('POST /api/oracle/email-sync: the intake decision (work stage B)', () =
       expect(k in arg.create).toBe(false);
       expect(k in arg.update).toBe(false);
     }
+  });
+});
+
+describe('POST /api/oracle/email-sync: one email in both mailboxes is one ask', () => {
+  it('a new row whose RFC Message-ID is already held by another mailbox is born closed as the other copy', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'first-copy' });
+    const res = await POST(postRequest({ asks: [baseAsk({ message_id: 'm-b', account: 'mike@whoismikedion.com', rfc_message_id: '<ABC@x.com>' })] }));
+    expect(res.status).toBe(200);
+    expect(mockFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { rfc_message_id: 'abc@x.com', account: { not: 'mike@whoismikedion.com' } } }));
+    const create = mockUpsert.mock.calls[0][0].create;
+    expect(create).toMatchObject({ state: 'handled', closed_reason: 'other_copy', closed_by: 'other_copy', decided_by: 'other_copy' });
+  });
+
+  it('the first copy and a message with no RFC id stay open', async () => {
+    await POST(postRequest({ asks: [baseAsk({ rfc_message_id: '<abc@x.com>' }), baseAsk({ message_id: 'm-2' })] }));
+    for (const c of mockUpsert.mock.calls) expect(c[0].create.state).toBeUndefined();
+  });
+
+  it('a row that already exists is never closed as a copy by a later sync', async () => {
+    mockFindFirst.mockResolvedValue({ id: 'first-copy' });
+    mockFindUnique.mockResolvedValue({ id: 'ask-1', is_urgent: false, disposition: null, decided_by: null, intent: null, task_id: null, state: 'open', closed_by: null, task: null });
+    await POST(postRequest({ asks: [baseAsk({ rfc_message_id: '<abc@x.com>' })] }));
+    expect(mockUpsert.mock.calls[0][0].update.state).toBeUndefined();
   });
 });

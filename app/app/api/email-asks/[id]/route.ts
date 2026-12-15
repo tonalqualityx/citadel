@@ -11,8 +11,8 @@ import { BOT_USER_IDS } from '@/lib/oracle/projects/gate-constants';
 import { normalizeRfc } from '@/lib/work/link-asks';
 
 /** Work stage A: why and by whom an ask left open (EmailAsk.closed_reason and closed_by, varchar columns, not enum values). */
-const CLOSED_REASONS = ['with_task', 'task_done', 'task_abandoned', 'no_action', 'waiting_them', 'answered_by_mike', 'answered_by_bast', 'meeting_booked', 'archived', 'mike', 'backfill', 'catchup'] as const;
-const CLOSED_BYS = ['classifier', 'intake', 'task', 'mike', 'bast', 'backfill', 'catchup'] as const;
+const CLOSED_REASONS = ['with_task', 'task_done', 'task_abandoned', 'no_action', 'waiting_them', 'answered_by_mike', 'answered_by_bast', 'meeting_booked', 'archived', 'mike', 'backfill', 'catchup', 'other_copy'] as const;
+const CLOSED_BYS = ['classifier', 'intake', 'task', 'mike', 'bast', 'backfill', 'catchup', 'other_copy'] as const;
 
 /** The email classifier marks the notes it writes with this prefix (email-classifier.py AUTO_NOTE_PREFIX). */
 const AUTO_NOTE_PREFIX = '[auto] ';
