@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cardOrderChecks } from '@/lib/order-checks/read';
 import { prisma } from '@/lib/db/prisma';
 import { requireAuth, requireRole } from '@/lib/auth/middleware';
 import { guardChatTaskBody, chatConversationFor, chatPatchGate, withChatTaskLock, CHAT_LANE, RACE_TEXT } from '@/lib/bast-chat/task-filter';
@@ -78,6 +79,14 @@ export async function GET(
     });
 
     const formattedTask = formatTaskResponse(task);
+    // Project order check (spec 6.1, 6.5): the card's newest five rows, for the "Order check" lines on the card. Never for a designer.
+    if (task && auth.role !== 'designer') {
+      // A failed read never fails the card: the lines are left out.
+      (formattedTask as Record<string, unknown>).order_checks = await cardOrderChecks(task.id).catch((e) => {
+        console.error('order checks read failed', task.id, e);
+        return [];
+      });
+    }
 
     // Filter out review_requirements for non-PM/Admin users (Quality Gate is PM/Admin only)
     if (auth.role === 'tech') {

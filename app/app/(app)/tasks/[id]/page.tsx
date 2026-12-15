@@ -75,6 +75,7 @@ import { ReviewSection } from '@/components/domain/tasks/review-section';
 import { TimeEntriesSection } from '@/components/domain/tasks/time-entries-section';
 import { ResourceLinks } from '@/components/domain/projects/resource-links';
 import { TaskDependencies } from '@/components/domain/tasks/task-dependencies';
+import { TaskOrderChecks } from '@/components/domain/tasks/task-order-checks';
 import { TaskBastChat } from '@/components/domain/tasks/task-bast-chat';
 import { TaskQuestions } from '@/components/domain/tasks/questions/TaskQuestions';
 import { useBastChatShell } from '@/components/domain/bast-chat/BastChatProvider';
@@ -809,6 +810,9 @@ export default function QuestDetailPage() {
             blocking={task.blocking || []}
             blockedByQuestions={task.blocked_by_questions || []}
           />
+
+          {/* Project order check: when this card joined or left a project, and how its order was checked */}
+          <TaskOrderChecks checks={task.order_checks || []} />
 
           {/* Review Section - visible to task creator and PM/Admin */}
           <ReviewSection task={task} />

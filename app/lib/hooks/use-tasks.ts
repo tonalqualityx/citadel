@@ -1,3 +1,4 @@
+import type { TaskOrderCheck } from '@/components/domain/tasks/task-order-checks';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api/client';
 import { taskKeys, TaskFilters, projectKeys } from '@/lib/api/query-keys';
@@ -97,6 +98,8 @@ export interface Task {
   /** Questions this card waits on (single-task read only): an open one holds the card in blocked like an unfinished blocker task. */
   blocked_by_questions?: { id: string; task_id: string; question: string; state: string; asked_of_contact: { id: string; name: string | null } | null }[];
   blocking?: { id: string; title: string; status: string }[];
+  /** Project order check (single-task read only): the card's newest five order check rows, shown as the "Order check" lines. */
+  order_checks?: TaskOrderCheck[];
   time_entries?: {
     id: string;
     duration: number;

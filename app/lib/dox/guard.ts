@@ -1041,3 +1041,35 @@ export async function guardDoxBriefReportPatch(
   if (current?.kind === 'mike') refuse('Mike set this client report. A later client email that differs goes to Mike as one item; Dox does not overwrite it.', 'dox_report_mike');
   return parsed.data;
 }
+
+// ---------------------------------------------------------------- order checks
+
+/**
+ * The order check routes as the Dox lane (project order check, spec 6.4): on a project pass only, never on a card pass. The x-dox-project header
+ * must name the project of every row the call names (and the project the call is about), else 403 order_check_wrong_project. A read needs an
+ * open Dox pass on that project, dry or live; a write needs the project in play (live status and a live pass, requireProjectInPlay). No-op for
+ * any other caller.
+ */
+export async function guardDoxOrderCheck(
+  auth: LaneAuth,
+  headers: Hdrs,
+  projectIds: Array<string | null | undefined>,
+  opts: { write: boolean },
+  db: Db = prisma,
+): Promise<void> {
+  if (!isDoxLane(auth)) return;
+  const header = doxProjectOf(headers);
+  const named = projectIds.filter((p): p is string => typeof p === 'string' && p.length > 0).map((p) => p.toLowerCase());
+  if (!header || named.length === 0 || named.some((p) => p !== header)) {
+    return refuse('Dox checks the order of the project it is working on: send the x-dox-project header naming the project of every row.', 'order_check_wrong_project');
+  }
+  if (opts.write) {
+    await requireProjectInPlay(headers, header, db);
+    return;
+  }
+  const project = await db.project.findFirst({ where: { id: header, is_deleted: false }, select: { id: true } });
+  if (!project) return refuse('That is not the project Dox is working on.', 'order_check_wrong_project');
+  if (!(await openDoxPass(db, header))) {
+    return refuse('Start a pass on this project first (POST /api/engagement-briefs/:id/passes): Dox reads its order checks only during a pass.', 'dox_no_pass');
+  }
+}

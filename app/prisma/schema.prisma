@@ -6799,3 +6799,52 @@ model PriorityRun {
   @@index([owner_user_id, date, kind])
   @@map("priority_runs")
 }
+
+// PROJECT ORDER CHECK (project 66a6b50b; spec ~/Documents/projects/project-order-check/work/spec.md, section 4; task 52884972)
+enum OrderCheckChange {
+  joined
+  left
+}
+
+enum OrderCheckState {
+  owed
+  checked
+  void
+}
+
+enum OrderCheckOutcome {
+  changed
+  no_change
+  setup
+}
+
+/// One task joining or leaving a project, and the check of the project's order that follows. Rows are written by the database
+/// trigger `order_check_membership` on `tasks` (every writer: Prisma, raw SQL, bulk updates), settled on the spot when the change is a
+/// fact (section 4.4), else by the agent that made the change or by Dox through POST /api/order-checks/result. Rows are never deleted.
+/// task_id, project_id and checked_by_id are plain ids with no foreign key: a row outlives a card or project removed for good, and a
+/// hard delete (scripts, test cleanup) is never refused because of the record.
+model OrderCheck {
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id       String             @db.Uuid
+  project_id    String             @db.Uuid
+  change        OrderCheckChange
+  how           String             @db.VarChar(20) // created | moved_on | released | reopened | undeleted | moved_off | abandoned | deleted | triaged
+  state         OrderCheckState    @default(owed)
+  owed_at       DateTime           @default(now())
+  dependents    String[]           @default([]) @db.Uuid // left only: open tasks that waited on the card at that moment
+  blockers      String[]           @default([]) @db.Uuid // left only: the card's blockers that still held it at that moment
+  outcome       OrderCheckOutcome?
+  reason        String?            @db.Text
+  edges_added   Json               @default("[]") // [{blocker_id, blocked_id, why}]
+  edges_removed Json               @default("[]") // [{blocker_id, blocked_id, why}]
+  after         Json? // {"<task id>": ["<blocker id>", ...]}
+  batch_id      String?            @db.Uuid
+  checked_at    DateTime?
+  checked_by_id String?            @db.Uuid // null when Citadel settled it
+  checked_lane  String?            @db.VarChar(40) // the recorder's actor lane; 'citadel' when Citadel settled it
+
+  @@index([project_id, state])
+  @@index([task_id])
+  @@index([state, owed_at])
+  @@map("order_checks")
+}

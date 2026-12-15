@@ -41,7 +41,7 @@ export function isBlockerSatisfied(blocker: BlockerSatisfactionShape): boolean {
 
 // The blocker fields needed to evaluate satisfaction. Shared so every query that
 // feeds isBlockerSatisfied selects an identical shape.
-const BLOCKER_SATISFACTION_SELECT = {
+export const BLOCKER_SATISFACTION_SELECT = {
   where: { is_deleted: false },
   select: {
     id: true,
@@ -59,7 +59,7 @@ const OPEN_QUESTION_BLOCKERS = {
 } as const;
 
 /** What a dependent needs loaded to decide whether it may be released. */
-const DEPENDENT_INCLUDE = {
+export const DEPENDENT_INCLUDE = {
   blocked_by: BLOCKER_SATISFACTION_SELECT,
   blocked_by_questions: OPEN_QUESTION_BLOCKERS,
 } as const;

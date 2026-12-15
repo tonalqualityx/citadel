@@ -100,6 +100,11 @@ const ALLOWED: [string, string][] = [
   ['GET', '/api/meetings'],
   ['GET', '/api/meetings/7f1c'],
   ['GET', '/api/email-asks'],
+  // Project order check (task 52884972): on a pass of the row's project only (lib/dox/guard.ts guardDoxOrderCheck)
+  ['GET', '/api/order-checks'],
+  ['POST', '/api/order-checks'],
+  ['POST', '/api/order-checks/result'],
+  ['POST', '/api/projects/7f1c/order-checks/setup'],
 ];
 
 const DENIED: [string, string][] = [

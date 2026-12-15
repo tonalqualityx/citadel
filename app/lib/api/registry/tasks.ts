@@ -1,6 +1,7 @@
 import type { ApiEndpoint } from './index';
 import { entityImageExample } from './images';
 import { DEAL_RESPONSE_NOTE, DEAL_RESPONSE_SHAPE } from './deal-shape';
+import { ORDER_CHECK_ROW_EXAMPLE } from './order-checks';
 
 // Waiting on someone (task 23cd54cf). null on a card with no mark.
 const WAITING_EXAMPLE = {
@@ -165,6 +166,7 @@ export const taskEndpoints: ApiEndpoint[] = [
         responseExample: {
           deal: DEAL_RESPONSE_SHAPE,
           id: 'uuid',
+          order_checks: [{ ...ORDER_CHECK_ROW_EXAMPLE, checked_by: '{ id: uuid, name: string }|null (null when Citadel settled it)', titles: '{ [task id]: title } for the tasks its edges name' }],
           image: entityImageExample,
           title: 'string',
           description: 'object|null',

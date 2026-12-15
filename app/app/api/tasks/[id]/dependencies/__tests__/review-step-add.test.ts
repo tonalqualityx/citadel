@@ -21,7 +21,10 @@ vi.mock('@/lib/auth/middleware', () => ({
 vi.mock('@/lib/services/notifications', () => ({ notifyReleasedAssignees: vi.fn() }));
 vi.mock('@/lib/services/activity', () => ({ logUpdate: vi.fn() }));
 const mockUnblock = vi.fn(async (..._a: unknown[]) => [] as string[]);
-vi.mock('@/lib/services/dependencies', () => ({ unblockEligibleDependents: (...a: unknown[]) => mockUnblock(...a) }));
+vi.mock('@/lib/services/dependencies', async (orig) => ({
+  ...(await orig<typeof import('@/lib/services/dependencies')>()),
+  unblockEligibleDependents: (...a: unknown[]) => mockUnblock(...a),
+}));
 
 import { POST as addDependency } from '../route';
 

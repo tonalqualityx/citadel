@@ -128,7 +128,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly twenty-four routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the API docs read and the two email ask routes', () => {
+  it('holds exactly twenty-seven routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the API docs read, the two email ask routes and the three order check routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -158,6 +158,10 @@ describe('lane front-session', () => {
       // Email asks (task 9f587bd6): find the ask behind a thread link, close it on Mike's word that it needs no reply
       'GET /api/email-asks',
       'PATCH /api/email-asks/:id',
+      // Project order check (task 52884972): read the owed rows, record the check, settle a project's setup rows
+      'GET /api/order-checks',
+      'POST /api/order-checks/result',
+      'POST /api/projects/:id/order-checks/setup',
     ]);
     expect(laneAllows('front-session', 'GET', POOL)).toBe(true);
     expect(laneAllows('front-session', 'POST', RELEASE)).toBe(true);

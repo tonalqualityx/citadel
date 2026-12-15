@@ -297,6 +297,12 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('POST', '/api/images/resolve'),
     r('POST', '/api/images/:type/:id'),
     r('PATCH', '/api/images/:type/:id'),
+    // Project order check (task 52884972; spec ~/Documents/projects/project-order-check/work/spec.md 6.1): read the rows, add a missed one,
+    // record a check of a project's order (its edges go through the dependencies code), and settle a project's setup rows.
+    r('GET', '/api/order-checks'),
+    r('POST', '/api/order-checks'),
+    r('POST', '/api/order-checks/result'),
+    r('POST', '/api/projects/:id/order-checks/setup'),
   ],
   // Audit lane (free-audit campaign). audit-lane/lane_citadel.py
   'audit-lane': [
@@ -530,6 +536,10 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/sops'),
     r('GET', '/api/sops/:id'),
     r('GET', '/api/users'),
+    // Project order check (task 52884972; spec 6.1): after the chat adds a card to a project, moves one or abandons one, it reads the owed
+    // rows and records the check.
+    r('GET', '/api/order-checks'),
+    r('POST', '/api/order-checks/result'),
   ],
   // Dox, the office manager (PLAN-dox-office-manager, Addenda 1 to 3). His own user, always enforced. Reads projects, tasks, waits, questions, briefs, the
   // project snapshot, and (for the email loop) clients, contacts, sites, meetings and email asks; sets up the project it holds a brief or a setup card for.
@@ -610,6 +620,12 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/meetings'),
     r('GET', '/api/meetings/:id'),
     r('GET', '/api/email-asks'),
+    // Project order check (task 52884972; spec ~/Documents/projects/project-order-check/work/spec.md 6.1): read the rows, add a missed one,
+    // record a check (on a pass of the row's project only, lib/dox/guard.ts guardDoxOrderCheck) of a project's order (its edges go through the dependencies code), and settle a project's setup rows.
+    r('GET', '/api/order-checks'),
+    r('POST', '/api/order-checks'),
+    r('POST', '/api/order-checks/result'),
+    r('POST', '/api/projects/:id/order-checks/setup'),
   ],
   // Triage desk (PLAN-triage-investigations decision 5). Bast user, always enforced. A session reads a task, its comments and questions, the /triage card and the card's
   // conversation; edits a Triage card (kind, project link, dates, shape); asks, edits (its own) and withdraws questions; adds internal comments; marks looks-done.
@@ -677,6 +693,11 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     // closing state from this key, records the close as Mike's, and refuses an ask whose task is security-tagged.
     r('GET', '/api/email-asks'),
     r('PATCH', '/api/email-asks/:id'),
+    // Project order check (task 52884972; spec 6.1): after the session adds a card to a project or takes one off, it reads the owed rows,
+    // records the check, and settles a project's setup rows.
+    r('GET', '/api/order-checks'),
+    r('POST', '/api/order-checks/result'),
+    r('POST', '/api/projects/:id/order-checks/setup'),
   ],
   // Content feed (task c68ba92d; spec implementation/plans/content-pipeline-screen.md 6.6): the machine pipelines' helper
   // (~/.claude/tools/content-feed/report.py) reports a piece's stage, fault or end. Bast user, always enforced, this route only.

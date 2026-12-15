@@ -80,6 +80,7 @@ import { questBoardEndpoints } from './quest-board';
 import { priorityEndpoints } from './priority';
 import { contentPipelineEndpoints } from './content-pipeline';
 import { imageEndpoints } from './images';
+import { orderCheckEndpoints } from './order-checks';
 
 export const apiRegistry: ApiEndpoint[] = [
   ...authEndpoints,
@@ -128,6 +129,7 @@ export const apiRegistry: ApiEndpoint[] = [
   ...priorityEndpoints,
   ...contentPipelineEndpoints,
   ...imageEndpoints,
+  ...orderCheckEndpoints,
 ];
 
 /**
