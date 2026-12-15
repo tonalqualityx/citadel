@@ -5,7 +5,8 @@
  *   addQuestion      POST  one question, only with every Context part (question-context.ts); at most 10 open per card
  *   patchQuestion    PATCH change the Context, or withdraw, while the question is open
  *   answerQuestion   POST  Mike's answer, in ONE transaction: answer fields, an internal comment (this is what wakes a parked
- *                    worker task), the marker tag and `needs-mike` removed when it was the last open question, and the asker told
+ *                    worker task), the marker tag removed when it was the last open question, `needs-mike` taken off the card and the
+ *                    cards it blocks when nothing else holds them for Mike (needs-mike-lift.ts), and the asker told
  *
  * Who may do what:
  *   read    while the card is in triage: Mike, the chat lane, bot keys, and a question's asker; everyone else gets a 404.
@@ -38,6 +39,7 @@ import { createNotification } from '@/lib/services/notifications';
 import { CHAT_ANSWER_PREFIX } from './checklist-answers';
 import { isDoxLaneValue } from '@/lib/dox/identity';
 import { flagAnswerForDox } from '@/lib/dox/ask';
+import { liftNeedsMike } from './needs-mike-lift';
 import {
   OPEN_QUESTIONS_MAX,
   QUESTION_CHANGED_MESSAGE,
@@ -566,6 +568,12 @@ export async function answerQuestion(task: TaskHead, qid: string, auth: Auth, bo
   }
   // An answer releases the cards the question blocked (Mike, 2026-11-19): each whose other blockers are satisfied moves back to not_started.
   const releasedTasks = await releaseQuestionDependents(out.updated.id);
+  // Mike's answer takes needs-mike off this card and the cards the question blocks, when nothing else still holds them for him
+  // (task 8572d041). An answer Dox recorded is never Mike's word, so it never lifts the tag. Best effort: the answer is saved.
+  if (!viaDox) {
+    const blocked = (out.updated.blocks ?? []).map((b) => b.id);
+    await liftNeedsMike([task.id, ...blocked], { actorId: auth.userId }).catch((e) => console.error('needs-mike lift after answer failed', task.id, e));
+  }
   const fresh = releasedTasks.length > 0 ? await prisma.taskQuestion.findUnique({ where: { id: out.updated.id }, include: QUESTION_INCLUDE }) : null;
   return { question: formatQuestion(fresh ?? out.updated), comment_id: out.commentId, hold_released: out.released, released_task_ids: releasedTasks };
 }

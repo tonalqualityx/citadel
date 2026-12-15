@@ -997,6 +997,20 @@ export const taskEndpoints: ApiEndpoint[] = [
     ],
   },
   {
+    path: '/api/tasks/needs-mike-sweep',
+    group: 'tasks',
+    methods: [
+      {
+        method: 'POST',
+        summary:
+          'Daily backstop: take needs-mike off every active card (not triage, done or abandoned) unchanged for an hour that has nothing holding it for Mike: no open question on it or blocking it, no open task of Mike\'s blocking it or naming it in origin_url, no key waiting in a secret drop, no worker failure tag. Each card changed gets one internal note. Idempotent.',
+        auth: 'required',
+        roles: ['pm', 'admin'],
+        responseExample: { checked: 'number', lifted: 'number', ids: ['uuid'] },
+      },
+    ],
+  },
+  {
     path: '/api/tasks/bulk',
     group: 'tasks',
     methods: [

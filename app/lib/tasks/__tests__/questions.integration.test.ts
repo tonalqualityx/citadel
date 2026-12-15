@@ -171,9 +171,18 @@ describe.skipIf(!SCRATCH)('card questions (real database)', () => {
       expect(row).toMatchObject({ state: 'answered', answer_text: 'The week of the 23rd, and not before.', answered_by_id: MIKE_USER_ID, answer_comment_id: wake[1].id });
     });
 
-    it('does not remove a needs-mike that something else set (no marker tag)', async () => {
+    it('takes off a needs-mike that something else set once nothing else holds the card for Mike (task 8572d041)', async () => {
       const t = await mkTask('foreign tag', { status: 'not_started', tags: [NEEDS_MIKE_TAG] });
       const a = await ask(t, freeText('Anything to add here?'));
+      as(mike());
+      expect((await answer(t, a.id, { text: 'No.' })).status).toBe(200);
+      expect((await task(t)).tags).toEqual([]);
+    });
+
+    it('keeps needs-mike while an open task of Mike\'s still blocks the card', async () => {
+      const mikeTask = await mkTask('his step', { status: 'not_started', assignee_id: MIKE_USER_ID });
+      const t = await mkTask('held by his task', { status: 'blocked', tags: [NEEDS_MIKE_TAG], blocked_by: { connect: [{ id: mikeTask }] } });
+      const a = await ask(t, freeText('Anything else to add here?'));
       as(mike());
       expect((await answer(t, a.id, { text: 'No.' })).status).toBe(200);
       expect((await task(t)).tags).toEqual([NEEDS_MIKE_TAG]);
@@ -398,14 +407,14 @@ describe.skipIf(!SCRATCH)('card questions (real database)', () => {
     });
   });
   describe('review fixes', () => {
-    it('a needs-mike set for another reason survives the last answer; one release added is taken off with its marker; Undo restores exactly what release added', async () => {
+    it('a needs-mike set for another reason comes off with the last answer when nothing else holds the card (task 8572d041); one release added is taken off with its marker; Undo restores exactly what release added', async () => {
       const t = await mkTask('pre needs-mike', { tags: [NEEDS_MIKE_TAG, 'other'] });
       const w = await ask(t, freeText('Which week does the client want it live?', 'wait'));
       await release(prisma, MIKE_USER_ID, [t], NOW);
       expect((await task(t)).tags.sort()).toEqual([HELD_TAG, NEEDS_MIKE_TAG, 'other'].sort());
       as(mike());
       expect((await answer(t, w.id, { text: 'Week of the 23rd' })).status).toBe(200);
-      expect((await task(t)).tags.sort()).toEqual([NEEDS_MIKE_TAG, 'other'].sort());
+      expect((await task(t)).tags).toEqual(['other']);
 
       const t2 = await mkTask('release adds needs-mike', { tags: ['other'] });
       const w2 = await ask(t2, freeText('Which week does the client want it live?', 'wait'));

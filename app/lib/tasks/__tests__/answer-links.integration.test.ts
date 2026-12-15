@@ -151,6 +151,20 @@ describe.skipIf(!SCRATCH)('answer links (real database)', () => {
     expect((await mint(t2, row2.id)).status).toBe(409);
   });
 
+  it('a tap takes needs-mike off the question\'s card and the card it blocks (task 8572d041)', async () => {
+    const t = await mkTask('tap frees', { tags: ['needs-mike', 'keep'] });
+    const blocked = await mkTask('tap frees blocked', { status: 'blocked', tags: ['needs-mike'] });
+    const row = await ask(t, { ...withOptions('Which layout frees the card?', 'wait') });
+    await prisma.taskQuestion.update({ where: { id: row.id }, data: { blocks: { connect: [{ id: blocked }] } } });
+    const m = await mintOk(t, row.id);
+    const r = await tap(m.options.find((o) => o.option_id === 'table')!.url, 'https://reports.becomeindelible.com');
+    expect(r.body).toMatchObject({ ok: true, code: 'answered' });
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: t } })).tags).toEqual(['keep']);
+    const b = await prisma.task.findUniqueOrThrow({ where: { id: blocked } });
+    expect(b.tags).toEqual([]);
+    expect(b.status).toBe('not_started');
+  });
+
   it('an option link records the option as Mike\'s answer with its source, releases the blocked card, and works once', async () => {
     const t = await mkTask('answer');
     const blocked = await mkTask('waits on the answer');

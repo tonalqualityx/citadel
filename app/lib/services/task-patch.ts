@@ -33,6 +33,7 @@ import { looksLikeSecurity } from '@/lib/home/keeper/approve-sweep';
 import { MysteryFactor, BatteryImpact, TaskStatus } from '@prisma/client';
 import { closeAsksForTask } from '@/lib/work/ask-closure'; // Work stage A: the one closure of a finished task's emails
 import { voidApprovalIfRestaged, stampApproval, getApprovalBindingMode } from '@/lib/portal/receipts'; // Fleet item 5
+import { liftForClosedMikeTask } from '@/lib/tasks/needs-mike-lift'; // task 8572d041: Mike's closed task frees the cards it held
 
 /**
  * The core of PATCH /api/tasks/:id, moved here unchanged so the route, Undo and the owner's tap run exactly the
@@ -273,6 +274,10 @@ async function afterStatusChange(
 
   // Propagate blocking status to dependent tasks
   await propagateBlockingStatus(task.id, newStatus, existingTask.status);
+  // A task of Mike's that closes takes needs-mike off the cards it held, when nothing else holds them (task 8572d041). Best effort.
+  if ((newStatus === 'done' || newStatus === 'abandoned') && existingTask.status !== 'done' && existingTask.status !== 'abandoned') {
+    await liftForClosedMikeTask(task.id, userId).catch((e) => console.error('needs-mike lift after close failed', task.id, e));
+  }
   await resolvePortalFirstResponse(task);
 
   // Work stage A: a task that ends closes the emails linked to it (one Handled line, Undo for 72 hours). Best effort here:

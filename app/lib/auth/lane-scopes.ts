@@ -101,11 +101,12 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('PUT', '/api/portal-notices/:id/sent'),
     r('PUT', '/api/portal-notices/:id/send-error'),
   ],
-  // Bellringer (clocks). citadel-wait-sweep.sh, citadel-unblock-sweep.sh, the worker runner's
+  // Bellringer (clocks). citadel-wait-sweep.sh, citadel-unblock-sweep.sh, citadel-needs-mike-sweep.sh, the worker runner's
   // unblock call, pipeline/router/runway_cron.py, the citadel-gardener session (read only)
   bellringer: [
     r('POST', '/api/waits/sweep'),
     r('POST', '/api/tasks/unblock-sweep'),
+    r('POST', '/api/tasks/needs-mike-sweep'),
     r('GET', '/api/tasks'),
     r('POST', '/api/tasks'),
     r('GET', '/api/charters'),
@@ -733,7 +734,7 @@ const PARAM_EXCEPT: Record<string, readonly string[]> = {
   '/api/quest-board/pool/:id': ['pick'],
   '/api/sites/:id': ['bulk'],
   '/api/sops/:id': ['bulk', 'tags'],
-  '/api/tasks/:id': ['bulk', 'claims', 'unblock-sweep', 'waiting'],
+  '/api/tasks/:id': ['bulk', 'claims', 'needs-mike-sweep', 'unblock-sweep', 'waiting'],
   '/api/waits/:id': ['events', 'mine', 'sweep'],
   '/api/work/:key': ['apply-decisions', 'attach', 'backfill-links', 'evidence', 'task'],
 };

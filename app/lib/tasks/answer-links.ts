@@ -30,6 +30,7 @@ import { createNotification } from '@/lib/services/notifications';
 import { releaseQuestionDependents } from '@/lib/services/dependencies';
 import { flagAnswerForDox } from '@/lib/dox/ask';
 import { recordTriageChange } from './triage-rev';
+import { liftNeedsMike } from './needs-mike-lift';
 import { HELD_ANSWER_PREFIX, assertCanRead, mayAnswerQuestions, releaseHoldIfLast } from './questions';
 import { citationDate, optionOf, sourcedAnswerComment, type QuestionOption } from './question-context';
 
@@ -398,6 +399,13 @@ export async function redeemAnswerLink(token: string, now: Date = new Date()): P
     await flagAnswerForDox(prisma, taskId, { asked_by_user_id: a.askerId, asked_by_lane: a.askerLane }, { userId: MIKE_USER_ID, lane: null }, now);
   } catch {
     // the answer is saved; the scheduled Dox sweep still reads the card
+  }
+  // His tap is his answer: needs-mike comes off the question's card and the cards it blocks when nothing else holds them (task 8572d041).
+  try {
+    const blocks = await prisma.taskQuestion.findUnique({ where: { id: a.questionId }, select: { blocks: { select: { id: true } } } });
+    await liftNeedsMike([taskId, ...(blocks?.blocks ?? []).map((b) => b.id)], { actorId: MIKE_USER_ID, now });
+  } catch (e) {
+    console.error('needs-mike lift after report answer failed', taskId, e);
   }
   // A changed answer released its cards the first time; Dox and the asker are told again so the work follows the new answer.
   if ('changed' in out && out.changed) return out.outcome;
