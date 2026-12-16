@@ -8,12 +8,12 @@
  * Three triggers, one rule:
  *   - Mike answers a question (his session, the chat, the front session, or a tap on a report page; never an answer Dox recorded): the
  *     question's own card and every card it blocks (lib/tasks/questions.ts answerQuestion, lib/tasks/answer-links.ts).
- *   - A task assigned to Mike closes (done or abandoned): every card it blocks, and the card its origin_url names, which is where
- *     create-task.py --source-url points his step (lib/services/task-patch.ts, afterStatusChange).
+ *   - A task assigned to Mike closes (done or abandoned): every card it blocks, and every card it links to (its origin_url, and the
+ *     task links in its description, where create-task.py writes --source-url and --resource) (lib/services/task-patch.ts).
  *   - A daily sweep over every active card still tagged (POST /api/tasks/needs-mike-sweep).
  *
  * The rule: the tag comes off only when nothing else still holds the card for Mike (mikeHoldsOn): no open question on the card or
- * blocking it, no open task of Mike's blocking it or pointing at it, no key still waiting in a secret drop for it, and no tag the worker's
+ * blocking it, no open task of Mike's blocking it or linking to it, no key still waiting in a secret drop for it, and no tag the worker's
  * failure counter owns (it takes those off itself when Mike's task closes). Triage, done and abandoned cards are never touched.
  */
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -36,11 +36,21 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export type MikeHold = 'open_question' | 'question_blocks' | 'mike_task_blocks' | 'mike_task_for' | 'key_waiting' | 'failure_flag';
 
 const TASK_LINK_RE = /\/tasks\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+const TASK_LINK_RE_ALL = new RegExp(TASK_LINK_RE.source, 'gi');
 
-/** The Citadel task a link names (an origin_url from create-task.py --source-url), or null. */
+/** The Citadel task a link names (an origin_url), or null. */
 export function taskIdFromLink(url: string | null | undefined): string | null {
   const m = url ? TASK_LINK_RE.exec(url) : null;
   return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * Every Citadel task a text links to. create-task.py writes the card a task of Mike's came from (--source-url) and the cards it
+ * concerns (--resource) as links in the description; the API does not keep origin_url for it.
+ */
+export function taskIdsLinkedIn(text: string | null | undefined): string[] {
+  if (!text) return [];
+  return Array.from(new Set(Array.from(text.matchAll(TASK_LINK_RE_ALL), (m) => m[1].toLowerCase())));
 }
 
 /** What still holds this card for Mike. Empty means needs-mike has nothing left to stand for. */
@@ -51,7 +61,12 @@ export async function mikeHoldsOn(db: Db, task: { id: string; tags: string[] }, 
     db.taskQuestion.count({ where: { task_id: task.id, state: 'open' } }),
     db.taskQuestion.count({ where: { state: 'open', blocks: { some: { id: task.id } } } }),
     db.task.count({ where: { assignee_id: MIKE_USER_ID, is_deleted: false, status: { notIn: [...CLOSED_STATUSES] }, blocking: { some: { id: task.id } } } }),
-    db.task.count({ where: { assignee_id: MIKE_USER_ID, is_deleted: false, status: { notIn: [...CLOSED_STATUSES] }, id: { not: task.id }, origin_url: { contains: `/tasks/${task.id}` } } }),
+    db.task.count({
+      where: {
+        assignee_id: MIKE_USER_ID, is_deleted: false, status: { notIn: [...CLOSED_STATUSES] }, id: { not: task.id },
+        OR: [{ origin_url: { contains: `/tasks/${task.id}` } }, { description: { contains: `/tasks/${task.id}` } }],
+      },
+    }),
     db.secretDrop.count({ where: { task_id: task.id, stored_at: null, failed_at: null, expires_at: { gt: now } } }),
   ]);
   if (ownOpen > 0) holds.push('open_question');
@@ -111,11 +126,11 @@ export async function liftNeedsMike(taskIds: string[], opts: LiftOptions, db: Pr
  * A task that is not Mike's does nothing.
  */
 export async function liftForClosedMikeTask(taskId: string, actorId: string, db: PrismaClient = prisma): Promise<string[]> {
-  const t = await db.task.findUnique({ where: { id: taskId }, select: { id: true, title: true, assignee_id: true, status: true, origin_url: true } });
+  const t = await db.task.findUnique({ where: { id: taskId }, select: { id: true, title: true, assignee_id: true, status: true, origin_url: true, description: true } });
   if (!t || t.assignee_id !== MIKE_USER_ID || !(CLOSED_STATUSES as readonly string[]).includes(t.status)) return [];
   const dependents = await db.task.findMany({ where: { blocked_by: { some: { id: taskId } }, is_deleted: false }, select: { id: true } });
-  const origin = taskIdFromLink(t.origin_url);
-  const targets = [...dependents.map((d) => d.id), ...(origin && origin !== taskId ? [origin] : [])];
+  const linked = [taskIdFromLink(t.origin_url), ...taskIdsLinkedIn(t.description)].filter((x): x is string => !!x && x !== taskId);
+  const targets = [...dependents.map((d) => d.id), ...linked];
   if (targets.length === 0) return [];
   const verb = t.status === 'done' ? 'finished' : 'closed';
   return liftNeedsMike(targets, { actorId, comment: `Mike ${verb} his task "${t.title}" (https://citadel.becomeindelible.com/tasks/${t.id}), and nothing else is waiting on him here, so needs-mike is off and the card is back in the queue. Read his task before starting.` }, db);

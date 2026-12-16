@@ -21,7 +21,7 @@ import { POST as addQ } from '@/app/api/tasks/[id]/questions/route';
 import { POST as answerQ } from '@/app/api/tasks/[id]/questions/[qid]/answer/route';
 import { POST as sweepRoute } from '@/app/api/tasks/needs-mike-sweep/route';
 import { patchTask } from '@/lib/services/task-patch';
-import { sweepNeedsMike, taskIdFromLink, mikeHoldsOn, SWEEP_GRACE_MS } from '../needs-mike-lift';
+import { sweepNeedsMike, taskIdFromLink, taskIdsLinkedIn, mikeHoldsOn, SWEEP_GRACE_MS } from '../needs-mike-lift';
 import { WHY_DESCRIPTION } from '@/lib/tasks/__tests__/fixtures/why';
 
 const authMock = requireAuth as Mock;
@@ -45,6 +45,13 @@ describe('taskIdFromLink', () => {
     expect(taskIdFromLink('https://citadel.becomeindelible.com/tasks/8572D041-f1c8-45e7-95d8-20c7fa45c6cd')).toBe('8572d041-f1c8-45e7-95d8-20c7fa45c6cd');
     expect(taskIdFromLink('https://example.com/page')).toBeNull();
     expect(taskIdFromLink(null)).toBeNull();
+  });
+  it('reads every task linked in a description, once each', () => {
+    const a = '8572d041-f1c8-45e7-95d8-20c7fa45c6cd';
+    const b = '098d2b98-944a-4181-b4ac-b1a6e19fd996';
+    const desc = JSON.stringify([{ type: 'link', href: `https://citadel.becomeindelible.com/tasks/${a}` }, { text: `see /tasks/${b} and /tasks/${a.toUpperCase()}` }]);
+    expect(taskIdsLinkedIn(desc)).toEqual([a, b]);
+    expect(taskIdsLinkedIn(null)).toEqual([]);
   });
 });
 
@@ -125,6 +132,17 @@ describe.skipIf(!SCRATCH)('needs-mike lift (real database)', () => {
       const note = await prisma.comment.findFirst({ where: { task_id: blocked }, orderBy: { created_at: 'desc' } });
       expect(note).toMatchObject({ user_id: BAST_USER_ID, is_internal: true, client_visible: false });
       expect(note?.content).toContain(`/tasks/${his}`);
+    });
+
+    it('frees a card his task links in its description, the way create-task.py files it', async () => {
+      const named = await mkTask('linked in description', { tags: [NM] });
+      const desc = JSON.stringify([{ type: 'paragraph', content: [{ type: 'link', href: `https://citadel.becomeindelible.com/tasks/${named}`, content: [] }] }]);
+      const his = await mkTask('his step with a source link', { assignee_id: MIKE_USER_ID, description: desc });
+      await age(named);
+      expect(await mikeHoldsOn(prisma, { id: named, tags: [NM] })).toEqual(['mike_task_for']);
+      expect((await sweepNeedsMike()).lifted).not.toContain(named);
+      await close(his);
+      expect(await tags(named)).toEqual([]);
     });
 
     it('abandoning his task frees the card too', async () => {

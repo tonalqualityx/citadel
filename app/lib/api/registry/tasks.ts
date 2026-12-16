@@ -1003,7 +1003,7 @@ export const taskEndpoints: ApiEndpoint[] = [
       {
         method: 'POST',
         summary:
-          'Daily backstop: take needs-mike off every active card (not triage, done or abandoned) unchanged for an hour that has nothing holding it for Mike: no open question on it or blocking it, no open task of Mike\'s blocking it or naming it in origin_url, no key waiting in a secret drop, no worker failure tag. Each card changed gets one internal note. Idempotent.',
+          'Daily backstop: take needs-mike off every active card (not triage, done or abandoned) unchanged for an hour that has nothing holding it for Mike: no open question on it or blocking it, no open task of Mike\'s blocking it or linking to it (origin_url or a task link in its description), no key waiting in a secret drop, no worker failure tag. Each card changed gets one internal note. Idempotent.',
         auth: 'required',
         roles: ['pm', 'admin'],
         responseExample: { checked: 'number', lifted: 'number', ids: ['uuid'] },
