@@ -11,7 +11,7 @@ import type { PrismaClient } from '@prisma/client';
 import { BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import type { HomeAskedAfterRelease, HomeTriageCard, HomeTriageProject } from '@/lib/home/types';
 import { LOOKS_DONE_PREFIX, LOOKS_DONE_TAG, evidenceOf, evidenceParts } from './looks-done';
-import { FROM_TRIAGE_TAG, planRelease, type TriageKindName } from './triage-kind';
+import { FROM_TRIAGE_TAG, planRelease, uncoveredRisksOf, type TriageKindName } from './triage-kind';
 import { whyOf } from './triage-why';
 import { cardTextHash, releaseVersion } from './triage-version';
 import { openQuestionCounts } from './questions';
@@ -171,7 +171,7 @@ export async function loadCards(db: Db, taskIds: string[], now: Date = new Date(
   const blocks = await projectBlocks(db, setupProjectIds);
   const changes = await recentChanges(db, ids);
   const dateQs = await db.taskQuestion.findMany({ where: { task_id: { in: ids }, state: 'open', cause_key: { startsWith: TRIAGE_DATE_PREFIX } }, select: { task_id: true, cause_key: true } });
-  const planRows = await db.taskPlanItem.findMany({ where: { task_id: { in: ids } }, select: { task_id: true, section: true, data: true, wrong_at: true } });
+  const planRows = await db.taskPlanItem.findMany({ where: { task_id: { in: ids } }, select: { task_id: true, section: true, data: true, wrong_at: true }, orderBy: [{ position: 'asc' }, { created_at: 'asc' }] });
   const cards: HomeTriageCard[] = tasks.map((t) => {
     const plan = planRelease({
       kind: t.triage_kind as TriageKindName | null,
@@ -180,6 +180,7 @@ export async function loadCards(db: Db, taskIds: string[], now: Date = new Date(
       project: t.project ? { id: t.project.id, name: t.project.name, status: t.project.status } : null,
       bast_id: BAST_USER_ID,
       has_why: whyOf(t.description) !== null,
+      uncovered_risks: uncoveredRisksOf(planRows.filter((r) => r.task_id === t.id)),
       site: t.site ? { id: t.site.id, name: t.site.name } : null,
       noted_items: planRows.filter((r) => r.task_id === t.id && r.section === 'planned_tasks' && countsAsNoted(r)).length,
       open_go: questionSplit(openQs.get(t.id)).go,

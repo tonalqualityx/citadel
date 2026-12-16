@@ -897,7 +897,7 @@ export interface HomeTriageCard {
    * every release question; the release check refuses a release whose question does not hold it (lib/tasks/release-yes.ts). */
   why: string | null;
   release_ready: boolean;
-  release_block: 'unsorted' | 'no_why' | 'no_project' | 'still_quote' | 'project_closed' | null;
+  release_block: 'unsorted' | 'no_why' | 'uncovered_risk' | 'no_project' | 'still_quote' | 'project_closed' | null;
   open_questions: number;
   /** Goes up on every change the owner should see before releasing (kind, project, shape, sitemap, dates, questions, plan). Part of release_version. */
   triage_rev: number;

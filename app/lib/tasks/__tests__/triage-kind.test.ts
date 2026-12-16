@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planRelease, describeRelease, NEEDS_WHY_LINE, PM_RELEASE_TAG, RELEASE_REFUSALS, TRIAGE_KINDS, type ReleaseInput } from '../triage-kind';
+import { planRelease, describeRelease, NEEDS_WHY_LINE, PM_RELEASE_TAG, RELEASE_REFUSALS, TRIAGE_KINDS, uncoveredRisksOf, type ReleaseInput } from '../triage-kind';
 
 const BAST = 'bast-id';
 const P = (status: string) => ({ id: 'p1', name: 'Stronghold', status });
@@ -213,5 +213,40 @@ describe('planRelease: no card is released without a why (Mike, 2026-11-28)', ()
   it('the refusal is a 409 needs_why with a plain reason', () => {
     expect(RELEASE_REFUSALS.no_why).toEqual({ status: 409, code: 'needs_why', message: expect.stringContaining('needs a why') });
     expect(RELEASE_REFUSALS.no_why.message).toContain('Nothing was released');
+  });
+});
+
+describe('planRelease: no card is released while its plan holds an uncovered risk (project d2897406, 2026-12-16)', () => {
+  it('every kind with an uncovered risk: not ready, block uncovered_risk, the line names each risk, no effects', () => {
+    for (const kind of TRIAGE_KINDS) {
+      const r = planRelease(base({ kind, project: P('ready'), uncovered_risks: ['Components build but are broken', 'Launch slips past the holiday'] }));
+      expect(r).toMatchObject({ ready: false, block: 'uncovered_risk', effects: null, details: [] });
+      expect(r.line).toBe('Needs a check for each risk: Components build but are broken, Launch slips past the holiday');
+    }
+  });
+  it('the why comes first: a card with no why and an uncovered risk is refused for the why', () => {
+    expect(planRelease(base({ kind: 'task', has_why: false, uncovered_risks: ['x'] }))).toMatchObject({ block: 'no_why' });
+  });
+  it('no risks, or every risk covered, releases as before', () => {
+    const before = planRelease(base({ kind: 'task' }));
+    expect(planRelease(base({ kind: 'task', uncovered_risks: [] }))).toEqual(before);
+    expect(before).toMatchObject({ ready: true, block: null });
+  });
+  it('the refusal is a 409 uncovered_risk that says nothing was released and asks for the check in covered_by', () => {
+    expect(RELEASE_REFUSALS.uncovered_risk.status).toBe(409);
+    expect(RELEASE_REFUSALS.uncovered_risk.code).toBe('uncovered_risk');
+    expect(RELEASE_REFUSALS.uncovered_risk.message).toContain('Nothing was released');
+    expect(RELEASE_REFUSALS.uncovered_risk.message).toContain('covered_by');
+  });
+  it('uncoveredRisksOf counts only risks marked uncovered with no covered_by, leaving out other sections and lines marked wrong', () => {
+    const rows = [
+      { section: 'risks', data: { risk: 'Broken components', uncovered: true }, wrong_at: null },
+      { section: 'risks', data: { risk: 'Late copy', covered_by: 'Copy review task before build' }, wrong_at: null },
+      { section: 'risks', data: { risk: 'Marked wrong', uncovered: true }, wrong_at: new Date() },
+      { section: 'requirements', data: { text: 'Not a risk', uncovered: true }, wrong_at: null },
+      { section: 'risks', data: { risk: '  Slow host  ', uncovered: true, covered_by: '' }, wrong_at: null },
+    ];
+    expect(uncoveredRisksOf(rows)).toEqual(['Broken components', 'Slow host']);
+    expect(uncoveredRisksOf([])).toEqual([]);
   });
 });

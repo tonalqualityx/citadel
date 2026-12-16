@@ -209,6 +209,46 @@ describe.skipIf(!SCRATCH)('release by kind (real database)', () => {
     });
   });
 
+  describe('no card is released while its plan holds an uncovered risk (project d2897406, 2026-12-16)', () => {
+    const risk = (task_id: string, data: Record<string, unknown>, position = 0) =>
+      prisma.taskPlanItem.create({ data: { task_id, section: 'risks', position, data: { source: { kind: 'session', label: 'test' }, ...data }, updated_by: 'test' } as never });
+    it('the triage read shows block uncovered_risk naming each risk; Release answers 409 uncovered_risk and moves nothing', async () => {
+      const id = await mk('uncovered risk', { triage_kind: 'task' });
+      await risk(id, { risk: 'Components build but are unusable', uncovered: true }, 0);
+      await risk(id, { risk: 'Copy arrives late', covered_by: 'A copy deadline task before the build' }, 1);
+      await risk(id, { risk: 'Forms never reach the inbox', uncovered: true }, 2);
+      const c = await card(id);
+      expect(c).toMatchObject({ release_ready: false, release_block: 'uncovered_risk' });
+      expect(c.release_line).toBe('Needs a check for each risk: Components build but are unusable, Forms never reach the inbox');
+      await expect(release(id)).rejects.toMatchObject({ statusCode: 409, code: 'uncovered_risk', message: expect.stringContaining('Nothing was released') });
+      await expect(runHomeAct(prisma, MIKE_USER_ID, { action: 'triage_release', task_ids: [id] }, OPTS)).rejects.toMatchObject({ statusCode: 409, code: 'uncovered_risk' });
+      const after = await row(id);
+      expect(after.status).toBe('triage');
+      expect(after.assignee_id).toBeNull();
+      expect(after.tags).toEqual(['keep-me']);
+    });
+    it('a card whose every risk has covered_by releases as before', async () => {
+      const id = await mk('covered risks', { triage_kind: 'task' });
+      await risk(id, { risk: 'Components build but are unusable', covered_by: 'A click-through test of every component before handoff' });
+      const c = await card(id);
+      expect(c).toMatchObject({ release_ready: true, release_block: null });
+      await release(id);
+      const after = await row(id);
+      expect(after.status).toBe('not_started');
+      expect(after.assignee_id).toBe(DOX_USER_ID);
+    });
+    it('Release plan leaves a card with an uncovered risk in Triage while releasing the rest', async () => {
+      const project = await mkProject('ready');
+      const clean = await mk('group clean', { triage_kind: 'task', project_id: project });
+      const risky = await mk('group risky', { triage_kind: 'task', project_id: project });
+      await risk(risky, { risk: 'Nothing checks the checkout', uncovered: true });
+      const res = await runHomeAct(prisma, MIKE_USER_ID, { action: 'triage_release_plan', group_key: `project:${project}` }, OPTS);
+      expect(res.message).toContain('left alone');
+      expect((await row(clean)).status).toBe('not_started');
+      expect((await row(risky)).status).toBe('triage');
+    });
+  });
+
   it('a task on a quote project is refused (the old rule holds for every kind)', async () => {
     const id = await mk('quote task', { triage_kind: 'task', project_id: await mkProject('quote') });
     await expect(release(id)).rejects.toMatchObject({ statusCode: 409, code: 'still_a_quote' });

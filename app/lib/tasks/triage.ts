@@ -14,6 +14,7 @@
  *
  * No card is released without a why (triage-why.ts; Mike, 2026-11-28): a card whose description has no labelled why is refused 409 needs_why,
  * on every release path (the card's Release, the older group tap, Release plan, the chat and the front session all come through run()).
+ * The same paths refuse a card whose plan still holds a risk marked uncovered, 409 uncovered_risk (project d2897406, 2026-12-16).
  *
  * Open questions (lib/tasks/questions.ts) never block a release. Each open question follows its if_nobody_action: `go_with_recommendation`
  * becomes `defaulted` (released without an answer, never his words); `wait` puts `held-for-questions` and `needs-mike` on the card.
@@ -42,7 +43,7 @@ import { markHomeActionUndone } from '@/lib/home/state';
 import { readWorkCloseRecord, undoWorkClose, type WorkCloseRecord } from '@/lib/work/ask-closure';
 import { stageALines } from '@/lib/work/finished-store';
 import { ensureProjectBrief } from '@/lib/engagement/ensure-brief';
-import { RELEASE_REFUSALS, planRelease, type ReleasePlan, type TriageKindName } from './triage-kind';
+import { RELEASE_REFUSALS, planRelease, uncoveredRisksOf, type ReleasePlan, type TriageKindName } from './triage-kind';
 import { hasWhy } from './triage-why';
 import { HELD_NEEDS_MIKE_MARK, HELD_TAG, NEEDS_MIKE_TAG, openQuestionCounts } from './questions';
 
@@ -305,8 +306,24 @@ function quoteErr(): ApiError {
   return new ApiError(TRIAGE_MESSAGES.stillQuote, 409, 'still_a_quote');
 }
 
+/** The uncovered risks of each card's plan (uncoveredRisksOf), by task id. Read once per release, for every row at once. */
+async function uncoveredRisksByTask(db: Pick<PrismaClient, 'taskPlanItem'>, taskIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (taskIds.length === 0) return out;
+  const rows = await db.taskPlanItem.findMany({
+    where: { task_id: { in: taskIds }, section: 'risks' },
+    select: { task_id: true, section: true, data: true, wrong_at: true },
+    orderBy: [{ position: 'asc' }, { created_at: 'asc' }],
+  });
+  for (const id of taskIds) {
+    const risks = uncoveredRisksOf(rows.filter((r) => r.task_id === id));
+    if (risks.length > 0) out.set(id, risks);
+  }
+  return out;
+}
+
 /** What Release will do to one row. Null = the legacy path (an unsorted card tapped from the old group UI): move to not_started, nothing else. */
-function releasePlanOf(row: Row, requireKind: boolean, open: { if_nobody_action: string }[] = []): ReleasePlan | null {
+function releasePlanOf(row: Row, requireKind: boolean, open: { if_nobody_action: string }[] = [], uncovered: string[] = []): ReleasePlan | null {
   if (row.triage_kind === null && !requireKind) return null;
   const split = questionSplit(open);
   return planRelease({
@@ -319,6 +336,7 @@ function releasePlanOf(row: Row, requireKind: boolean, open: { if_nobody_action:
     project: row.project ? { id: row.project.id, name: row.project.name, status: row.project.status } : null,
     bast_id: BAST_USER_ID,
     has_why: hasWhy(row.description),
+    uncovered_risks: uncovered,
   });
 }
 
@@ -343,6 +361,7 @@ async function run(
   const toReady = new Map<string, string>();
   const closedIds: string[] = [];
   const openByTask = mode === 'release' ? await openQuestionRows(db, rows.map((r) => r.id)) : new Map<string, { id: string; if_nobody_action: string }[]>();
+  const risksByTask = mode === 'release' ? await uncoveredRisksByTask(db, rows.map((r) => r.id)) : new Map<string, string[]>();
   if (opts.expectVersion !== undefined) {
     // The card must still be what the owner read: everything Release depends on is hashed and compared before anything moves.
     const row = rows[0];
@@ -365,7 +384,8 @@ async function run(
   }
   for (const row of rows) {
     const openRows = openByTask.get(row.id) ?? [];
-    const rp = mode === 'release' ? releasePlanOf(row, opts.requireKind === true, openRows) : null;
+    const risks = risksByTask.get(row.id) ?? [];
+    const rp = mode === 'release' ? releasePlanOf(row, opts.requireKind === true, openRows, risks) : null;
     if (mode === 'release') {
       if (rp && !rp.ready) {
         blocks.push(rp.block);
@@ -374,6 +394,11 @@ async function run(
       // The older group tap on an unsorted card has no plan, but the why still holds: no card leaves Triage by Release without one.
       if (!rp && !hasWhy(row.description)) {
         blocks.push('no_why');
+        continue;
+      }
+      // Nor while its plan holds a risk nothing checks for.
+      if (!rp && risks.length > 0) {
+        blocks.push('uncovered_risk');
         continue;
       }
       // A task on a quote project is never released: nothing in the worker checks project status, so a release would start it.
@@ -501,12 +526,14 @@ export async function releaseBastCards(
 ): Promise<{ task_id: string; client_text: boolean }[]> {
   const rows = req.action === 'triage_release_plan' ? await rowsOfGroup(db, req.group_key ?? '') : await rowsById(db, Array.from(new Set(req.task_ids ?? [])));
   const ending: Row[] = [];
+  const risksByTask = await uncoveredRisksByTask(db, rows.map((r) => r.id));
   for (const row of rows) {
-    const rp = releasePlanOf(row, req.action === 'triage_release_card');
+    const risks = risksByTask.get(row.id) ?? [];
+    const rp = releasePlanOf(row, req.action === 'triage_release_card', [], risks);
     if (rp) {
       // A sorted release hands the card to Dox (or leaves it with a person): none ends assigned to Bast.
       continue;
-    } else if (row.assignee_id === BAST_USER_ID && row.project?.status !== 'quote' && hasWhy(row.description)) ending.push(row);
+    } else if (row.assignee_id === BAST_USER_ID && row.project?.status !== 'quote' && hasWhy(row.description) && risks.length === 0) ending.push(row);
   }
   const clientText = await clientTextTaskIds(db, ending.map((r) => r.id));
   return ending.map((r) => ({ task_id: r.id, client_text: clientText.has(r.id) }));
