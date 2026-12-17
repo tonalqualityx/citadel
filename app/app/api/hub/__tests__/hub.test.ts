@@ -12,7 +12,7 @@ import { BAST_USER_ID, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants
 vi.mock('@/lib/auth/middleware', () => ({ requireAuth: vi.fn() }));
 vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma' } }));
 vi.mock('@/lib/services/user-timezone', () => ({ resolveUserTimezone: vi.fn().mockResolvedValue('America/New_York') }));
-vi.mock('@/lib/hub/load', () => ({ loadHub: vi.fn(), loadContainer: vi.fn(), loadList: vi.fn(), LIST_KEYS: ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'] }));
+vi.mock('@/lib/hub/load', () => ({ loadHub: vi.fn(), loadContainer: vi.fn(), loadList: vi.fn(), containerRealDates: vi.fn().mockResolvedValue({}), LIST_KEYS: ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'] }));
 vi.mock('@/lib/hub/not-now', () => ({ notNow: vi.fn() }));
 vi.mock('@/lib/hub/wrong', () => ({ wrong: vi.fn(), undo: vi.fn() }));
 vi.mock('@/lib/hub/new-items', () => ({ upsertReport: vi.fn() }));

@@ -34,7 +34,17 @@ export function useTaskPeek(): TaskPeekContextValue {
   return React.useContext(TaskPeekContext);
 }
 
-export function TaskPeekProvider({ children }: { children: React.ReactNode }) {
+/**
+ * `peekActions`: a host screen's extra buttons in the drawer (the hub's Not now, task 7dd16cd6). Given the open task and a
+ * close function. Every other screen passes nothing and its peek is unchanged.
+ */
+export function TaskPeekProvider({
+  children,
+  peekActions,
+}: {
+  children: React.ReactNode;
+  peekActions?: (taskId: string, close: () => void) => React.ReactNode;
+}) {
   const [peekTaskId, setPeekTaskId] = React.useState<string | null>(null);
   const [isOpen, setIsOpen] = React.useState(false);
 
@@ -48,7 +58,12 @@ export function TaskPeekProvider({ children }: { children: React.ReactNode }) {
   return (
     <TaskPeekContext.Provider value={value}>
       {children}
-      <TaskPeekDrawer taskId={peekTaskId} open={isOpen} onOpenChange={setIsOpen} />
+      <TaskPeekDrawer
+        taskId={peekTaskId}
+        open={isOpen}
+        onOpenChange={setIsOpen}
+        actions={peekActions && peekTaskId ? peekActions(peekTaskId, () => setIsOpen(false)) : undefined}
+      />
     </TaskPeekContext.Provider>
   );
 }

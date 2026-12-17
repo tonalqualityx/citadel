@@ -72,6 +72,10 @@
 [data-hub] .hub-card[data-move-first="true"] { padding: 16px 20px 10px; gap: 4px; }
 [data-hub] .hub-card[data-move-first="true"] .hub-move { font-size: 18px; line-height: 1.35; }
 [data-hub] .hub-card[data-compact="true"] { padding: 12px 14px; }
+/* The whole card opens its inner screen (mockup app.css card link overlay); the two buttons and the date's source stay on top. */
+[data-hub] .hub-card .hub-title a::after { content: ''; position: absolute; inset: 0; z-index: 0; }
+[data-hub] .hub-card:hover { border-color: var(--text-muted); }
+[data-hub] .hub-card .hub-actions, [data-hub] .hub-card .hub-foot-item[title] { position: relative; z-index: 1; }
 [data-hub] .hub-card-logo { position: absolute; top: 14px; right: 16px; max-height: 32px; max-width: 96px; object-fit: contain; }
 [data-hub] .hub-card-mono { position: absolute; top: 14px; right: 16px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; background: var(--bg-secondary); border: 1px solid var(--border); }
 [data-hub] .hub-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-right: 110px; min-height: 32px; }

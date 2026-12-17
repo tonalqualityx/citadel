@@ -11,7 +11,7 @@ import { SCRATCH } from '@/lib/engine/__tests__/seed';
 import { DOX_USER_ID } from '@/lib/dox/identity';
 import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import type { RankedUnit } from '@/lib/priority/types';
-import { loadContainer, loadHub, loadList } from '../load';
+import { containerRealDates, loadContainer, loadHub, loadList } from '../load';
 import { notNow, type HubActor } from '../not-now';
 import { undo, wrong } from '../wrong';
 import { upsertReport } from '../new-items';
@@ -211,5 +211,21 @@ describe.skipIf(!SCRATCH)('the hub (real database)', () => {
     await prisma.task.update({ where: { id: taskNew }, data: { status: 'done' } });
     s = await loadHub(prisma, MIKE_USER_ID, NOW);
     expect(s.fresh.map((f) => f.ref)).not.toContain(`report:${tag}-r`);
+  });
+
+  it('a whole-card Not now is capped by the date the card shows, even while the card is put off', async () => {
+    const key = `c:project:${projectId}`;
+    await prisma.task.update({ where: { id: taskA }, data: { hard_due_at: new Date('2031-03-14T16:00:00Z'), hard_due_source: 'Client email, Mar 10' } });
+    try {
+      const first = await notNow(prisma, MIKE, { keys: [key] }, NOW, NY, await containerRealDates(prisma, MIKE_USER_ID, [key], NOW));
+      expect(first.results[0].return_at).toBe('2031-03-13T09:00:00.000Z'); // Thu 05:00 New York, the business day before Fri
+      // put off now, so the card is hidden: its date still caps the second bump, which would otherwise run to Mon
+      const dates = await containerRealDates(prisma, MIKE_USER_ID, [key], NOW);
+      expect(dates[key]?.toISOString()).toBe('2031-03-14T16:00:00.000Z');
+      const second = await notNow(prisma, MIKE, { keys: [key] }, NOW, NY, dates);
+      expect(second.results[0]).toMatchObject({ bumps: 2, return_at: '2031-03-13T09:00:00.000Z', held_by_date: true });
+    } finally {
+      await prisma.task.update({ where: { id: taskA }, data: { hard_due_at: null, hard_due_source: null } });
+    }
   });
 });

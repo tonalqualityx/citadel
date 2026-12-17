@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/middleware';
 import { prisma } from '@/lib/db/prisma';
 import { HUB_NO_STORE, hubError, requireHubOwner } from '@/lib/hub/http';
+import { containerRealDates } from '@/lib/hub/load';
 import { notNow } from '@/lib/hub/not-now';
 import { notNowSchema } from '@/lib/hub/schemas';
 import { resolveUserTimezone } from '@/lib/services/user-timezone';
@@ -16,7 +17,10 @@ export async function POST(request: NextRequest) {
     const auth = await requireAuth();
     const who = requireHubOwner(auth);
     const body = notNowSchema.parse(await request.json());
-    const out = await notNow(prisma, who, body, new Date(), await resolveUserTimezone(who.ownerId));
+    const now = new Date();
+    // A whole card is capped by the date it shows (7.1, 7.5); a New-spot clear changes no return, so it skips the read.
+    const cardDates = body.scope === 'new' ? {} : await containerRealDates(prisma, who.ownerId, body.keys, now);
+    const out = await notNow(prisma, who, body, now, await resolveUserTimezone(who.ownerId), cardDates);
     return NextResponse.json(out, { headers: HUB_NO_STORE });
   } catch (error) {
     return hubError(error);

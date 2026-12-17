@@ -225,7 +225,7 @@ interface HubRead {
   states: Record<string, HubStateFacts>;
 }
 
-export async function readHub(db: PrismaClient, ownerId: string, now: Date, more: { refs?: string[]; projectIds?: string[] } = {}): Promise<HubRead> {
+export async function readHub(db: PrismaClient, ownerId: string, now: Date, more: { refs?: string[]; projectIds?: string[]; showKeys?: string[] } = {}): Promise<HubRead> {
   const timezone = await resolveUserTimezone(ownerId);
   const today = getZonedDateString(now, timezone);
   const settings = await ensureSettings(db, ownerId, now);
@@ -265,7 +265,8 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     items,
     clients,
     projects,
-    states,
+    // `showKeys`: build these containers as if not put off (the return cap reads a card's date while it is hidden)
+    states: more.showKeys?.length ? Object.fromEntries(Object.entries(states).filter(([k]) => !more.showKeys!.includes(k))) : states,
     incident_sites: Object.fromEntries(incidents.map((i) => [i.site_id, i.domain])),
     arrivals,
     new_refs: fresh.map((f) => f.ref),
@@ -555,3 +556,33 @@ export async function loadList(db: PrismaClient, ownerId: string, key: HubListKe
 }
 
 export const NOT_WAITING_TITLE = NOT_WAITING_ON_YOU;
+
+// ------------------------------------------------------------------------------------------------ the return cap for a card
+/**
+ * The real date each container key shows (7.1, 7.5): the same earliest date the card carries, so a whole-card Not now never
+ * hides it past that date. Item keys are left out; `not-now.ts` reads their own card date.
+ */
+export async function containerRealDates(db: PrismaClient, ownerId: string, keys: string[], now: Date): Promise<Record<string, Date | null>> {
+  const wanted = [...new Set(keys)].filter((k) => k.startsWith('c:'));
+  const out: Record<string, Date | null> = {};
+  if (!wanted.length) return out;
+  const h = await readHub(db, ownerId, now, { showKeys: wanted });
+  for (const key of wanted) {
+    const shown = h.containers.find((c) => c.key === key);
+    if (shown) {
+      out[key] = shown.date ? new Date(shown.date.at) : null;
+      continue;
+    }
+    if (key.startsWith('c:project:')) {
+      try {
+        const screen = await loadContainer(db, ownerId, key, now);
+        out[key] = screen.container.date ? new Date(screen.container.date.at) : null;
+      } catch {
+        out[key] = null;
+      }
+    } else {
+      out[key] = null;
+    }
+  }
+  return out;
+}

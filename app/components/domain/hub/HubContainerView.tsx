@@ -43,7 +43,7 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
         <LogoMark mark={c.mark} internal={c.internal} />
         <div className="hub-card-head">
           <KindTile kind={c.kind} internal={c.internal} />
-          <span className="text-sm font-medium">{kindLabel(c.kind, c.internal)}</span>
+          <span className="text-sm font-medium whitespace-nowrap shrink-0">{kindLabel(c.kind, c.internal)}</span>
           {c.client && c.kind !== 'client' && !c.internal ? <span className="hub-muted text-sm">{c.client.name}</span> : null}
         </div>
         <h1 className="text-xl font-semibold">{c.title}</h1>

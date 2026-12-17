@@ -41,6 +41,13 @@ export function NewRow({ fresh, timezone }: { fresh: HubFresh; timezone?: string
         {fresh.title}
       </Link>
     );
+  } else if (fresh.url && fresh.url.startsWith('/')) {
+    // no card holds it today: its own Citadel screen
+    title = (
+      <Link className="hub-ext" href={fresh.url}>
+        {fresh.title}
+      </Link>
+    );
   } else {
     title = <span>{fresh.title}</span>;
   }

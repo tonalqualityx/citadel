@@ -153,9 +153,11 @@ interface TaskPeekDrawerProps {
   taskId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Extra actions a host screen adds under the header (the hub's Not now). Absent everywhere else, so the peek is unchanged. */
+  actions?: React.ReactNode;
 }
 
-export function TaskPeekDrawer({ taskId, open, onOpenChange }: TaskPeekDrawerProps) {
+export function TaskPeekDrawer({ taskId, open, onOpenChange, actions }: TaskPeekDrawerProps) {
   const [isSopExpanded, setIsSopExpanded] = React.useState(false);
 
   const { user } = useAuth();
@@ -232,6 +234,7 @@ export function TaskPeekDrawer({ taskId, open, onOpenChange }: TaskPeekDrawerPro
           </DrawerTitle>
           <DrawerCloseButton />
         </DrawerHeader>
+        {actions && taskId ? <div className="flex flex-wrap gap-2 px-4 pt-2" data-testid="task-peek-actions">{actions}</div> : null}
         <DrawerBody>
           {isLoading ? (
             <div className="flex items-center justify-center py-12">

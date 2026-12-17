@@ -123,7 +123,11 @@ export interface NotNowBody {
   note?: string;
 }
 
-export async function notNow(db: PrismaClient, who: HubActor, body: NotNowBody, now: Date, timezone: string): Promise<HubNotNowResult> {
+/**
+ * `cardDates` carries the real date each container key shows (`containerRealDates` in load.ts), so a whole-card Not now is
+ * capped by the same date the card displays. Item keys read their own.
+ */
+export async function notNow(db: PrismaClient, who: HubActor, body: NotNowBody, now: Date, timezone: string, cardDates: Record<string, Date | null> = {}): Promise<HubNotNowResult> {
   const results: HubNotNowResult['results'] = [];
   const eventIds: string[] = [];
   const notices: HandoffCreated[] = [];
@@ -145,7 +149,7 @@ export async function notNow(db: PrismaClient, who: HubActor, body: NotNowBody, 
         return { ev: ev.id, result: { key, return_at: iso(saved.return_at), bumps: saved.bumps, handed_to_dox: false, new_cleared: true, held_by_date: false }, handoff: null };
       }
       const bump = (row?.bumps ?? 0) + 1;
-      const rule = returnFor(bump, now, timezone, { incident: isIncidentKey(key), realDate: await realDateOf(tx, key) });
+      const rule = returnFor(bump, now, timezone, { incident: isIncidentKey(key), realDate: key in cardDates ? cardDates[key] : await realDateOf(tx, key) });
       const saved = await tx.hubItemState.upsert({
         where: { user_id_key: { user_id: who.ownerId, key } },
         create: { user_id: who.ownerId, key, bumps: bump, not_now_at: now, return_at: rule.return_at, not_now_reasons: reasons, not_now_note: note },
