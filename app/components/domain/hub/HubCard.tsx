@@ -34,11 +34,13 @@ export function HubCard({ container: c, moveFirst = false, compact = false }: Hu
 
   return (
     <article className="hub-card" data-incident={incident} data-move-first={moveFirst} data-compact={compact} data-kind={c.kind} data-tint={containerTint(c.kind)} data-key={c.key}>
-      <LogoMark mark={c.mark} internal={c.internal} />
       <div className="hub-card-head">
-        <KindTile kind={c.kind} internal={c.internal} />
-        <span className="text-sm font-medium whitespace-nowrap shrink-0">{kindLabel(c.kind, c.internal)}</span>
-        {c.client && c.kind !== 'client' && !c.internal ? <span className="hub-muted text-sm">{c.client.name}</span> : null}
+        <span className="hub-card-id">
+          <KindTile kind={c.kind} internal={c.internal} />
+          <span className="text-sm font-medium whitespace-nowrap shrink-0">{kindLabel(c.kind, c.internal)}</span>
+          {c.client && c.kind !== 'client' && !c.internal ? <span className="hub-muted text-sm">{c.client.name}</span> : null}
+        </span>
+        <LogoMark mark={c.mark} internal={c.internal} />
       </div>
       {moveFirst && move}
       <h3 className="hub-title">

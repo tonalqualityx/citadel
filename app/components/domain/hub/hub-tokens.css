@@ -58,8 +58,8 @@
 [data-hub] .hub-muted { color: var(--hub-muted); }
 
 /* The tinted icon tile: square, one lucide icon. */
-[data-hub] .hub-tile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: var(--hub-tile-bg); color: var(--hub-tile-ink); }
-[data-hub] .hub-tile svg { width: 16px; height: 16px; }
+[data-hub] .hub-tile { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; background: var(--hub-tile-bg); color: var(--hub-tile-ink); }
+[data-hub] .hub-tile svg { width: 18px; height: 18px; }
 [data-hub] .hub-tile-sm { width: 20px; height: 20px; }
 [data-hub] .hub-tile-sm svg { width: 12px; height: 12px; }
 [data-hub] .hub-tile-lg { width: 40px; height: 40px; }
@@ -114,10 +114,34 @@
 [data-hub] .hub-card .hub-title a::after { content: ''; position: absolute; inset: 0; z-index: 0; }
 [data-hub] .hub-card:hover { border-color: var(--text-muted); }
 [data-hub] .hub-card .hub-actions, [data-hub] .hub-card .hub-foot-item[title] { position: relative; z-index: 1; }
-[data-hub] .hub-card-logo { position: absolute; top: 14px; right: 16px; max-height: 32px; max-width: 96px; object-fit: contain; }
-[data-hub] .hub-card-mono { position: absolute; top: 14px; right: 16px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; background: var(--bg-secondary); border: 1px solid var(--border); }
-[data-hub] .hub-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-right: 110px; min-height: 32px; }
-@media (max-width: 480px) { [data-hub] .hub-card-head { padding-right: 56px; } [data-hub] .hub-card-logo { max-width: 40px; } }
+/* A card's head row: kind tile, label and client on the left, the client's mark at the end, taking only its own width.
+   A wide logo plus its gap stays within the 110px the old corner reserved, less the 4px the tile grew, so text never gets less room. */
+[data-hub] .hub-card-head { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+[data-hub] .hub-card-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 auto; min-width: 0; }
+[data-hub] .hub-card-logo { flex: none; align-self: flex-start; max-height: 44px; max-width: min(100px, 48%); object-fit: contain; }
+[data-hub] .hub-card-mono { flex: none; align-self: flex-start; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; background: var(--bg-secondary); border: 1px solid var(--border); }
+/* Phones: a smaller step up, so tile, label, client and mark still fit the row they fit before. */
+@media (max-width: 480px) {
+  [data-hub] .hub-card-head { min-height: 40px; }
+  [data-hub] .hub-card-logo { max-height: 40px; max-width: 46px; }
+  [data-hub] .hub-card-mono { width: 40px; height: 40px; font-size: 15px; }
+}
+/* The header of a card's own screen: the mark sits in the top right corner, much larger, to balance the title block. */
+[data-hub] .hub-card[data-hero="true"] > .hub-card-logo { position: absolute; top: 16px; right: 20px; max-height: 88px; max-width: 220px; }
+[data-hub] .hub-card[data-hero="true"] > .hub-card-mono { position: absolute; top: 16px; right: 20px; width: 88px; height: 88px; font-size: 30px; }
+[data-hub] .hub-card[data-hero="true"][data-has-mark="true"] .hub-hero-pad { padding-right: 244px; }
+@media (max-width: 760px) {
+  [data-hub] .hub-card[data-hero="true"] > .hub-card-logo { max-height: 64px; max-width: 140px; }
+  [data-hub] .hub-card[data-hero="true"] > .hub-card-mono { width: 64px; height: 64px; font-size: 22px; }
+  [data-hub] .hub-card[data-hero="true"][data-has-mark="true"] .hub-hero-pad { padding-right: 160px; }
+}
+/* On a phone the header's mark moves above the head row, so the title keeps the full width. */
+@media (max-width: 480px) {
+  [data-hub] .hub-card[data-hero="true"] > .hub-card-logo, [data-hub] .hub-card[data-hero="true"] > .hub-card-mono { position: static; order: -1; align-self: flex-start; }
+  [data-hub] .hub-card[data-hero="true"] > .hub-card-logo { max-height: 56px; max-width: 200px; }
+  [data-hub] .hub-card[data-hero="true"] > .hub-card-mono { width: 56px; height: 56px; font-size: 20px; }
+  [data-hub] .hub-card[data-hero="true"][data-has-mark="true"] .hub-hero-pad { padding-right: 0; }
+}
 [data-hub] .hub-title { font-size: 17px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
 [data-hub] .hub-title a { color: inherit; text-decoration: none; }
 [data-hub] .hub-title a:hover { text-decoration: underline; }

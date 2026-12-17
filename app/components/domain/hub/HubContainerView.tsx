@@ -9,7 +9,7 @@ import { BACK, BUTTON, INCIDENT_UI, NOTHING_LEFT, OPEN_FULL_PROJECT, UI, clock, 
 import { BackLink, HubFrame, HubLoadError, HubLoading } from './HubFrame';
 import { HubItemRow } from './HubItemRow';
 import { containerTint } from '@/lib/hub/tint';
-import { KindTile, LogoMark, Meter, StatusMark } from './HubMarks';
+import { KindTile, LogoMark, Meter, StatusMark, hasLogoMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
 import { HubIncidentClose, HubIncidentTimeline } from './HubIncidentTimeline';
 import './hub-tokens.css';
@@ -42,15 +42,17 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
   return (
     <>
       <BackLink label={BACK} />
-      <header className="hub-card" data-incident={incidentCard} data-kind={c.kind} data-tint={containerTint(c.kind)}>
+      <header className="hub-card" data-hero="true" data-has-mark={hasLogoMark(c.mark, c.internal)} data-incident={incidentCard} data-kind={c.kind} data-tint={containerTint(c.kind)}>
         <LogoMark mark={c.mark} internal={c.internal} />
-        <div className="hub-card-head">
-          <KindTile kind={c.kind} internal={c.internal} />
-          <span className="text-sm font-medium whitespace-nowrap shrink-0">{kindLabel(c.kind, c.internal)}</span>
-          {c.client && c.kind !== 'client' && !c.internal ? <span className="hub-muted text-sm">{c.client.name}</span> : null}
+        <div className="hub-card-head hub-hero-pad">
+          <span className="hub-card-id">
+            <KindTile kind={c.kind} internal={c.internal} />
+            <span className="text-sm font-medium whitespace-nowrap shrink-0">{kindLabel(c.kind, c.internal)}</span>
+            {c.client && c.kind !== 'client' && !c.internal ? <span className="hub-muted text-sm">{c.client.name}</span> : null}
+          </span>
         </div>
-        <h1 className="text-xl font-semibold">{c.title}</h1>
-        <div>
+        <h1 className="text-xl font-semibold hub-hero-pad">{c.title}</h1>
+        <div className="hub-hero-pad">
           <StatusMark status={c.status} />
         </div>
         <dl className="flex flex-wrap gap-x-6 gap-y-2 m-0">

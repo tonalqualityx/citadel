@@ -60,6 +60,11 @@ export function StatusMark({ status }: { status: HubStatus }) {
   );
 }
 
+/** Whether LogoMark draws anything: a logo, or a monogram on client work. */
+export function hasLogoMark(mark: HubMark, internal: boolean): boolean {
+  return !!mark.logo_url || (!internal && !!mark.monogram);
+}
+
 /** The client's logo (and its dark twin), else a monogram tile; internal work shows the house icon in the head instead. */
 export function LogoMark({ mark, internal }: { mark: HubMark; internal: boolean }) {
   if (mark.logo_url) {
