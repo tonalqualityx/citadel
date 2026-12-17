@@ -7,6 +7,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { addHours } from '@/lib/waits/business-days';
 import { createHandoff, postHandoffNotice, type HandoffCreated } from './handoffs';
 import { isIncidentKey, keyTarget } from './keys';
+import { taskRealDate } from './dates';
 import { HANDOFF_BUMP, HANDOFF_HOLD_BUSINESS_DAYS, INCIDENT_RETURN_HOURS, RETURN_BUSINESS_DAYS, RETURN_HOUR } from './rules';
 import { atLocalHour, businessDayBeforeYmd, returnDay, ymdIn } from './time';
 import type { HubNotNowResult, NotNowReason } from './types';
@@ -105,13 +106,17 @@ export interface HubActor {
 
 export type Tx = Prisma.TransactionClient;
 
-/** The real date a key carries (7.5), for the return cap: a task's or a question's card `hard_due_at`. */
+/** The real date a key carries (7.5), for the return cap: the date its task or its question's card shows (`taskRealDate`). */
 async function realDateOf(db: Tx, key: string): Promise<Date | null> {
   const t = keyTarget(key);
-  if (t.kind === 'task') return (await db.task.findUnique({ where: { id: t.id }, select: { hard_due_at: true } }))?.hard_due_at ?? null;
+  const shown = (d: { hard_due_at: Date | null; hard_due_source: string | null } | null | undefined) => {
+    const real = d ? taskRealDate(d) : null;
+    return real ? new Date(real.at) : null;
+  };
+  if (t.kind === 'task') return shown(await db.task.findUnique({ where: { id: t.id }, select: { hard_due_at: true, hard_due_source: true } }));
   if (t.kind === 'question') {
-    const q = await db.taskQuestion.findUnique({ where: { id: t.id }, select: { task: { select: { hard_due_at: true } } } });
-    return q?.task?.hard_due_at ?? null;
+    const q = await db.taskQuestion.findUnique({ where: { id: t.id }, select: { task: { select: { hard_due_at: true, hard_due_source: true } } } });
+    return shown(q?.task);
   }
   return null;
 }

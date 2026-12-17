@@ -13,9 +13,15 @@ function label(d: Date, timezone: string = LABEL_ZONE): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: timezone, month: 'short', day: 'numeric' }).format(d);
 }
 
+/**
+ * A task's real date: `hard_due_at` with the source that names who outside gave it. A `hard_due_at` with no source is not shown
+ * (step 2, task 066d4fd5: a date on screen must say where it came from; the task PATCH already refuses one without a source, so
+ * only an older row can lack it). `due_date` is never read here.
+ */
 export function taskRealDate(t: { hard_due_at: Date | null; hard_due_source: string | null }, timezone?: string): HubDate | null {
-  if (!t.hard_due_at) return null;
-  return { at: t.hard_due_at.toISOString(), label: label(t.hard_due_at, timezone), source: (t.hard_due_source ?? '').trim() || 'A date given from outside' };
+  const source = (t.hard_due_source ?? '').trim();
+  if (!t.hard_due_at || !source) return null;
+  return { at: t.hard_due_at.toISOString(), label: label(t.hard_due_at, timezone), source };
 }
 
 /**

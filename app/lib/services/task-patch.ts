@@ -34,6 +34,7 @@ import { MysteryFactor, BatteryImpact, TaskStatus } from '@prisma/client';
 import { closeAsksForTask } from '@/lib/work/ask-closure'; // Work stage A: the one closure of a finished task's emails
 import { voidApprovalIfRestaged, stampApproval, getApprovalBindingMode } from '@/lib/portal/receipts'; // Fleet item 5
 import { liftForClosedMikeTask } from '@/lib/tasks/needs-mike-lift'; // task 8572d041: Mike's closed task frees the cards it held
+import { closeQuestionsWithCard } from '@/lib/tasks/question-close'; // task 066d4fd5: a card's questions close with it
 
 /**
  * The core of PATCH /api/tasks/:id, moved here unchanged so the route, Undo and the owner's tap run exactly the
@@ -270,6 +271,13 @@ async function afterStatusChange(
     } catch (e) {
       console.error('approve covered by review step failed', task.id, e);
     }
+  }
+
+  // A card's questions close with it (task 066d4fd5, Mike 2026-12-17: "When a card is marked done the question should close"): every
+  // open question homed on the card is withdrawn and the cards it blocked are released and told. Before the dependents move, so they
+  // see the question closed. Logged, never fails the PATCH: the status write is already saved.
+  if ((newStatus === 'done' || newStatus === 'abandoned') && existingTask.status !== 'done' && existingTask.status !== 'abandoned') {
+    await closeQuestionsWithCard(task.id, newStatus).catch((e) => console.error('closeQuestionsWithCard failed', task.id, e));
   }
 
   // Propagate blocking status to dependent tasks

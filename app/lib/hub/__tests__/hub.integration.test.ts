@@ -16,6 +16,9 @@ import { notNow, type HubActor } from '../not-now';
 import { undo, wrong } from '../wrong';
 import { upsertReport } from '../new-items';
 import { closeHandoff, listHandoffs } from '../handoffs';
+import { recordDateChanges } from '@/lib/tasks/date-changes';
+import { patchTask } from '@/lib/services/task-patch';
+import type { HubContainer, HubDate, HubItem, HubListKey } from '../types';
 
 const NY = 'America/New_York';
 const NOW = new Date('2031-03-12T15:00:00Z'); // Wed 11:00 New York
@@ -226,6 +229,111 @@ describe.skipIf(!SCRATCH)('the hub (real database)', () => {
       expect(second.results[0]).toMatchObject({ bumps: 2, return_at: '2031-03-13T09:00:00.000Z', held_by_date: true });
     } finally {
       await prisma.task.update({ where: { id: taskA }, data: { hard_due_at: null, hard_due_source: null } });
+    }
+  });
+
+  // Step 2 (task 066d4fd5, spec 7.6): a card's own question leaves with it; the project's question stays on the project's card.
+  it('closing a card takes its own question off the project card and keeps the project question there', async () => {
+    const card = (await prisma.task.create({ data: { title: 'Choose the menu order', client_id: clientId, project_id: projectId, assignee_id: MIKE_USER_ID, status: 'in_progress' } })).id;
+    const own = (await prisma.taskQuestion.create({ data: { task_id: card, question: 'Drinks before food?', what_it_is: 'x', sources: [], checked: 'x', unknown: 'x', if_nobody: 'x', if_nobody_action: 'wait' } })).id;
+    const questions = async () => (await loadContainer(prisma, MIKE_USER_ID, `c:project:${projectId}`, NOW)).sections.find((x) => x.key === 'questions')?.item_refs ?? [];
+    expect(await questions()).toEqual(expect.arrayContaining([`question:${questionId}`, `question:${own}`]));
+    const actor = await prisma.user.findUniqueOrThrow({ where: { id: MIKE_USER_ID } });
+    const out = await patchTask({ actor: { userId: MIKE_USER_ID, role: 'admin', email: 'mike@test', via: 'session', name: actor.name } as never, id: card, body: { status: 'done' } });
+    expect(out.ok).toBe(true);
+    expect((await prisma.taskQuestion.findUniqueOrThrow({ where: { id: own } })).state).toBe('withdrawn');
+    expect((await prisma.taskQuestion.findUniqueOrThrow({ where: { id: questionId } })).state).toBe('open');
+    const after = await questions();
+    expect(after).toContain(`question:${questionId}`);
+    expect(after).not.toContain(`question:${own}`);
+    await prisma.taskQuestion.deleteMany({ where: { id: own } });
+  });
+
+  // Step 2 (task 066d4fd5, spec 7.5): every card and every row on every screen shows a date only when someone outside gave it.
+  it('real dates only: every card and row on every screen shows a date only from an outside source', async () => {
+    const day = new Date('2031-03-20T15:00:00Z');
+    const ids: { tasks: string[]; projects: string[]; questions: string[] } = { tasks: [], projects: [], questions: [] };
+    const mkProject = async (name: string, target: string | null, source: { kind: 'deal' | 'sow' | 'client_email' | 'mike' | 'plan'; label: string } | null) => {
+      const p = await prisma.project.create({ data: { name: `Hub ${tag} ${name}`, client_id: clientId, status: 'in_progress', target_date: target ? new Date(`${target}T00:00:00.000Z`) : null } });
+      ids.projects.push(p.id);
+      const setup = await prisma.task.create({ data: { title: `${name} setup`, project_id: p.id, triage_kind: 'project_setup', status: 'done' } });
+      ids.tasks.push(setup.id);
+      if (target && source) await recordDateChanges(prisma, p.id, [{ field: 'target_date', from: null, to: target }], { by: 'Dox', userId: DOX_USER_ID, lane: 'dox' }, source);
+      return p.id;
+    };
+    const mkTask = async (title: string, projectId: string | null, data: Record<string, unknown> = {}) => {
+      const t = await prisma.task.create({ data: { title, client_id: clientId, project_id: projectId, assignee_id: MIKE_USER_ID, status: 'not_started', ...data } as never });
+      ids.tasks.push(t.id);
+      return t.id;
+    };
+    const HARD = new Date('2031-03-27T16:00:00Z');
+    const planP = await mkProject('plan dated', '2031-04-01', { kind: 'plan', label: 'The plan' });
+    const sowP = await mkProject('sow dated', '2031-04-02', { kind: 'sow', label: 'The signed SOW' });
+    const bareP = await mkProject('no source', '2031-04-03', null);
+    const dueOnly = await mkTask('Only an internal due date', planP, { due_date: new Date('2031-03-21T00:00:00Z') });
+    const hard = await mkTask('Renewal the client named', planP, { hard_due_at: HARD, hard_due_source: 'Client email, Mar 18' });
+    const noSource = await mkTask('Hard date with no source', planP, { hard_due_at: new Date('2031-03-22T16:00:00Z') });
+    const sowTask = await mkTask('Pages for the SOW launch', sowP, { due_date: new Date('2031-03-24T00:00:00Z') });
+    const bareTask = await mkTask('Undated project work', bareP);
+    const loose = await mkTask('A loose task with a due date', null, { due_date: new Date('2031-03-23T00:00:00Z') });
+    const qHard = (await prisma.taskQuestion.create({ data: { task_id: hard, question: 'Renew for one year or two?', what_it_is: 'x', sources: [], checked: 'x', unknown: 'x', if_nobody: 'x', if_nobody_action: 'wait' } })).id;
+    const qPlain = (await prisma.taskQuestion.create({ data: { task_id: dueOnly, question: 'Keep the old date?', what_it_is: 'x', sources: [], checked: 'x', unknown: 'x', if_nobody: 'x', if_nobody_action: 'wait' } })).id;
+    ids.questions.push(qHard, qPlain);
+    const units = [
+      unit(0, `project:${planP}`, [`task:${dueOnly}`, `task:${hard}`, `task:${noSource}`, `question:${qHard}`, `question:${qPlain}`], { client_id: clientId }),
+      unit(1, `project:${sowP}`, [`task:${sowTask}`], { client_id: clientId }),
+      unit(2, `project:${bareP}`, [`task:${bareTask}`], { client_id: clientId }),
+      unit(3, `item:task:${loose}`, [`task:${loose}`], { client_id: clientId }),
+    ];
+    const run = await prisma.priorityRun.create({
+      data: {
+        owner_user_id: MIKE_USER_ID, date: new Date('2031-03-20T00:00:00.000Z'), kind: 'morning', ruleset: 'test', built_at: new Date('2031-03-20T09:00:00Z'),
+        units: units as never, groups: [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: units.map((u) => u.line.unit_key) }] as never,
+        day: {} as never, counts: { waiting_on_others: 0, moving_without_you: 0, held_for_admin_day: 0 } as never,
+      },
+    });
+    try {
+      const hardDate: HubDate = { at: HARD.toISOString(), label: 'Mar 27', source: 'Client email, Mar 18' };
+      const sowDate: HubDate = { at: '2031-04-02T00:00:00.000Z', label: 'Apr 2', source: 'The signed SOW' };
+      const allowed = [hardDate, sowDate].map((d) => JSON.stringify(d));
+      const seen: { where: string; date: HubDate | null }[] = [];
+      const note = (where: string, c: { date: HubDate | null }) => seen.push({ where, date: c.date });
+
+      // The main screen, every card's own screen, and every list.
+      const main = await loadHub(prisma, MIKE_USER_ID, day);
+      expect(main.run?.id).toBe(run.id);
+      main.containers.forEach((c: HubContainer) => note(`main ${c.key}`, c));
+      for (const c of main.containers) {
+        const v = await loadContainer(prisma, MIKE_USER_ID, c.key, day);
+        note(`open ${c.key}`, v.container);
+        v.items.forEach((i: HubItem) => note(`open ${c.key} ${i.ref}`, i));
+      }
+      const lists: HubListKey[] = ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'];
+      for (const k of lists) (await loadList(prisma, MIKE_USER_ID, k, day)).containers.forEach((c: HubContainer) => note(`list ${k} ${c.key}`, c));
+
+      // Every date shown anywhere is one an outside party gave, with its source.
+      for (const s of seen) if (s.date) expect(allowed, s.where).toContain(JSON.stringify(s.date));
+
+      const card = (key: string) => main.containers.find((c) => c.key === key);
+      expect(card(`c:project:${planP}`)?.date).toEqual(hardDate); // the plan date never shows; the client's date on a task does
+      expect(card(`c:project:${sowP}`)?.date).toEqual(sowDate); // the SOW date shows; the task's internal due date does not
+      expect(card(`c:project:${bareP}`)?.date).toBeNull(); // a target with no recorded source
+      const looseCard = main.containers.find((c) => c.item_refs.includes(`task:${loose}`));
+      expect(looseCard?.date).toBeNull(); // due_date alone never shows
+      const rows = (await loadContainer(prisma, MIKE_USER_ID, `c:project:${planP}`, day)).items;
+      const row = (ref: string) => rows.find((i) => i.ref === ref);
+      expect(row(`task:${hard}`)?.date).toEqual(hardDate);
+      expect(row(`question:${qHard}`)?.date).toEqual(hardDate);
+      expect(row(`task:${dueOnly}`)?.date ?? null).toBeNull();
+      expect(row(`task:${noSource}`)?.date ?? null).toBeNull();
+      expect(row(`question:${qPlain}`)?.date ?? null).toBeNull();
+      expect(seen.filter((s) => s.date).length).toBeGreaterThan(0);
+    } finally {
+      await prisma.priorityRun.delete({ where: { id: run.id } });
+      await prisma.taskQuestion.deleteMany({ where: { id: { in: ids.questions } } });
+      await prisma.triageChange.deleteMany({ where: { task_id: { in: ids.tasks } } });
+      await prisma.task.deleteMany({ where: { id: { in: ids.tasks } } });
+      await prisma.project.deleteMany({ where: { id: { in: ids.projects } } });
     }
   });
 });

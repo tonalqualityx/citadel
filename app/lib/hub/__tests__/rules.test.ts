@@ -61,6 +61,9 @@ describe('real dates only (7.5)', () => {
   it('a task shows only its hard due date, with its source', () => {
     expect(taskRealDate({ hard_due_at: null, hard_due_source: null })).toBeNull();
     expect(taskRealDate({ hard_due_at: at('2027-01-19T17:00:00Z'), hard_due_source: 'Client email, Dec 16' })).toEqual({ at: '2027-01-19T17:00:00.000Z', label: 'Jan 19', source: 'Client email, Dec 16' });
+    // a hard date nobody named the source of is not shown (step 2)
+    expect(taskRealDate({ hard_due_at: at('2027-01-19T17:00:00Z'), hard_due_source: null })).toBeNull();
+    expect(taskRealDate({ hard_due_at: at('2027-01-19T17:00:00Z'), hard_due_source: '   ' })).toBeNull();
   });
 
   it('a project date shows only from a deal, a SOW, a client email or Mike', () => {
