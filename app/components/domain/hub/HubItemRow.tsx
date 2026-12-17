@@ -4,17 +4,21 @@ import * as React from 'react';
 import { ListTodo, Mail, MessageSquare, FileText, StickyNote, type LucideIcon } from 'lucide-react';
 import { useTaskPeek } from '@/lib/contexts/task-peek-context';
 import { useHubAnswer } from '@/lib/hooks/use-hub';
-import type { HubItem } from '@/lib/hub/types';
+import type { HubItem, HubMark } from '@/lib/hub/types';
 import { BUTTON, OPEN_THREAD, UI, minutesText, putOffText } from '@/lib/hub/copy';
 import { itemTint } from '@/lib/hub/tint';
-import { TintTile } from './HubMarks';
+import { LogoMark, TintTile } from './HubMarks';
 import { useHubActions } from './HubSheets';
 
 const TYPE_ICON: Record<HubItem['type'], LucideIcon> = { task: ListTodo, question: MessageSquare, email: Mail, report: FileText, note: StickyNote };
 const TYPE_LABEL: Record<HubItem['type'], string> = { task: UI.task, question: UI.question, email: UI.email, report: UI.report, note: UI.note };
 
-/** One row inside a container (mockup `itemRow`). Everything from the client is rendered as text. */
-export function HubItemRow({ item, where = false }: { item: HubItem; where?: boolean }) {
+/**
+ * One item inside a container's own screen, drawn as its own card (task 96cf1e22) so its text keeps a readable width: the
+ * item's kind tint and icon, and the client's mark when the whole screen is one client's work (`mark`). Everything from the
+ * client is rendered as text.
+ */
+export function HubItemRow({ item, where = false, mark = null, internal = false }: { item: HubItem; where?: boolean; mark?: HubMark | null; internal?: boolean }) {
   const { openTaskPeek } = useTaskPeek();
   const { openNotNow, openWrong, selected, toggleSelected } = useHubActions();
   const answer = useHubAnswer();
@@ -31,19 +35,22 @@ export function HubItemRow({ item, where = false }: { item: HubItem; where?: boo
   };
 
   return (
-    <li className="hub-row" data-selected={isSelected} data-type={item.type} data-ref={item.ref} data-row-tint={itemTint(item)}>
-      <label className="flex items-start min-h-[44px] min-w-[32px] pt-1 cursor-pointer">
-        <input type="checkbox" className="h-5 w-5" aria-label={`${UI.selectRow}: ${item.title}`} checked={isSelected} onChange={(e) => toggleSelected(target, e.target.checked)} />
-      </label>
-      <div className="hub-row-main">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li className="hub-card hub-item" data-selected={isSelected} data-type={item.type} data-ref={item.ref} data-tint={itemTint(item)} data-row-tint={itemTint(item)}>
+      <div className="hub-card-head">
+        <span className="hub-card-id">
+          <label className="hub-item-check">
+            <input type="checkbox" className="h-5 w-5" aria-label={`${UI.selectRow}: ${item.title}`} checked={isSelected} onChange={(e) => toggleSelected(target, e.target.checked)} />
+          </label>
           <span className="hub-row-label">
-            <TintTile icon={Icon} tint={itemTint(item)} />
+            <TintTile icon={Icon} tint={itemTint(item)} size="md" />
             {item.ref.startsWith('site:') ? UI.site : TYPE_LABEL[item.type]}
           </span>
           {whereText && <span className="hub-row-label">{whereText}</span>}
           {item.is_new && <span className="hub-row-label">{UI.newTag}</span>}
-        </div>
+        </span>
+        {mark && <LogoMark mark={mark} internal={internal} />}
+      </div>
+      <div className="hub-row-main">
         {item.type === 'email' && (item.from || item.received) && (
           <p className="text-sm hub-muted">
             {item.from ? `${UI.from} ${item.from}` : ''}

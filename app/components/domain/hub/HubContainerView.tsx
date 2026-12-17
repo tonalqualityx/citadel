@@ -38,6 +38,8 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
   const target = { key: c.key, bumps: 0 };
   const incidentCard = c.kind === 'incident' && incident?.state !== 'closed';
   const closedIncident = c.kind === 'incident' && incident?.state === 'closed';
+  // Every item on a screen that is one client's work carries that client's mark; a mixed screen (a person, admin, emails) has none.
+  const itemMark = c.client && hasLogoMark(c.mark, c.internal) ? c.mark : null;
 
   return (
     <>
@@ -122,9 +124,9 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
         sections.map((s) => (
           <section key={s.key} className="hub-section" aria-label={s.title ?? undefined}>
             {s.title && <h2 className="hub-h">{s.title}</h2>}
-            <ul className="hub-rows">
+            <ul className="hub-item-cards">
               {s.rows.map((i) => (
-                <HubItemRow key={i.ref} item={i} />
+                <HubItemRow key={i.ref} item={i} mark={itemMark} internal={c.internal} />
               ))}
             </ul>
           </section>

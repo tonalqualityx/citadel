@@ -203,6 +203,15 @@
 [data-hub] .hub-textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 0; background: var(--bg-primary); color: inherit; }
 [data-hub] a.hub-ext { color: var(--hub-tile-ink); text-decoration: underline; text-underline-offset: 2px; }
 
+/* Items on a card's own screen (task 96cf1e22): each is its own card, laid out in columns no wider than a readable line,
+   so text never runs the full width of the screen. Square, full hairline, tinted by kind like every other card. */
+[data-hub] .hub-item-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+[data-hub] .hub-item { gap: 6px; padding: 12px 16px 10px; max-width: 40rem; }
+[data-hub] .hub-item:hover { border-color: color-mix(in srgb, var(--k-ink) 30%, var(--border)); }
+[data-hub] .hub-item[data-selected="true"] { outline: 2px solid var(--accent); outline-offset: -1px; }
+[data-hub] .hub-item .hub-card-head { min-height: 40px; }
+[data-hub] .hub-item-check { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 32px; cursor: pointer; }
+
 /* New spot: a quiet strip. */
 [data-hub] .hub-new { padding-top: 8px; }
 [data-hub] .hub-new-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); min-width: 0; }
