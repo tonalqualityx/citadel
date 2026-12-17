@@ -259,3 +259,49 @@ describe('Dox guard: clearing awaiting-clarification', () => {
     }
   });
 });
+
+describe('Dox guard: carrying Mike\'s Fable call', () => {
+  const dox = { lane: 'dox' };
+  const SETUP = '7f1c0000-0000-4000-8000-0000000000a1';
+  const BUILD = '7f1c0000-0000-4000-8000-0000000000a2';
+  /** A db whose project holds the given cards; the queries answer from them the way prisma's `hasEvery`, `has` and `notIn` would. */
+  const dbWith = (cards: { id: string; tags: string[] }[]) => {
+    const has = (c: { tags: string[] }, f: { has?: string; hasEvery?: string[] }) => (f.has ? c.tags.includes(f.has) : (f.hasEvery ?? []).every((t) => c.tags.includes(t)));
+    return {
+      project: { findFirst: async () => ({ id: P, client_id: 'c', status: 'ready', type: 'project', name: 'p' }) },
+      engagementBrief: { findUnique: async () => ({ id: 'b' }) },
+      engagementPass: { findMany: async () => [{ id: 'ps', lane: 'dox', mode: 'live' }] },
+      task: {
+        findFirst: async ({ where }: { where: { tags: { hasEvery: string[] } } }) => cards.find((c) => has(c, where.tags)) ?? null,
+        count: async ({ where }: { where: { tags: { has: string }; id: { notIn: string[] } } }) => cards.filter((c) => has(c, where.tags) && !where.id.notIn.includes(c.id)).length,
+      },
+    } as never;
+  };
+  const setupCard = (fable: boolean) => ({ id: SETUP, tags: ['from-triage', ...(fable ? ['tier:frontier'] : [])] });
+
+  it('refuses tier:frontier on a new task when the setup card carries no Fable call', async () => {
+    await expect(guardDoxTaskCreate(dox, hdr(P), { title: 't', project_id: P, tags: ['tier:frontier'] }, dbWith([setupCard(false)]))).rejects.toMatchObject({ statusCode: 403, code: 'dox_tag_closed' });
+  });
+  it('refuses a second Fable card, a second tier tag, a Triage card and a task with no project', async () => {
+    const db = dbWith([setupCard(true), { id: BUILD, tags: ['tier:frontier'] }]);
+    await expect(guardDoxTaskCreate(dox, hdr(P), { title: 't', project_id: P, tags: ['tier:frontier'] }, db)).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    const ok = dbWith([setupCard(true)]);
+    await expect(guardDoxTaskCreate(dox, hdr(P), { title: 't', project_id: P, tags: ['tier:frontier', 'tier:grunt'] }, ok)).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    await expect(guardDoxTaskCreate(dox, hdr(P), { title: 't', project_id: P, status: 'triage', tags: ['tier:frontier'] }, ok)).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    await expect(guardDoxTaskCreate(dox, hdr(), { title: 't', client_id: P, tags: ['tier:frontier'] }, ok)).rejects.toMatchObject({ code: 'dox_tag_closed' });
+  });
+  it('lets the first Fable card through on a project whose setup card holds Mike\'s call, and keeps the other tags', async () => {
+    const out = await guardDoxTaskCreate(dox, hdr(P), { title: 't', project_id: P, tags: ['from-dox', 'tier:frontier', 'repo:citadel'] }, dbWith([setupCard(true), { id: BUILD, tags: ['tier:standard'] }]));
+    expect(out.tags).toEqual(['from-dox', 'repo:citadel', 'tier:frontier']);
+  });
+  it('carries the tag onto an existing task of the project, replacing its tier, and refuses the setup card and a taken project', async () => {
+    const task = { id: BUILD, status: 'not_started', project_id: P, tags: ['from-dox', 'tier:standard'] };
+    const out = await guardDoxTaskPatch(dox, hdr(P), { tags_add: ['tier:frontier'] }, task, dbWith([setupCard(true), task]));
+    expect(out.tags).toEqual(['from-dox', 'tier:frontier']);
+    await expect(guardDoxTaskPatch(dox, hdr(P), { tags_add: ['tier:frontier'] }, task, dbWith([setupCard(false), task]))).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    await expect(guardDoxTaskPatch(dox, hdr(P), { tags_add: ['tier:frontier'] }, task, dbWith([setupCard(true), task, { id: 'other', tags: ['tier:frontier'] }]))).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    await expect(guardDoxTaskPatch(dox, hdr(P), { tags_add: ['tier:frontier', 'tier:grunt'] }, task, dbWith([setupCard(true), task]))).rejects.toMatchObject({ code: 'dox_tag_closed' });
+    const setup = { id: SETUP, status: 'not_started', project_id: P, tags: ['from-triage', 'tier:frontier'], assignee_id: DOX_USER_ID };
+    await expect(guardDoxTaskPatch(dox, hdr(P), { tags_add: ['tier:frontier'] }, { ...setup, tags: ['from-triage'] }, dbWith([setupCard(true)]))).rejects.toMatchObject({ code: 'dox_tag_closed' });
+  });
+});

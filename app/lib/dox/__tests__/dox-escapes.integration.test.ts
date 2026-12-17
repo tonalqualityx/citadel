@@ -298,6 +298,23 @@ describe.skipIf(!SCRATCH)('Dox escape attempts (real database)', () => {
       expect((await json(await createTask(call(P, { title: `${fx.tag} fable`, project_id: P, tags: ['tier:frontier'] })))).body.code).toBe('dox_tag_closed');
     });
 
+    it('Dox carries Mike\'s Fable call from the released setup card onto one card of the project, and no more', async () => {
+      const F = await fx.mkProject('Fable called', { status: 'ready' });
+      await fx.openPass(F);
+      await fx.mkTask('Setup, Fable called by Mike', { project_id: F, status: 'not_started', tags: ['from-triage', 'tier:frontier'] });
+      as(dox());
+      const first = await json(await createTask(call(F, { title: `${fx.tag} orchestrates`, project_id: F, tags: ['from-dox', 'tier:frontier'] })));
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      // the other cards keep the tiers Dox gives them; a second Fable card is refused
+      const grunt = await json(await createTask(call(F, { title: `${fx.tag} piece`, project_id: F, tags: ['tier:grunt'] })));
+      expect(grunt.status, JSON.stringify(grunt.body)).toBe(201);
+      expect((await json(await createTask(call(F, { title: `${fx.tag} second`, project_id: F, tags: ['tier:frontier'] })))).body.code).toBe('dox_tag_closed');
+      const piece = grunt.body.task?.id ?? grunt.body.id;
+      expect((await json(await patchTask(call(F, { tags_add: ['tier:frontier'] }, 'PATCH'), idParams(piece)))).body.code).toBe('dox_tag_closed');
+      // a project whose setup card holds no Fable call from Mike: refused
+      expect((await json(await createTask(call(P, { title: `${fx.tag} no call`, project_id: P, tags: ['tier:frontier'] })))).body.code).toBe('dox_tag_closed');
+    });
+
     it('Dox names the repo of a task: one repo tag, set beside a tier, replaced and taken off', async () => {
       const t = await fx.mkTask('Repo named by Dox', { project_id: P, status: 'not_started', tags: ['from-dox', 'tier:standard', 'repo:old'] });
       as(dox());

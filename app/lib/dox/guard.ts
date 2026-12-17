@@ -60,10 +60,28 @@ export const SETUP_TAG_PREFIX = 'setup:';
  * The model tier of a card, read by the worker's model policy: Opus high (standard), Opus medium (craft), Sonnet medium (reasoning) or Haiku
  * (grunt), by the written criteria in ~/.claude/model-policy.md. Dox sets one when he makes
  * or sizes a card (Mike, 2026-11-23, asked "Should the worker's model be picked per card instead of Opus for everything?", with the
- * recommendation to let Dox set it: "Yes too all of those."). `tier:frontier` is not here: choosing Fable is Mike's call.
+ * recommendation to let Dox set it: "Yes too all of those."). `tier:frontier` is not here: choosing Fable is Mike's call (see FABLE_TIER_TAG).
  */
 export const DOX_TIER_TAGS = ['tier:standard', 'tier:craft', 'tier:reasoning', 'tier:grunt'] as const;
 const isTierTag = (t: unknown): boolean => (DOX_TIER_TAGS as readonly unknown[]).includes(t);
+/**
+ * Fable. Dox never chooses it: choosing Fable is Mike's call (handbook section 3, item 9). The one way it reaches a card through Dox's lane is by
+ * CARRYING a call Mike already made in his own words on the project's released setup card (that card holds tier:frontier): Dox may then put the
+ * same tag on ONE card of that project, the card that orchestrates the work. The other cards keep the tiers he gives them (Mike, front session,
+ * 2026-12-17: "I don't necessarily want fable on every task, but I do want fable orchestrating."). Task 02392e3d.
+ */
+export const FABLE_TIER_TAG = 'tier:frontier';
+
+/**
+ * Carries Mike's Fable call onto a card of the project: the project's setup card (released from Triage, from-triage) must hold tier:frontier, and no
+ * other card of the project (the setup card and `selfId` aside) may hold it yet. Refuses otherwise, with the reason.
+ */
+async function requireMikesFableCall(db: Db, projectId: string, selfId?: string): Promise<void> {
+  const setup = await db.task.findFirst({ where: { project_id: projectId, is_deleted: false, tags: { hasEvery: [FROM_TRIAGE_TAG, FABLE_TIER_TAG] } }, select: { id: true } });
+  if (!setup) refuse(`Mike has not called Fable on this project: its released setup card does not carry ${FABLE_TIER_TAG}. Choosing Fable is his call.`, 'dox_tag_closed');
+  const taken = await db.task.count({ where: { project_id: projectId, is_deleted: false, tags: { has: FABLE_TIER_TAG }, id: { notIn: [setup!.id, ...(selfId ? [selfId] : [])] } } });
+  if (taken > 0) refuse(`${FABLE_TIER_TAG} is on one card of a project, the card that orchestrates it. Another card of this project already carries it.`, 'dox_tag_closed');
+}
 /**
  * The calls Dox records on a project's setup card (the card released from Triage, tag from-triage, on the project in play): whether the project
  * is a build or a job (one label: `project:build` or `project:job`, each replaces the other), and `no-architecture-spec` when he decides a
@@ -460,7 +478,14 @@ export async function guardDoxTaskCreate(auth: LaneAuth, headers: Hdrs, rawBody:
   if (body.status !== undefined && body.status !== 'not_started' && body.status !== 'triage') {
     refuse('Dox creates tasks as not_started, or files a card into Triage; never any other status.', 'dox_status_closed');
   }
-  const tags = checkCreateTags(body.tags);
+  // Fable is carried, never chosen: pulled out here, checked against Mike's call on the project's setup card below, and put back once it passes.
+  const rawTags = Array.isArray(body.tags) ? (body.tags as unknown[]) : body.tags;
+  const wantsFable = Array.isArray(rawTags) && rawTags.includes(FABLE_TIER_TAG);
+  const tags = checkCreateTags(wantsFable ? (rawTags as unknown[]).filter((t) => t !== FABLE_TIER_TAG) : body.tags);
+  if (wantsFable && tags.some(isTierTag)) refuse('A task carries one tier tag.', 'dox_tag_closed');
+  if (wantsFable && (body.status === 'triage' || body.project_id === undefined || body.project_id === null)) {
+    refuse(`${FABLE_TIER_TAG} goes only on a task of a project whose setup card Mike tagged for Fable.`, 'dox_tag_closed');
+  }
   const markFromDox = () => {
     if (!tags.includes(FROM_DOX_TAG)) tags.push(FROM_DOX_TAG);
   };
@@ -499,6 +524,10 @@ export async function guardDoxTaskCreate(auth: LaneAuth, headers: Hdrs, rawBody:
     if (body[k] !== undefined && body[k] !== null) refuse(`A project task takes its ${k === 'client_id' ? 'client' : 'site'} from the project.`, 'dox_field_closed');
   }
   const project = await requireLiveProject(body.project_id, db);
+  if (wantsFable) {
+    await requireMikesFableCall(db, project.id);
+    tags.push(FABLE_TIER_TAG);
+  }
   for (const t of tags) {
     if (!t.startsWith(SETUP_TAG_PREFIX)) continue;
     const card = await db.task.count({ where: { id: t.slice(SETUP_TAG_PREFIX.length), project_id: project.id, is_deleted: false } });
@@ -556,16 +585,24 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   if ((body.tags_add !== undefined && !Array.isArray(body.tags_add)) || (body.tags_remove !== undefined && !Array.isArray(body.tags_remove))) {
     refuse('tags_add and tags_remove are lists.', 'dox_field_closed');
   }
-  const add = Array.isArray(body.tags_add) ? (body.tags_add as unknown[]) : [];
+  let add = Array.isArray(body.tags_add) ? (body.tags_add as unknown[]) : [];
   const remove = Array.isArray(body.tags_remove) ? (body.tags_remove as unknown[]) : [];
 
   // A card Mike tagged for Fable keeps that tier: choosing Fable is his call, so on any card, Triage included, Dox neither replaces it nor sits a second tier beside it.
-  if (add.some((t) => typeof t === 'string' && t.startsWith('tier:')) && existing.tags.includes('tier:frontier')) refuse('This card carries tier:frontier, which Mike set. Dox does not change its tier.', 'dox_tag_closed');
+  if (add.some((t) => typeof t === 'string' && t.startsWith('tier:')) && existing.tags.includes(FABLE_TIER_TAG)) refuse('This card carries tier:frontier, which Mike set. Dox does not change its tier.', 'dox_tag_closed');
   // A Triage card: the looks-done mark and nothing else, on any card (it is how Dox says "this looks finished").
   if (existing.status === 'triage') {
     const only = Object.keys(body).every((k) => k === 'tags_add');
     if (!only || add.length === 0 || !add.every((t) => t === LOOKS_DONE_TAG)) refuse('On a Triage card Dox can only mark it looks-done.', 'dox_triage_closed');
     return { tags: [...new Set([...existing.tags, LOOKS_DONE_TAG])] };
+  }
+  // Fable is carried, never chosen: set aside here, checked against Mike's call on the project's setup card once the project binding is known, and
+  // set after the other tags. It is a tier, so it replaces the card's tier tag and never sits beside a second one.
+  const wantsFable = add.includes(FABLE_TIER_TAG);
+  if (wantsFable) {
+    add = add.filter((t) => t !== FABLE_TIER_TAG);
+    if (add.some(isTierTag)) refuse('A task carries one tier tag.', 'dox_tag_closed');
+    if (!existing.project_id || existing.tags.includes(FROM_TRIAGE_TAG)) refuse(`${FABLE_TIER_TAG} goes only on a task of a project whose setup card Mike tagged for Fable, never on the setup card itself.`, 'dox_tag_closed');
   }
   // Off a Triage card the only tags Dox adds are a card's model tier and its repo (one of each, and each replaces the one the card had), and on a
   // project's setup card the setup calls (no-architecture-spec, and one of project:build or project:job, which replace each other).
@@ -611,6 +648,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   // when it was released from Triage (tag from-triage).
   if (existing.project_id) {
     await requireProjectInPlay(headers, existing.project_id, db);
+    if (wantsFable) await requireMikesFableCall(db, existing.project_id, existing.id);
   } else if (!existing.tags.includes(FROM_TRIAGE_TAG)) {
     refuse('That task is outside what Dox sets up.', 'dox_outside_project');
   }
@@ -657,6 +695,7 @@ export async function guardDoxTaskPatch(auth: LaneAuth, headers: Hdrs, rawBody: 
   if (remove.length > 0) tags = tags.filter((t) => !remove.includes(t));
   const sameKind = (a: string, t: string): boolean => (isTierTag(a) ? isTierTag(t) : isRepoTag(a) ? isRepoTag(t) : isProjectKindTag(a) && isProjectKindTag(t));
   for (const a of add as string[]) tags = [...tags.filter((t) => !sameKind(a, t) && t !== a), a];
+  if (wantsFable) tags = [...tags.filter((t) => !isTierTag(t) && t !== FABLE_TIER_TAG), FABLE_TIER_TAG];
   if (assignToBast && !tags.includes(FROM_DOX_TAG)) tags = [...tags, FROM_DOX_TAG];
   if (tags !== existing.tags) out.tags = tags;
   return out;
