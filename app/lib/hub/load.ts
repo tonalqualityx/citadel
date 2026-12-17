@@ -30,6 +30,7 @@ import {
 } from './containers';
 import { projectRealDate, taskRealDate } from './dates';
 import { getIncident, linkOutageTasks, openIncidentsForHub } from './incidents';
+import { attachDealCards, dealFeed, dealStep, loadDeal, OPEN_DEAL_WHERE, readDealRefs, stageLabel } from './deals';
 import { loadFresh, type FreshRow } from './fresh';
 import { FRESH_CAP, HUB_ADMIN_HEADS, NEW_FROM_DAYS, QUIET_DAYS } from './rules';
 import { returnDay } from './time';
@@ -261,6 +262,10 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
   }
   const projects = await readProjects(db, [...projectIds]);
   for (const p of Object.values(projects)) if (p.client_id) clientIds.add(p.client_id);
+  // Step 4: the open deals the run's units point at (a member task's accord, a source thread, the source unit).
+  const taskAccordIds = [...new Set(Object.values(items).map((i) => i.accord_id).filter((v): v is string => !!v))];
+  const deals = await readDealRefs(db, units, taskAccordIds);
+  for (const d of deals) if (d.client_id) clientIds.add(d.client_id);
   const clients = await readClients(db, [...clientIds]);
 
   const input: ContainerInput = {
@@ -275,10 +280,12 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     incidents: records.map((r) => ({ id: r.id, site_id: r.site_id, title: r.title, client_id: r.client_id, last_event_at: r.last_event_at, task_refs: r.task_refs })),
     arrivals,
     new_refs: fresh.map((f) => f.ref),
+    deals,
     now,
     timezone,
   };
   const containers = buildContainers(input);
+  await attachDealCards(db, containers, now);
   for (const f of fresh) f.container_key = containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(f.ref))?.key ?? null;
   return {
     now,
@@ -423,7 +430,9 @@ export async function loadContainer(db: PrismaClient, ownerId: string, key: stri
   const work = projectId ? await myWork(db, ownerId, projectId) : null;
   const incidentKeyId = key.startsWith('c:incident:') && !key.startsWith('c:incident:site:') ? key.slice('c:incident:'.length) : null;
   const incidentTasks = incidentKeyId ? (await db.task.findMany({ where: { incident_id: incidentKeyId, is_deleted: false }, select: { id: true } })).map((t) => `task:${t.id}`) : [];
-  const h = await readHub(db, ownerId, now, { refs: work ? [...work.tasks, ...work.questions, ...work.emails] : incidentTasks, projectIds: projectId ? [projectId] : [] });
+  const dealId = key.startsWith('c:deal:') && !key.startsWith('c:deal:unit:') ? key.slice('c:deal:'.length) : null;
+  const dealTasks = dealId ? (await db.task.findMany({ where: { accord_id: dealId, is_deleted: false, status: { notIn: ['done', 'abandoned', 'triage'] } }, select: { id: true }, orderBy: { created_at: 'asc' } })).map((t) => `task:${t.id}`) : [];
+  const h = await readHub(db, ownerId, now, { refs: work ? [...work.tasks, ...work.questions, ...work.emails] : [...incidentTasks, ...dealTasks], projectIds: projectId ? [projectId] : [] });
   let container = h.containers.find((c) => c.key === key) ?? null;
 
   if (projectId) {
@@ -467,6 +476,7 @@ export async function loadContainer(db: PrismaClient, ownerId: string, key: stri
   }
 
   if (incidentKeyId) return loadIncidentScreen(db, h, key, incidentKeyId, container, now);
+  if (dealId) return loadDealScreen(db, h, key, dealId, dealTasks, container, now);
   if (!container) throw new ApiError('Not found', 404, 'not_found');
   const names = { clients: h.input.clients, projects: h.projects };
   const items = container.item_refs.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i);
@@ -554,6 +564,48 @@ async function loadIncidentScreen(db: PrismaClient, h: HubRead, key: string, inc
   };
 }
 
+/**
+ * A deal's inner screen (6.3, 9.2): the card (or, when it is put off or not in today's run, one built from the deal), the
+ * stepper and facts, the three price options, the follow-ups, and the items inside: its card's items, then its open tasks.
+ */
+async function loadDealScreen(db: PrismaClient, h: HubRead, key: string, dealId: string, dealTasks: string[], found: HubContainer | null, now: Date): Promise<HubContainerScreen> {
+  const deal = await loadDeal(db, dealId, found?.move?.text ?? null, now, h.timezone);
+  if (!deal) throw new ApiError('Not found', 404, 'not_found');
+  const a = await db.accord.findUnique({ where: { id: dealId }, select: { client_id: true } });
+  const client = a?.client_id ? h.input.clients[a.client_id] ?? (await readClients(db, [a.client_id]))[a.client_id] ?? null : null;
+  const { deal: _card, ...rest } = found ?? ({} as Partial<HubContainer>);
+  void _card;
+  const base: HubContainer = found
+    ? (rest as HubContainer)
+    : {
+        key, kind: 'deal', title: deal.name, client: client ? { id: client.id, name: client.name } : null, internal: false,
+        mark: { logo_url: client?.logo_url ?? null, logo_dark_url: client?.logo_dark_url ?? null, monogram: client?.logo_url ? null : monogram(client?.name), icon: 'deal' },
+        order: null, group: null, status: STATUS.plain, move: null, inside: { tasks: 0, questions: 0, emails: 0 }, done: null, quiet_since: null, date: null,
+        person_waiting: null, new_count: 0, item_refs: [], citadel_url: `/deals/${dealId}`, unit_keys: [],
+      };
+  const vis = (r: string) => !!h.input.items[r]?.open && !isHidden(h.states[r], now);
+  const refs = [...base.item_refs, ...dealTasks.filter((r) => !base.item_refs.includes(r))].filter(vis);
+  const names = { clients: h.input.clients, projects: h.projects };
+  const items = refs.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i);
+  const { steps: _steps, name: _name, status: _status, client: _client, price_low: _pl, price_high: _ph, price: _p, options: _o, followups: _f, full_url: _u, ...card } = deal;
+  void _steps; void _name; void _status; void _client; void _pl; void _ph; void _p; void _o; void _f; void _u;
+  return {
+    container: {
+      ...base,
+      title: deal.name,
+      deal: card,
+      citadel_url: `/deals/${dealId}`,
+      item_refs: refs,
+      inside: { tasks: items.filter((i) => i.type === 'task').length, questions: items.filter((i) => i.type === 'question').length, emails: items.filter((i) => i.type === 'email').length },
+    },
+    items,
+    sections: sectionsByType(refs, h.input.items),
+    deal,
+    read_at: now.toISOString(),
+    timezone: h.timezone,
+  };
+}
+
 // ------------------------------------------------------------------------------------------------ GET /api/hub/list/:kind
 
 export const LIST_KEYS: readonly HubListKey[] = ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'];
@@ -594,15 +646,19 @@ export async function loadList(db: PrismaClient, ownerId: string, key: HubListKe
   const containers = h.containers.filter((c) => listKeyOf(c) === key);
   if (key === 'deal') {
     const shown = new Set(containers.flatMap((c) => c.item_refs).filter((r) => r.startsWith('task:')).map((r) => r.slice(5)));
+    const shownDeals = new Set(containers.filter((c) => c.deal).map((c) => c.deal!.id));
     const accords = await db.accord.findMany({
-      where: { is_deleted: false, status: { notIn: ['lost', 'active', 'signed'] } },
-      select: { id: true, name: true, status: true, client: { select: { name: true } }, tasks: { select: { id: true } } },
+      where: OPEN_DEAL_WHERE,
+      select: { id: true, name: true, status: true, deal_step: true, client: { select: { name: true } }, tasks: { select: { id: true } } },
       orderBy: { entered_current_status_at: 'asc' },
     });
     const others = accords
-      .filter((a) => !a.tasks.some((t) => shown.has(t.id)))
-      .map((a) => ({ id: a.id, name: a.name, client: a.client?.name ?? null, stage: a.status.charAt(0).toUpperCase() + a.status.slice(1), url: `/deals/${a.id}` }));
-    return { ...base, title: LIST_TITLE.deal, containers, others, ...(others.length ? {} : {}) };
+      .filter((a) => !shownDeals.has(a.id) && !a.tasks.some((t) => shown.has(t.id)))
+      .map((a) => {
+        const step = dealStep(a);
+        return { id: a.id, name: a.name, client: a.client?.name ?? null, stage: step ? stageLabel(step) : a.status, url: `/deals/${a.id}`, hub_url: `/hub/open/${encodeURIComponent(`c:deal:${a.id}`)}` };
+      });
+    return { ...base, title: LIST_TITLE.deal, containers, others };
   }
   return { ...base, containers };
 }
@@ -637,4 +693,13 @@ export async function containerRealDates(db: PrismaClient, ownerId: string, keys
     }
   }
   return out;
+}
+
+// ------------------------------------------------------------------------------------------------ GET /api/hub/deals
+
+/** The machine's feed (9.2.3, 9.2.6): every open deal, marked `on_hub` when it has a card on today's screen. */
+export async function loadDealFeed(db: PrismaClient, ownerId: string, now: Date) {
+  const h = await readHub(db, ownerId, now);
+  const shown = new Set(h.containers.filter((c) => c.deal).map((c) => c.deal!.id));
+  return { deals: await dealFeed(db, shown, now, h.timezone), read_at: now.toISOString() };
 }

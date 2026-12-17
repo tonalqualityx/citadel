@@ -2041,41 +2041,51 @@ model Ware {
 }
 
 model Accord {
-  id                        String       @id @default(uuid()) @db.Uuid
-  name                      String       @db.VarChar(255)
-  status                    AccordStatus @default(lead)
-  client_id                 String?      @db.Uuid
-  client                    Client?      @relation(fields: [client_id], references: [id])
-  owner_id                  String       @db.Uuid
-  owner                     User         @relation("AccordOwner", fields: [owner_id], references: [id])
+  id                        String            @id @default(uuid()) @db.Uuid
+  name                      String            @db.VarChar(255)
+  status                    AccordStatus      @default(lead)
+  client_id                 String?           @db.Uuid
+  client                    Client?           @relation(fields: [client_id], references: [id])
+  owner_id                  String            @db.Uuid
+  owner                     User              @relation("AccordOwner", fields: [owner_id], references: [id])
   // KPIs proposed with the accord; a staff route confirms them into SiteKpi rows.
   kpi_proposal              Json?
-  lead_name                 String?      @db.VarChar(255)
-  lead_business_name        String?      @db.VarChar(255)
-  lead_email                String?      @db.VarChar(255)
-  lead_phone                String?      @db.VarChar(50)
-  lead_notes                String?      @db.Text
-  notes                     String?      @db.Text
-  rejection_reason          String?      @db.Text
-  payment_confirmed         Boolean      @default(false)
+  lead_name                 String?           @db.VarChar(255)
+  lead_business_name        String?           @db.VarChar(255)
+  lead_email                String?           @db.VarChar(255)
+  lead_phone                String?           @db.VarChar(50)
+  lead_notes                String?           @db.Text
+  notes                     String?           @db.Text
+  rejection_reason          String?           @db.Text
+  payment_confirmed         Boolean           @default(false)
   payment_confirmed_at      DateTime?
-  payment_confirmed_by_id   String?      @db.Uuid
-  payment_confirmed_by      User?        @relation("AccordPaymentConfirmedBy", fields: [payment_confirmed_by_id], references: [id])
-  total_value               Decimal?     @db.Decimal(10, 2)
-  entered_current_status_at DateTime     @default(now())
+  payment_confirmed_by_id   String?           @db.Uuid
+  payment_confirmed_by      User?             @relation("AccordPaymentConfirmedBy", fields: [payment_confirmed_by_id], references: [id])
+  total_value               Decimal?          @db.Decimal(10, 2)
+  entered_current_status_at DateTime          @default(now())
   lost_at                   DateTime?
   signed_at                 DateTime?
   // project-record-citadel-changes.md (ruling 33, 2026-08-27) — the fine-grained pipeline
   // stage (project_record.py's NATIVE_STATUS_FOR_STAGE maps this onto the real 7-value
   // AccordStatus enum; see that doc's section 0.1 for why the native enum is never widened).
   // Plain text by design, no enum: a new stage value never needs a migration.
-  pipeline_stage            String?      @db.Text
+  pipeline_stage            String?           @db.Text
   pipeline_stage_at         DateTime?
   // Pointer to the on-disk prospect/client record folder (Wright's project_record.py).
-  record_dir                String?      @db.Text
-  is_deleted                Boolean      @default(false)
-  created_at                DateTime     @default(now())
-  updated_at                DateTime     @updatedAt
+  record_dir                String?           @db.Text
+  // Dashboard version C, step 4 (task baedf855; spec 3.3): the deal's stage among eight, its words and price range.
+  deal_step                 Int?              @db.SmallInt // 1 to 8 (check constraint); null reads from status (lib/hub/deals.ts)
+  deal_step_at              DateTime? // when the step last changed; days in stage count from it, else entered_current_status_at
+  work_type                 String?           @db.VarChar(80)
+  ask_summary               String?           @db.Text // the ask in one paragraph, from the email or task, never invented
+  price_low                 Decimal?          @db.Decimal(10, 2) // the lean option's amount
+  price_high                Decimal?          @db.Decimal(10, 2) // the full option's amount
+  source_unit_key           String?           @db.VarChar(300) // the run unit the deal was made from
+  source_thread_key         String?           @db.VarChar(300) // thread:<account>:<thread id>
+  price_options             DealPriceOption[]
+  is_deleted                Boolean           @default(false)
+  created_at                DateTime          @default(now())
+  updated_at                DateTime          @updatedAt
 
   // Relations
   charter_items        AccordCharterItem[]
@@ -2112,6 +2122,8 @@ model Accord {
   @@index([status])
   @@index([entered_current_status_at])
   @@index([pipeline_stage])
+  @@index([source_unit_key])
+  @@index([source_thread_key])
   @@map("accords")
 }
 
@@ -7008,4 +7020,24 @@ model IncidentEvent {
   @@unique([incident_id, kind, ref])
   @@index([incident_id, at])
   @@map("incident_events")
+}
+
+// Step 4 (task baedf855; spec 3.3): three price options on a deal, written by Bast, picked by Mike. Nothing quotes a client.
+model DealPriceOption {
+  id           String    @id @default(uuid()) @db.Uuid
+  accord_id    String    @db.Uuid
+  accord       Accord    @relation(fields: [accord_id], references: [id], onDelete: Cascade)
+  kind         String    @db.VarChar(12) // lean | recommended | full
+  amount       Decimal   @db.Decimal(10, 2)
+  reason       String    @db.Text // why this number, in plain words
+  basis        String    @db.Text // what it was priced from (the offer catalog line, past invoices, an hours range)
+  written_by   String    @db.VarChar(12) // bast | mike
+  written_at   DateTime
+  picked_at    DateTime? // Mike's tap; one option picked at a time per accord
+  picked_by_id String?   @db.Uuid
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+
+  @@unique([accord_id, kind])
+  @@map("deal_price_options")
 }

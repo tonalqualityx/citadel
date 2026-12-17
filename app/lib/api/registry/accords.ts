@@ -79,7 +79,7 @@ export const accordEndpoints: ApiEndpoint[] = [
       },
       {
         method: 'PATCH',
-        summary: 'Update an accord.',
+        summary: "Update an accord. The deal fields (deal_step, work_type, ask_summary, price_low, price_high; dashboard version C step 4) take Mike's session or the bast lane only; the other fields take pm or admin.",
         auth: 'required',
         roles: ['pm', 'admin'],
         bodySchema: [
@@ -87,6 +87,11 @@ export const accordEndpoints: ApiEndpoint[] = [
           { name: 'owner_id', type: 'uuid', required: false, description: 'Owner user ID' },
           { name: 'client_id', type: 'uuid', required: false, description: 'Associated client ID' },
           { name: 'description', type: 'string', required: false, description: 'Description or notes' },
+          { name: 'deal_step', type: 'number', required: false, description: 'The deal stage, 1 to 8 (Reach out, Conversation, Scoping, The number, Proposal, Waiting, Yes or no, Signed); setting it stamps deal_step_at. Null reads the stage from status' },
+          { name: 'work_type', type: 'string', required: false, description: 'Type of work, max 80' },
+          { name: 'ask_summary', type: 'string', required: false, description: 'The ask in one paragraph, from the email or task' },
+          { name: 'price_low', type: 'number', required: false, description: 'The low end of the price range (the lean option)' },
+          { name: 'price_high', type: 'number', required: false, description: 'The high end of the price range (the full option)' },
         ],
         responseExample: {
           id: 'uuid',
@@ -101,6 +106,36 @@ export const accordEndpoints: ApiEndpoint[] = [
         auth: 'required',
         roles: ['admin'],
         responseExample: { success: true },
+      },
+    ],
+  },
+  {
+    path: '/api/accords/:id/price-options',
+    group: 'accords',
+    methods: [
+      {
+        method: 'PUT',
+        summary: 'Write the deal\'s three price options (lean, recommended, full), each with its reason and what it was priced from (dashboard version C step 4). Keeps Mike\'s pick when its amount is unchanged. Writes no price anywhere else and sends nothing. The bast lane only.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'options', type: 'object', required: true, description: 'exactly three: [{ kind: lean|recommended|full, amount: number, reason: string, basis: string }], lean <= recommended <= full' },
+        ],
+        responseExample: { options: [{ id: 'uuid', kind: 'lean|recommended|full', name: 'string', amount: 'number', amount_label: 'string', reason: 'string', basis: 'string', picked: 'boolean' }] },
+        responseNotes: '400 three_options or option_order; 404 for an unknown accord; 403 bast_only for any other lane.',
+      },
+    ],
+  },
+  {
+    path: '/api/accords/:id/price-options/:optionId/pick',
+    group: 'accords',
+    methods: [
+      {
+        method: 'POST',
+        summary: "Mike's tap \"Use this price\" (dashboard version C step 4): picks one option, clears the others and sets the deal's total_value to its amount; { unpick: true } clears the pick and the price. Nothing quotes a client. Mike's session only.",
+        auth: 'required',
+        bodySchema: [{ name: 'unpick', type: 'boolean', required: false, description: 'true clears the pick and the price' }],
+        responseExample: { options: [{ id: 'uuid', kind: 'string', picked: 'boolean' }], price: 'number|null' },
+        responseNotes: '403 owner_only for a lane key; 404 not_found for an option of another deal.',
       },
     ],
   },

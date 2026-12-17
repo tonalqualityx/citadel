@@ -8,6 +8,7 @@ import { resolveUserTimezone } from '@/lib/services/user-timezone';
 import { getZonedDateString } from '@/lib/utils/time';
 import { buildRun, findMorningRun, toRunDto } from '@/lib/priority/run';
 import { publishMorningRun } from '@/lib/priority/publish';
+import { afterMorningRun } from '@/lib/hub/after-run';
 import { runBodySchema, runsQuerySchema } from '@/lib/priority/schemas';
 
 /**
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
     }
     const run = toRunDto(await buildRun(prisma, MIKE_USER_ID, body.kind, now));
     const board = body.kind === 'morning' ? await publishMorningRun(prisma, run) : null;
+    // Dashboard version C step 4 (spec 9.2.2): deals from the run's sales units. Never fails the run.
+    if (body.kind === 'morning') await afterMorningRun(prisma, run, now);
     return NextResponse.json({ run, board }, { status: 201, headers: QUEST_BOARD_NO_STORE });
   } catch (error) {
     return questBoardError(error);

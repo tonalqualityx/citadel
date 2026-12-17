@@ -43,6 +43,11 @@ export async function resolveKey(db: Tx | PrismaClient, key: string): Promise<{ 
     const ask = await db.emailAsk.findFirst({ where: { account: t.account, thread_id: t.thread_id, task_id: { not: null } }, orderBy: { received_at: 'desc' }, select: { task_id: true, task: { select: { project_id: true } } } });
     return { task_id: ask?.task_id ?? null, question_id: null, project_id: ask?.task?.project_id ?? null, thread_key: t.key };
   }
+  if (t.kind === 'accord') {
+    // A deal's card (7.3): the accord's project, or none.
+    const p = await db.project.findFirst({ where: { accord_id: t.id, is_deleted: false }, orderBy: { created_at: 'asc' }, select: { id: true } });
+    return { task_id: null, question_id: null, project_id: p?.id ?? null, thread_key: null };
+  }
   if (t.kind === 'report') {
     const r = await db.hubNewItem.findFirst({ where: { user_id: MIKE_USER_ID, ref_key: t.ref }, select: { task_id: true } });
     const task = r?.task_id ? await db.task.findUnique({ where: { id: r.task_id }, select: { id: true, project_id: true } }) : null;

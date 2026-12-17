@@ -54,6 +54,85 @@ export interface HubContainer {
   item_refs: string[]; // visible items, run member order, then the rest by created_at
   citadel_url: string | null; // the full project or task screen
   unit_keys: string[];
+  /** Step 4: a deal record's facts on its card (9.2). Only on `c:deal:<accord id>` cards. */
+  deal?: HubDealCard;
+}
+
+/** The deal facts a card on the main screen carries (step 4, 9.2): client, type, ask, price range then price, stage, days, next. */
+export interface HubDealCard {
+  id: string;
+  step: number; // 1 to 8
+  stage: string; // "Proposal"
+  stage_line: string; // "Step 5 of 8: Proposal"
+  days_in_stage: number;
+  work_type: string | null;
+  ask: string | null;
+  range_label: string | null; // "$3,000 to $6,500"
+  price_label: string | null; // "$4,500", the price on the deal
+  next: { text: string; whose: string } | null;
+}
+
+export type DealOptionKind = 'lean' | 'recommended' | 'full';
+
+export interface HubDealOption {
+  id: string;
+  kind: DealOptionKind;
+  name: string; // "Recommended"
+  amount: number;
+  amount_label: string; // "$4,500"
+  reason: string;
+  basis: string;
+  picked: boolean;
+}
+
+/** One follow-up on a waiting deal (9.2.6): scheduled, then due (Mike's task made), then drafted. Never sent by us. */
+export interface HubDealFollowup {
+  wait_id: string;
+  state: 'scheduled' | 'due' | 'drafted' | 'closed';
+  started_at: string;
+  due_at: string;
+  label: string; // "Follow-up on Dec 22, drafted for you"
+  last_message_ref: string | null;
+  thread_key: string | null;
+  task_id: string | null;
+  draft_id: string | null;
+  draft_url: string | null;
+}
+
+/** A deal's inner screen (6.3, 9.2): the stepper, the facts, the three options and the follow-ups. */
+export interface HubDeal extends HubDealCard {
+  name: string;
+  status: string;
+  steps: readonly string[];
+  client: string | null;
+  price_low: number | null;
+  price_high: number | null;
+  price: number | null;
+  options: HubDealOption[];
+  followups: HubDealFollowup[];
+  full_url: string; // the full deal screen
+}
+
+/** GET /api/hub/deals: every open deal, for the machine's pricing and follow-up pass (9.2.3, 9.2.6). */
+export interface HubDealFeedRow {
+  id: string;
+  name: string;
+  status: string;
+  step: number;
+  step_label: string;
+  on_hub: boolean;
+  client: { id: string; name: string } | null;
+  work_type: string | null;
+  ask_summary: string | null;
+  price_low: number | null;
+  price_high: number | null;
+  total_value: number | null;
+  has_options: boolean;
+  source_unit_key: string | null;
+  source_thread_key: string | null;
+  thread_keys: string[];
+  task_ids: string[];
+  followups: HubDealFollowup[];
 }
 
 /** One count card at the top (6.2). `figure` is shown as is; `href` opens its list, null when it opens nothing. */
@@ -164,6 +243,7 @@ export interface HubContainerScreen {
   items: HubItem[];
   sections: HubSection[];
   incident?: HubIncident;
+  deal?: HubDeal;
   read_at: string;
   timezone: string;
 }
@@ -188,6 +268,8 @@ export interface HubAccordRow {
   client: string | null;
   stage: string;
   url: string;
+  /** Step 4: the deal's own screen on the hub. */
+  hub_url?: string;
 }
 
 /** GET /api/hub/list/:kind (5.3). */

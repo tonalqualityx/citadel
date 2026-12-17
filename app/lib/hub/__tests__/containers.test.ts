@@ -60,6 +60,9 @@ function input(units: RankedUnit[], items: HubLiveItem[], o: Partial<ContainerIn
 }
 
 const T = (n: number) => `task:${id(n)}`;
+// Our own mailboxes (HUB_DEAL_MAILBOX_DOMAINS): made-up local parts, no real address.
+const OUR_THREAD = 'thread:desk@becomeindelible.com:t1';
+const OUR_THREAD2 = 'thread:desk@whoismikedion.com:t2';
 
 describe('container kinds (4.2, first match wins)', () => {
   it('a site down and a crisis task for the same site fold into one incident card under now', () => {
@@ -80,11 +83,74 @@ describe('container kinds (4.2, first match wins)', () => {
 
   it('a lead, a paid ask, a quote or a task with a deal is a deal card', () => {
     const units = [
-      unit(0, 'person:email:lead@example.test', ['thread:a@example.test:t1'], { rung: 'fresh_lead', kind: 'person' }),
+      unit(0, 'person:email:lead@example.test', [OUR_THREAD], { rung: 'fresh_lead', kind: 'person' }),
       unit(1, `item:${T(2)}`, [T(2)], { rung: 'internal_other' }),
     ];
-    const out = buildContainers(input(units, [item('thread:a@example.test:t1'), item(T(2), { accord_id: id(5) })]));
+    const out = buildContainers(input(units, [item(OUR_THREAD), item(T(2), { accord_id: id(5) })]));
     expect(out.filter((c) => c.kind === 'deal').map((c) => c.key)).toEqual(['c:deal:unit:person:email:lead@example.test', `c:deal:unit:item:${T(2)}`]);
+  });
+
+  it('step 4: a unit that resolves to an open deal is that deal\'s card, by task, thread or source unit, titled by the deal', () => {
+    const DEAL = id(500);
+    const DEAL2 = id(501);
+    const DEAL3 = id(502);
+    const units = [
+      unit(0, `item:${T(3)}`, [T(3)], { rung: 'client_waiting', client_id: CLIENT }),
+      unit(1, 'person:email:lead@example.test', [OUR_THREAD], { rung: 'fresh_lead', kind: 'person' }),
+      unit(2, 'person:email:quote@example.test', [OUR_THREAD2], { rung: 'quote_new', kind: 'person' }),
+    ];
+    const deals = [
+      { id: DEAL, name: 'Bakery rebuild deal', client_id: CLIENT, source_unit_key: null, source_thread_key: null },
+      { id: DEAL2, name: 'New lead deal', client_id: null, source_unit_key: null, source_thread_key: OUR_THREAD },
+      { id: DEAL3, name: 'Quote deal', client_id: CLIENT2, source_unit_key: 'person:email:quote@example.test', source_thread_key: null },
+    ];
+    const out = buildContainers(input(units, [item(T(3), { accord_id: DEAL, client_id: CLIENT }), item(OUR_THREAD), item(OUR_THREAD2)], { deals }));
+    const byKey = Object.fromEntries(out.filter((c) => c.kind === 'deal').map((c) => [c.key, c]));
+    expect(Object.keys(byKey)).toEqual([`c:deal:${DEAL}`, `c:deal:${DEAL2}`, `c:deal:${DEAL3}`]);
+    expect(byKey[`c:deal:${DEAL}`]).toMatchObject({ title: 'Bakery rebuild deal', client: { id: CLIENT }, citadel_url: `/deals/${DEAL}` });
+    expect(byKey[`c:deal:${DEAL3}`]).toMatchObject({ title: 'Quote deal', client: { id: CLIENT2 } });
+  });
+
+  it('step 4: a sales unit whose mail came into a publication mailbox is never a deal; one in our own mailbox is', () => {
+    const PUB = 'thread:editor@publication.example.test:p1';
+    const units = [
+      unit(0, 'person:email:pitch@example.test', [PUB], { rung: 'fresh_lead', kind: 'person' }),
+      unit(1, 'person:email:lead@example.test', [OUR_THREAD], { rung: 'fresh_lead', kind: 'person' }),
+      unit(2, 'person:email:both@example.test', [PUB, OUR_THREAD2], { rung: 'client_paid_ask', kind: 'person' }),
+    ];
+    const out = buildContainers(input(units, [item(PUB), item(OUR_THREAD), item(OUR_THREAD2)]));
+    expect(out.find((c) => c.unit_keys.includes('person:email:pitch@example.test'))?.kind).toBe('person');
+    expect(out.find((c) => c.unit_keys.includes('person:email:lead@example.test'))?.kind).toBe('deal');
+    expect(out.find((c) => c.unit_keys.includes('person:email:both@example.test'))?.kind).toBe('deal');
+  });
+
+  it('step 4: publication mail or a pitch from an open deal\'s sender stays off that deal\'s card', () => {
+    const PUB = 'thread:editor@publication.example.test:p1';
+    const DEAL4 = id(84);
+    const deals = [{ id: DEAL4, name: 'Lead deal', client_id: null, source_unit_key: 'person:email:lead@example.test', source_thread_key: null }];
+    const units = [
+      unit(0, 'person:email:lead@example.test', [PUB], { rung: 'fresh_lead', kind: 'person' }),
+      unit(1, 'person:email:lead@example.test', [OUR_THREAD], { rung: 'client_waiting', kind: 'person' }),
+    ];
+    const out = buildContainers(input(units, [item(PUB), item(OUR_THREAD)], { deals }));
+    expect(out.find((c) => c.key === `c:deal:${DEAL4}`)).toBeUndefined();
+    expect(out.some((c) => c.kind === 'deal')).toBe(false);
+  });
+
+  it('step 4: a publication thread grouped with our own mail from the same sender stays off the deal card and never gives its move', () => {
+    const PUB = 'thread:editor@publication.example.test:p1';
+    const DEAL5 = id(85);
+    const deals = [{ id: DEAL5, name: 'Lead deal', client_id: null, source_unit_key: 'person:email:lead@example.test', source_thread_key: null }];
+    for (const members of [[PUB, OUR_THREAD], [OUR_THREAD, PUB]]) {
+      const u = unit(0, 'person:email:lead@example.test', members, { rung: 'fresh_lead', kind: 'person' });
+      u.line.move = { ref: PUB, text: 'Reply to the editor', minutes: 5 } as typeof u.line.move;
+      const out = buildContainers(input([u], [item(PUB), item(OUR_THREAD)], { deals }));
+      const card = out.find((c) => c.key === `c:deal:${DEAL5}`);
+      expect(card?.item_refs).toEqual([OUR_THREAD]);
+      expect(card?.move?.ref ?? null).not.toBe(PUB);
+      const other = out.find((c) => c.item_refs.includes(PUB));
+      expect(other?.kind).toBe('person');
+    }
   });
 
   it('admin: an admin tagged move, an admin email, the Triage pile, a sender with no client writing admin mail', () => {

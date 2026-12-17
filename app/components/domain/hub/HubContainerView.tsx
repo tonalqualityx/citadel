@@ -12,6 +12,8 @@ import { containerTint } from '@/lib/hub/tint';
 import { KindTile, LogoMark, Meter, StatusMark, hasLogoMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
 import { HubIncidentClose, HubIncidentTimeline } from './HubIncidentTimeline';
+import { HubDealPanel } from './HubDeal';
+import { DEAL_UI } from '@/lib/hub/copy';
 import './hub-tokens.css';
 
 function browserZone(): string {
@@ -30,7 +32,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 export function HubContainerBody({ screen, timezone }: { screen: HubContainerScreen; timezone?: string }) {
   const tz = timezone ?? browserZone();
   const { openNotNow, openWrong } = useHubActions();
-  const { container: c, incident } = screen;
+  const { container: c, incident, deal } = screen;
   const byRef = new Map<string, HubItem>(screen.items.map((i) => [i.ref, i]));
   const sections = screen.sections
     .map((s) => ({ ...s, rows: s.item_refs.map((r) => byRef.get(r)).filter((i): i is HubItem => !!i) }))
@@ -113,7 +115,9 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
 
       {incident?.timeline && <HubIncidentTimeline incident={incident} timezone={tz} />}
 
-      {sections.length === 0 && c.kind === 'incident' ? null : sections.length === 0 ? (
+      {deal && <HubDealPanel deal={deal} />}
+
+      {sections.length === 0 && (c.kind === 'incident' || !!deal) ? null : sections.length === 0 ? (
         <p>
           {NOTHING_LEFT}{' '}
           <Link className="hub-ext" href="/hub">
@@ -123,7 +127,7 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
       ) : (
         sections.map((s) => (
           <section key={s.key} className="hub-section" aria-label={s.title ?? undefined}>
-            {s.title && <h2 className="hub-h">{s.title}</h2>}
+            {(s.title ?? (deal ? DEAL_UI.inside : null)) && <h2 className="hub-h">{s.title ?? DEAL_UI.inside}</h2>}
             <ul className="hub-item-cards">
               {s.rows.map((i) => (
                 <HubItemRow key={i.ref} item={i} mark={itemMark} internal={c.internal} />

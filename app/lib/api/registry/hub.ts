@@ -211,4 +211,59 @@ export const hubEndpoints: ApiEndpoint[] = [
       },
     ],
   },
+  {
+    path: '/api/hub/deals',
+    group: 'hub',
+    methods: [
+      {
+        method: 'GET',
+        summary: "Every open deal for the machine's deal pass (dashboard version C step 4): stage, words, whether it has its three price options, its threads and tasks, its follow-up clocks, and on_hub when it has a card on today's screen. Owner session, front session, bast lane.",
+        auth: 'required',
+        responseExample: {
+          deals: [{
+            id: 'uuid', name: 'string', status: 'string', step: 'number', step_label: 'string', on_hub: 'boolean',
+            client: { id: 'uuid', name: 'string' }, work_type: 'string|null', ask_summary: 'string|null', price_low: 'number|null', price_high: 'number|null',
+            total_value: 'number|null', has_options: 'boolean', source_unit_key: 'string|null', source_thread_key: 'string|null', thread_keys: ['string'], task_ids: ['uuid'],
+            followups: [{ wait_id: 'uuid', state: 'scheduled|due|drafted|closed', started_at: 'ISO-8601', due_at: 'ISO-8601', label: 'string', last_message_ref: 'string|null', thread_key: 'string|null', task_id: 'uuid|null', draft_id: 'string|null', draft_url: 'string|null' }],
+          }],
+          read_at: 'ISO-8601',
+        },
+      },
+    ],
+  },
+  {
+    path: '/api/hub/deals/:id/followups',
+    group: 'hub',
+    methods: [
+      {
+        method: 'POST',
+        summary: 'The newest message on a deal\'s thread. When we wrote last, one follow-up clock runs five business days from it (idempotent on the message; a last message older than ten business days starts none); when they wrote last, open clocks stop. The clock opens a task for Mike holding a drafted follow-up; nothing is sent. The bast lane only.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'thread_key', type: 'string', required: true, description: 'thread:<account>:<thread id>' },
+          { name: 'last_message_at', type: 'ISO-8601', required: true, description: 'when the newest message was sent' },
+          { name: 'last_message_ref', type: 'string', required: true, description: 'its RFC message id' },
+          { name: 'last_from', type: 'string', required: true, description: 'us or them' },
+        ],
+        responseExample: { followup: { wait_id: 'uuid', state: 'scheduled', due_at: 'ISO-8601', label: 'string' } },
+      },
+    ],
+  },
+  {
+    path: '/api/hub/deals/followups/:waitId/draft',
+    group: 'hub',
+    methods: [
+      {
+        method: 'PUT',
+        summary: 'Record the follow-up drafted in Mike\'s inbox for a due clock: kept on the clock, and its link goes on his task as one internal note. Never a send. The bast lane only.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'draft_id', type: 'string', required: true, description: 'the Gmail draft id' },
+          { name: 'draft_url', type: 'string', required: true, description: 'a https://mail.google.com/ link to the draft' },
+        ],
+        responseExample: { followup: { wait_id: 'uuid', state: 'drafted', draft_url: 'string' } },
+        responseNotes: '409 not_due before the clock has made his task; 404 not_found for another kind of wait.',
+      },
+    ],
+  },
 ];

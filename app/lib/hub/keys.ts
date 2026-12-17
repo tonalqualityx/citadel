@@ -34,6 +34,8 @@ export function isContainerKey(key: string): boolean {
   if (key === 'c:admin' || key === 'c:emails' || key === 'c:money') return true;
   // Step 3: an incident record's card (4.2).
   if (key.startsWith('c:incident:') && !key.startsWith('c:incident:site:')) return UUID_RE.test(key.slice('c:incident:'.length));
+  // Step 4: a deal record's card (4.2).
+  if (key.startsWith('c:deal:') && !key.startsWith('c:deal:unit:')) return UUID_RE.test(key.slice('c:deal:'.length));
   const m = /^c:(incident:site|deal:unit|project|client|person|item):(.+)$/.exec(key);
   if (!m) return false;
   const [, kind, rest] = m;
@@ -59,6 +61,7 @@ export type KeyTarget =
   | { kind: 'project'; id: string }
   | { kind: 'thread'; account: string; thread_id: string; key: string }
   | { kind: 'report'; ref: string }
+  | { kind: 'accord'; id: string }
   | { kind: 'none' };
 
 export function keyTarget(key: string): KeyTarget {
@@ -69,6 +72,7 @@ export function keyTarget(key: string): KeyTarget {
     if (unit.startsWith('item:')) return keyTarget(unit.slice(5));
     return { kind: 'none' };
   }
+  if (key.startsWith('c:deal:')) return { kind: 'accord', id: key.slice('c:deal:'.length) };
   if (key.startsWith('c:item:')) return keyTarget(key.slice('c:item:'.length));
   if (key.startsWith('c:')) return { kind: 'none' };
   if (isReportRef(key)) return { kind: 'report', ref: key };

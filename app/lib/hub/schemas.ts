@@ -102,3 +102,47 @@ export const hubHomeSchema = z
     source: z.string().trim().min(1).max(300),
   })
   .strict();
+
+// ------------------------------------------------------------------------------------------------ step 4, deals (9.2)
+
+const UUID = z.string().uuid();
+const amount = z.number().finite().positive().max(99_999_999);
+const plain = (max: number) => z.string().trim().min(1).max(max);
+/** The hub's deal fields on `PATCH /api/accords/:id` (9.2.1). Owner and bast only. */
+export const DEAL_FIELD_KEYS = ['deal_step', 'work_type', 'ask_summary', 'price_low', 'price_high'] as const;
+export const dealFieldsSchema = z.object({
+  deal_step: z.number().int().min(1).max(8).nullable().optional(),
+  work_type: z.string().trim().max(80).nullable().optional(),
+  ask_summary: z.string().trim().max(4000).nullable().optional(),
+  price_low: amount.nullable().optional(),
+  price_high: amount.nullable().optional(),
+});
+
+export const priceOptionsSchema = z
+  .object({
+    options: z
+      .array(z.object({ kind: z.enum(['lean', 'recommended', 'full']), amount, reason: plain(2000), basis: plain(2000) }).strict())
+      .length(3),
+  })
+  .strict();
+
+export const pickSchema = z.object({ unpick: z.boolean().optional() }).strict();
+
+const threadKey = z.string().max(300).regex(/^thread:[^\s:]+@[^\s:]+:[^\s:]+$/, 'thread_key must be thread:<account>:<thread id>');
+export const followupSchema = z
+  .object({
+    thread_key: threadKey,
+    last_message_at: z.string().datetime({ offset: true }),
+    last_message_ref: plain(500),
+    last_from: z.enum(['us', 'them']),
+  })
+  .strict();
+
+export const followupDraftSchema = z
+  .object({
+    draft_id: plain(64),
+    draft_url: z.string().url().max(1000).refine((u) => u.startsWith('https://mail.google.com/'), { message: 'draft_url must be a Gmail link' }),
+  })
+  .strict();
+
+export const dealIdSchema = UUID;

@@ -54,3 +54,18 @@ export const KNOWN_FIX_RE =
 
 /** The mail feed reads incidents closed this many days ago or less (9.1.4). */
 export const INCIDENT_FEED_CLOSED_DAYS = 2;
+
+/**
+ * Step 4 (9.2.2): mailboxes a sales item must have come into to be a deal. Anything else (the publications' own inboxes) is
+ * publication mail and never a deal.
+ */
+export const HUB_DEAL_MAILBOX_DOMAINS: readonly string[] = ['becomeindelible.com', 'whoismikedion.com'];
+/** Accord statuses that are no longer an open deal (9.2.2). */
+export const CLOSED_DEAL_STATUSES: readonly string[] = ['lost', 'signed', 'active'];
+/** A follow-up clock runs this many business days from our last message on the deal's thread (9.2.6). */
+export const DEAL_FOLLOWUP_BUSINESS_DAYS = 5;
+/**
+ * A last message older than this many business days starts no follow-up clock: the deal has gone cold, and a clock that would
+ * fire at once would only put an old thread in front of Mike.
+ */
+export const DEAL_FOLLOWUP_MAX_AGE_BUSINESS_DAYS = 10;

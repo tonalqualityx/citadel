@@ -128,7 +128,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly thirty-two routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the three hub reads, the two incident reads, the API docs read, the two email ask routes and the three order check routes', () => {
+  it('holds exactly thirty-three routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the three hub reads, the two incident reads, the deal feed read, the API docs read, the two email ask routes and the three order check routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -160,6 +160,8 @@ describe('lane front-session', () => {
       // Incidents (task 8ba05a6f; spec 9.1): reads only
       'GET /api/incidents',
       'GET /api/incidents/:id',
+      // Deals (task baedf855; spec 3.3): the feed read only
+      'GET /api/hub/deals',
       // API docs, read only (task 5f3f6eab): the front session checks a route before a call it has not made
       'GET /api/docs',
       // Email asks (task 9f587bd6): find the ask behind a thread link, close it on Mike's word that it needs no reply

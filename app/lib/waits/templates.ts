@@ -113,6 +113,19 @@ const hrs = (value: number): StepDuration => ({ value, unit: 'hours' });
 const SEND_SWITCH = 'WAIT_SENDERS';
 
 export const WAIT_TEMPLATES: WaitTemplate[] = [
+  // ----- Deals on the hub (dashboard version C step 4, task baedf855; spec 9.2.6) -----
+  {
+    key: 'deal.followup_draft',
+    kind: 'clock',
+    enabled: true,
+    sends: false,
+    owner: 'mike',
+    blocks_client: false,
+    title: 'Follow up on {subject}',
+    steps: [{ duration: bd(5), action: 'task', note: 'Open a task for Mike holding the drafted follow-up. Nothing is sent.' }],
+    on_reply: 'stop',
+    spec: 'deal.followup_draft | clock | Mike | 5 bd from our last message on the thread | task for Mike with the draft | no',
+  },
   // ----- Sales -----
   {
     key: 'sales.proposal_review',

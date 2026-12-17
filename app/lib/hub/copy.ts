@@ -338,3 +338,58 @@ export const INCIDENT_UI = {
 };
 
 export const STATUS_CLOSED: HubStatus = { word: 'Closed', shape: 'plain' };
+
+/** Step 4 (9.2): the eight stages of a deal, in order (9.2.1). */
+export const DEAL_STEPS: readonly string[] = ['Reach out', 'Conversation', 'Scoping', 'The number', 'Proposal', 'Waiting', 'Yes or no', 'Signed'];
+
+/** The deal screen's words (9.2, 6.3). */
+export const DEAL_UI = {
+  whereItIs: 'Where it is',
+  now: 'Now',
+  facts: 'The facts',
+  client: 'Client',
+  workType: 'Type of work',
+  ask: 'The ask',
+  range: 'Price range',
+  price: 'Price',
+  priceNotSet: 'Not set yet',
+  priceChosen: 'chosen from the options',
+  stage: 'Stage',
+  daysInStage: 'Days in this stage',
+  next: 'Next step',
+  options: 'Three price options',
+  optionsNone: 'The three price options are not written yet. Bast writes them the morning after the deal shows up.',
+  optionsHint: 'Tap one, then use it.',
+  useThis: 'Use this price',
+  unpick: 'Clear the price',
+  optionNames: { lean: 'Lean', recommended: 'Recommended', full: 'Full' } as Record<string, string>,
+  basis: 'Priced from',
+  noQuote: 'This sets the price on the deal for you. Nothing is sent to the client.',
+  followups: 'Follow-ups',
+  followupScheduled: (day: string) => `Follow-up on ${day}`,
+  followupDrafted: (day: string) => `Follow-up on ${day}, drafted for you`,
+  followupDue: (day: string) => `Follow-up due ${day}. The draft is being written.`,
+  openDraft: 'Open the draft',
+  draftOnly: 'A draft for you. Nothing was sent.',
+  inside: 'Inside this deal',
+  openFull: 'Open the full deal',
+  stepOf: (n: number, total: number, label: string) => `Step ${n} of ${total}: ${label}`,
+  days: (n: number) => (n === 1 ? '1 day' : `${n} days`),
+  whoseMike: 'you',
+  whoseClient: 'the client',
+  pickedToast: (price: string) => `Price set to ${price}. Nothing was sent.`,
+  unpickedToast: 'Price cleared. Nothing was sent.',
+};
+
+/** "$4,500" (whole dollars when there are no cents). */
+export function money(amount: number): string {
+  const cents = Math.round(amount * 100) % 100 !== 0;
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 }).format(amount);
+}
+
+/** "$3,000 to $6,500" */
+export function moneyRange(low: number | null, high: number | null): string | null {
+  if (low === null && high === null) return null;
+  if (low === null || high === null || low === high) return money((low ?? high)!);
+  return `${money(low)} to ${money(high)}`;
+}

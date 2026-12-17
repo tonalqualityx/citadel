@@ -54,6 +54,9 @@ export async function PATCH(
     const updateData: any = {
       status: data.status,
       entered_current_status_at: new Date(),
+      // Dashboard version C step 4 (spec 9.2.1): a status change is the newer word, so the deal's stage reads from it again.
+      deal_step: null,
+      deal_step_at: null,
     };
 
     if (data.status === 'lost') {

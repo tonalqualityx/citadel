@@ -72,7 +72,7 @@ export function HubListBody({ list, kind }: { list: HubList; kind: HubListKey })
               <li key={o.id} className="hub-row">
                 <KindTile kind="deal" />
                 <div className="hub-row-main">
-                  <Link className="hub-ext font-semibold" href={o.url}>
+                  <Link className="hub-ext font-semibold" href={o.hub_url ?? o.url}>
                     {o.name}
                   </Link>
                   <span className="text-sm hub-muted">{[o.client, o.stage].filter(Boolean).join(' · ')}</span>

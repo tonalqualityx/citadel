@@ -308,6 +308,14 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('PATCH', '/api/incidents/:id'),
     r('POST', '/api/incidents/:id/events'),
     r('POST', '/api/incidents/:id/threads'),
+    // Deals (dashboard version C step 4, task baedf855; spec 9.2): the deal pass reads every open deal, writes a deal's words,
+    // price range and three price options, reports its threads' newest message for the follow-up clock, and records the drafted
+    // follow-up. Mike's pick of a price is his own session's: no lane carries it.
+    r('PATCH', '/api/accords/:id'),
+    r('PUT', '/api/accords/:id/price-options'),
+    r('GET', '/api/hub/deals'),
+    r('POST', '/api/hub/deals/:id/followups'),
+    r('PUT', '/api/hub/deals/followups/:waitId/draft'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -713,6 +721,8 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     // Incidents (task 8ba05a6f; spec 9.1): reads only
     r('GET', '/api/incidents'),
     r('GET', '/api/incidents/:id'),
+    // Deals (task baedf855; spec 9.2): the feed, read only
+    r('GET', '/api/hub/deals'),
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),
@@ -752,6 +762,7 @@ export function normalizePath(pathname: string): string {
 const PARAM_EXCEPT: Record<string, readonly string[]> = {
   '/api/clients/:id': ['bulk'],
   '/api/decisions/:id': ['import', 'in-scope'],
+  '/api/hub/deals/:id': ['followups'],
   '/api/images/:type': ['icons', 'resolve', 'targets'],
   '/api/initiatives/:id': ['board'],
   '/api/meetings/:id': ['incomplete'],

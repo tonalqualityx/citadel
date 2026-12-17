@@ -135,3 +135,13 @@ export function useCloseIncident() {
     onSuccess: invalidate,
   });
 }
+
+/** Mike's pick of a deal's price, "Use this price", or clear it (step 4, spec 9.2.4). His session only; nothing is sent. */
+export function usePickDealPrice() {
+  const invalidate = useInvalidateHub();
+  return useMutation({
+    mutationFn: (input: { accord_id: string; option_id: string; unpick?: boolean }) =>
+      apiClient.post<{ options: unknown[]; price: number | null }>(`/accords/${input.accord_id}/price-options/${input.option_id}/pick`, input.unpick ? { unpick: true } : {}),
+    onSuccess: invalidate,
+  });
+}

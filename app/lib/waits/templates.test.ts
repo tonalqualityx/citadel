@@ -15,7 +15,7 @@ describe('template table', () => {
   it('registers the 29 clocks from the spec plus the generic handoff and the portal clocks', () => {
     const keys = WAIT_TEMPLATES.map((t) => t.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.filter((k) => k !== 'handoff.generic' && !k.startsWith('portal.') && !k.startsWith('engagement.') && !k.startsWith('mail.'))).toHaveLength(29);
+    expect(keys.filter((k) => k !== 'handoff.generic' && !k.startsWith('portal.') && !k.startsWith('engagement.') && !k.startsWith('mail.') && !k.startsWith('deal.'))).toHaveLength(29);
     // Portal phase B: slice 1 adds first_response and emergency; slice 2 adds client_reply and awaiting_client.
     expect(keys.filter((k) => k.startsWith('portal.')).sort()).toEqual([
       'portal.awaiting_client',
@@ -32,6 +32,7 @@ describe('template table', () => {
         'build.review_internal',
         'change.needs_human',
         'charter.price_review',
+        'deal.followup_draft',
         'engagement.stalled',
         'handoff.generic',
         'mail.awaiting_reply',
@@ -43,6 +44,17 @@ describe('template table', () => {
         'switch.off',
       ].sort()
     );
+  });
+
+  it('deal.followup_draft is a five business day clock that opens a task for Mike and never sends (hub step 4, 9.2.6)', () => {
+    const t = getTemplate('deal.followup_draft')!;
+    expect(t).toMatchObject({ kind: 'clock', enabled: true, sends: false, owner: 'mike', blocks_client: false, on_reply: 'stop' });
+    expect(t.switch_key).toBeUndefined();
+    expect(t.steps).toHaveLength(1);
+    expect(t.steps[0]).toMatchObject({ duration: { value: 5, unit: 'business_days' }, action: 'task' });
+    const d = buildWaitData({ template_key: 'deal.followup_draft', subject: 'the bakery rebuild' });
+    expect(d.title).toBe('Follow up on the bakery rebuild');
+    expect(d.terminal_action).toBe('task');
   });
 
   it('mail.awaiting_reply sends nothing and lands on Mike when it has no contact (Home Slice 9a)', () => {

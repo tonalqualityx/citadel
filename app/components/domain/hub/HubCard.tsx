@@ -8,6 +8,7 @@ import { BUTTON, UI, cardNotNowLabel, kindLabel, minutesText, newCountText, plur
 import { containerTint } from '@/lib/hub/tint';
 import { KindTile, LogoMark, Meter, StatusMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
+import { HubDealCardFacts } from './HubDeal';
 
 interface HubCardProps {
   container: HubContainer;
@@ -50,6 +51,7 @@ export function HubCard({ container: c, moveFirst = false, compact = false }: Hu
         <StatusMark status={c.status} />
       </div>
       {!moveFirst && move}
+      {c.deal && <HubDealCardFacts deal={c.deal} client={c.client?.name ?? null} />}
       <div className="hub-foot">
         {inside.tasks + inside.questions + inside.emails > 0 && (
           <span className="hub-foot-item">

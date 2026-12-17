@@ -7,6 +7,7 @@ import { ADMIN_TAGS } from '@/lib/priority/admin-day';
 import type { PriorityGroup, RankedUnit } from '@/lib/priority/types';
 import { ADMIN_TITLE, COUNTED_LABEL, EMAILS_TITLE, STATUS, shortDate } from './copy';
 import { earliestDate } from './dates';
+import { isDealMailbox, isPublicationUnit, resolveDealForUnit, threadAccount, type HubDealRef } from './deal-match';
 import { CRISIS_TAG, DEAL_RUNGS, KNOWN_FIX_RE, QUIET_DAYS, TODAY_CAP } from './rules';
 import type { HubContainer, HubCountedCell, HubDate, HubKind, HubMark, HubStatus } from './types';
 
@@ -84,6 +85,8 @@ export interface ContainerInput {
   arrivals: string[];
   /** Refs in the New spot, for "n new" (7.4). */
   new_refs: string[];
+  /** Open deals the run's units point at (step 4). A unit that resolves to one shows as `c:deal:<accord id>`. */
+  deals?: HubDealRef[];
   now: Date;
   timezone: string;
 }
@@ -133,7 +136,7 @@ function incidentForSite(input: Pick<ContainerInput, 'incidents'>, siteId: strin
 }
 
 /** Which container one unit belongs to (4.2, first match wins). */
-export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites' | 'incidents'>): { key: string; kind: HubKind } {
+export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites' | 'incidents' | 'deals'>): { key: string; kind: HubKind } {
   const line = unit.line;
   const items = visible.map((r) => input.items[r]).filter((i): i is HubLiveItem => !!i);
   // Step 3: a task that hangs inside an open incident is in that incident's card.
@@ -151,7 +154,13 @@ export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick
   const site = [siteFromRef, crisisSite].find((s) => !!s && input.incident_sites[s]);
   if (site) return { key: `c:incident:site:${site}`, kind: 'incident' };
 
-  if (DEAL_RUNGS.includes(unit.rung) || items.some((i) => i.type === 'task' && i.accord_id)) return { key: `c:deal:unit:${line.unit_key}`, kind: 'deal' };
+  // Step 4: a unit that resolves to an open deal (a member task's accord, a source thread, the source unit) is that deal's card.
+  const taskAccord = (r: string) => (input.items[r]?.type === 'task' ? input.items[r].accord_id : null);
+  const deal = input.deals?.length ? resolveDealForUnit(unit, taskAccord, input.deals) : null;
+  if (deal) return { key: `c:deal:${deal.id}`, kind: 'deal' };
+  // A sales unit whose mail came into a publication's inbox is never a deal (9.2.2).
+  const salesUnit = DEAL_RUNGS.includes(unit.rung) && !isPublicationUnit(line.members);
+  if (salesUnit || items.some((i) => i.type === 'task' && i.accord_id)) return { key: `c:deal:unit:${line.unit_key}`, kind: 'deal' };
 
   const move = line.move ? input.items[line.move.ref] : undefined;
   const moveIsAdmin =
@@ -162,10 +171,15 @@ export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick
   const adminSender = line.kind === 'person' && !line.client_id && items.some((i) => i.type === 'email' && i.email_intent === 'admin');
   if (moveIsAdmin || adminSender) return { key: 'c:admin', kind: 'admin' };
 
+  return plainKeyFor(line, line.move?.ref ?? line.members[0] ?? line.unit_key);
+}
+
+/** The card a unit's item goes to when it is not deal, incident or admin work: its project, client, sender, or itself. */
+function plainKeyFor(line: RankedUnit['line'], ref: string): { key: string; kind: HubKind } {
   if (line.kind === 'project' && line.project_id) return { key: `c:project:${line.project_id}`, kind: 'project' };
   if (line.client_id) return { key: `c:client:${line.client_id}`, kind: 'client' };
   if (line.kind === 'person') return { key: `c:person:${line.unit_key.slice('person:'.length)}`, kind: 'person' };
-  return { key: `c:item:${line.move?.ref ?? line.members[0] ?? line.unit_key}`, kind: 'item' };
+  return { key: `c:item:${ref}`, kind: 'item' };
 }
 
 function markOf(kind: HubKind, client: HubClientFacts | null, internal: boolean, title: string): HubMark {
@@ -201,16 +215,26 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     const visible = unit.line.members.filter(visibleItem);
     if (visible.length === 0) continue;
     const { key, kind } = containerKeyFor(unit, visible, input);
-    let d = drafts.get(key);
-    if (!d) {
-      const line = unit.line;
-      const projectId = kind === 'project' ? line.project_id : null;
-      const clientId = kind === 'project' ? input.projects[projectId!]?.client_id ?? line.client_id : line.client_id;
-      d = { key, kind, title: '', client_id: clientId, project_id: projectId, units: [], refs: [], extra: [] };
-      drafts.set(key, d);
+    // A deal card holds only mail from our own mailboxes: a publication thread grouped with it by the same sender goes to the
+    // sender's own card instead, so it can neither sit on the deal nor give the deal its next step (9.2.2).
+    const pub = kind === 'deal' ? visible.filter((r) => r.startsWith('thread:') && !isDealMailbox(threadAccount(r))) : [];
+    const placements: Array<{ key: string; kind: HubKind; refs: string[] }> = pub.length
+      ? [{ key, kind, refs: visible.filter((r) => !pub.includes(r)) }, { ...plainKeyFor(unit.line, pub[0]), refs: pub }]
+      : [{ key, kind, refs: visible }];
+    for (const p of placements) {
+      if (!p.refs.length) continue;
+      let d = drafts.get(p.key);
+      if (!d) {
+        const line = unit.line;
+        const projectId = p.kind === 'project' ? line.project_id : null;
+        const dealRef = p.kind === 'deal' && !p.key.startsWith('c:deal:unit:') ? input.deals?.find((x) => `c:deal:${x.id}` === p.key) : undefined;
+        const clientId = p.kind === 'project' ? input.projects[projectId!]?.client_id ?? line.client_id : dealRef?.client_id ?? line.client_id;
+        d = { key: p.key, kind: p.kind, title: '', client_id: clientId, project_id: projectId, units: [], refs: [], extra: [] };
+        drafts.set(p.key, d);
+      }
+      if (!d.units.includes(unit)) d.units.push(unit);
+      for (const r of p.refs) if (!d.refs.includes(r)) d.refs.push(r);
     }
-    d.units.push(unit);
-    for (const r of visible) if (!d.refs.includes(r)) d.refs.push(r);
   }
 
   // At-once arrivals: an incident breaks through to now; anything else waits in the New spot (4.3).
@@ -262,6 +286,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       : d.kind === 'admin' ? ADMIN_TITLE
       : d.kind === 'project' ? project?.name ?? best?.line.title ?? 'A project'
       : d.kind === 'client' ? client?.name ?? best?.line.title ?? 'A client'
+      : d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? input.deals?.find((x) => `c:deal:${x.id}` === d.key)?.name ?? best?.line.title ?? 'A deal'
       : best?.line.title ?? input.items[refs[0]]?.title ?? 'Something for you';
     const moveUnit = d.units.find((u) => u.line.move && refs.includes(u.line.move.ref));
     const live = refs.map((r) => input.items[r]).filter((i): i is HubLiveItem => !!i);
@@ -292,7 +317,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       person_waiting: best?.line.waits_on.name ?? null,
       new_count: refs.filter((r) => newRefs.has(r)).length,
       item_refs: refs,
-      citadel_url: d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly && !recordedIncident ? `/tasks/${taskOnly}` : null,
+      citadel_url: d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? `/deals/${d.key.slice('c:deal:'.length)}` : d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly && !recordedIncident ? `/tasks/${taskOnly}` : null,
       unit_keys: d.units.map((u) => u.line.unit_key),
     });
   }
