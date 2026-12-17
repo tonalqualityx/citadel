@@ -10,7 +10,7 @@ import { useTerminology } from '@/lib/hooks/use-terminology';
 import { useAuth } from '@/lib/hooks/use-auth';
 import { apiClient } from '@/lib/api/client';
 import { isQuestBoardOwner } from '@/lib/quest-board/owner';
-import { HUB_NAV_LABEL } from '@/lib/hub/copy';
+import { HUB_NAV_LABEL, OLD_BOARD_LABEL } from '@/lib/hub/copy';
 
 interface NavItem {
   name: string;
@@ -100,7 +100,8 @@ function CollapsibleSection({
 }
 
 /** `collapsed` hides the whole sidebar on wide screens (the design workspace gives the room to the preview). */
-export function Sidebar({ collapsed = false }: { collapsed?: boolean } = {}) {
+/** `hubHome`: Mike's first screen is the new dashboard (spec 8.3), so his extra nav item opens the old board instead. */
+export function Sidebar({ collapsed = false, hubHome = false }: { collapsed?: boolean; hubHome?: boolean } = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const { t, isAwesome } = useTerminology();
@@ -109,8 +110,10 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean } = {}) {
   // Dynamic navigation based on terminology preference
   const mainNav: NavItem[] = [
     { name: t('dashboard'), href: '/dashboard', emoji: '🏔️' },
-    // The hub (dashboard version C): Mike only
-    ...(user?.id && isQuestBoardOwner(user.id) ? [{ name: HUB_NAV_LABEL, href: '/hub', emoji: '🧭' }] : []),
+    // The hub (dashboard version C): Mike only. Once it is his first screen, the item opens the old board instead.
+    ...(user?.id && isQuestBoardOwner(user.id)
+      ? [hubHome ? { name: OLD_BOARD_LABEL, href: '/dashboard?view=quest', emoji: '🕹️' } : { name: HUB_NAV_LABEL, href: '/hub', emoji: '🧭' }]
+      : []),
     { name: 'Timekeeper', href: '/time', emoji: '⏱️' },
     // Initiatives (design.md 3.1): Mike's bets, pm and admin only
     ...(isPmOrAdmin ? [{ name: 'Initiatives', href: '/initiatives', emoji: '🎯' }] : []),

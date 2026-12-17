@@ -94,3 +94,11 @@ export const incidentPatchSchema = z
   .strict();
 
 export const incidentListSchema = z.object({ scope: z.literal('feed') });
+
+/** PUT /api/hub/home (spec 8.3): on puts the hub on Mike's first screen, off puts the Quest Board back. `source` is his words. */
+export const hubHomeSchema = z
+  .object({
+    on: z.boolean(),
+    source: z.string().trim().min(1).max(300),
+  })
+  .strict();

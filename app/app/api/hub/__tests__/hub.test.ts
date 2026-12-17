@@ -17,6 +17,7 @@ vi.mock('@/lib/hub/not-now', () => ({ notNow: vi.fn() }));
 vi.mock('@/lib/hub/wrong', () => ({ wrong: vi.fn(), undo: vi.fn() }));
 vi.mock('@/lib/hub/new-items', () => ({ upsertReport: vi.fn() }));
 vi.mock('@/lib/hub/handoffs', () => ({ listHandoffs: vi.fn(), closeHandoff: vi.fn() }));
+vi.mock('@/lib/hub/home', () => ({ setHubHome: vi.fn() }));
 
 import { requireAuth } from '@/lib/auth/middleware';
 import { loadContainer, loadHub, loadList } from '@/lib/hub/load';
@@ -24,6 +25,8 @@ import { notNow } from '@/lib/hub/not-now';
 import { undo, wrong } from '@/lib/hub/wrong';
 import { upsertReport } from '@/lib/hub/new-items';
 import { closeHandoff, listHandoffs } from '@/lib/hub/handoffs';
+import { setHubHome } from '@/lib/hub/home';
+import { PUT as homePUT } from '../home/route';
 import { GET as hubGET } from '../route';
 import { GET as containerGET } from '../containers/[key]/route';
 import { GET as listGET } from '../list/[kind]/route';
@@ -75,6 +78,7 @@ beforeEach(() => {
   vi.mocked(upsertReport).mockResolvedValue({ ref_key: 'report:for-mike-a' });
   vi.mocked(listHandoffs).mockResolvedValue([]);
   vi.mocked(closeHandoff).mockResolvedValue({} as never);
+  vi.mocked(setHubHome).mockResolvedValue({ home_view: 'hub', home_switched_at: '2026-12-17T21:00:00.000Z', home_switched_source: 'x' });
 });
 
 async function status(c: { run: () => Promise<Response> }) {
@@ -122,6 +126,25 @@ describe('who may call', () => {
     for (const [who, code] of [[OWNER, 403], [FRONT, 403], [SABEEN, 404], [CHAT, 404]] as const) {
       auth.mockResolvedValue(who);
       expect(await status(FEED), JSON.stringify(who)).toBe(code);
+    }
+  });
+
+  // The switch (spec 8.3; task cc3d78d9).
+  it('the switch: the bast lane only, always on Mike\'s row, with his words', async () => {
+    const SWITCH = { run: () => homePUT(req('/api/hub/home', 'PUT', { on: true, source: 'Mike, front session 2026-12-17' })) };
+    for (const who of [BAST, BAST_UNLANED]) {
+      auth.mockResolvedValue(who);
+      expect(await status(SWITCH)).toBe(200);
+    }
+    expect(vi.mocked(setHubHome).mock.calls.every((c) => c[1] === MIKE_USER_ID)).toBe(true);
+    expect(vi.mocked(setHubHome).mock.calls[0][2]).toEqual({ on: true, source: 'Mike, front session 2026-12-17' });
+    for (const [who, code] of [[OWNER, 403], [FRONT, 403], [SABEEN, 404], [CHAT, 404], [DOX, 404]] as const) {
+      auth.mockResolvedValue(who);
+      expect(await status(SWITCH), JSON.stringify(who)).toBe(code);
+    }
+    auth.mockResolvedValue(BAST);
+    for (const body of [{ on: true }, { on: 'yes', source: 'x' }, { on: true, source: '' }, { on: true, source: 'x', user_id: 'u' }]) {
+      expect(await status({ run: () => homePUT(req('/api/hub/home', 'PUT', body)) }), JSON.stringify(body)).toBe(400);
     }
   });
 

@@ -49,7 +49,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
       data-shell-mode={mode}
       style={{ paddingBottom: 'env(safe-area-inset-bottom)', ...(split ? { position: 'relative', height: '100dvh', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' } : {}) }}
     >
-      <Sidebar collapsed={home} />
+      <Sidebar collapsed={home} hubHome={data?.preferences?.home_view === 'hub'} />
       <div
         className={cn(!home && 'lg:pl-60', split && '[&>header]:col-span-full')}
         data-testid="shell-body"

@@ -64,3 +64,31 @@ describe('Sidebar Design and Projects links', () => {
     expect(hrefs()).not.toContain('/projects');
   });
 });
+
+// Dashboard version C (spec 8.2 and 8.3; task cc3d78d9): Mike's extra nav item.
+describe('Sidebar new dashboard link', () => {
+  const MIKE = '3ecfb7be-20bb-43cb-9b4d-31c44337dc81';
+  beforeEach(() => vi.clearAllMocks());
+
+  it('Mike sees New dashboard to /hub before the switch', () => {
+    mockUseAuth.mockReturnValue({ user: { id: MIKE }, isPmOrAdmin: true, isAdmin: true, isTech: false });
+    render(<Sidebar />);
+    expect(hrefs()).toContain('/hub');
+    expect(hrefs()).not.toContain('/dashboard?view=quest');
+  });
+
+  it('once the hub is his first screen, the item reads The old board and opens the Quest Board', () => {
+    mockUseAuth.mockReturnValue({ user: { id: MIKE }, isPmOrAdmin: true, isAdmin: true, isTech: false });
+    render(<Sidebar hubHome />);
+    const link = Array.from(document.querySelectorAll('a')).find((a) => a.textContent?.includes('The old board'));
+    expect(link?.getAttribute('href')).toBe('/dashboard?view=quest');
+    expect(hrefs()).not.toContain('/hub');
+  });
+
+  it('nobody else sees either link', () => {
+    mockUseAuth.mockReturnValue({ user: { id: 'someone-else' }, isPmOrAdmin: true, isAdmin: true, isTech: false });
+    render(<Sidebar hubHome />);
+    expect(hrefs()).not.toContain('/hub');
+    expect(hrefs()).not.toContain('/dashboard?view=quest');
+  });
+});

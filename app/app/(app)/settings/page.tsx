@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePreferences, useUpdatePreferences } from '@/lib/hooks/use-preferences';
 import { useAuth } from '@/lib/hooks/use-auth';
 import { homeFeaturesOn, type HomeViewValue } from '@/lib/home/view';
+import { HUB_NAV_LABEL } from '@/lib/hub/copy';
 import { MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { applyTheme, type Theme } from '@/lib/utils/theme';
 import { apiClient } from '@/lib/api/client';
@@ -248,7 +249,16 @@ export default function GuildPage() {
             title="First screen"
             description="Which screen opens first. Home screen also hides the bell, folds the sidebar behind Menu, and quiets mentions from Bast and other bots."
           >
-            <div className={`grid gap-4 ${user?.id === MIKE_USER_ID ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            <div className={`grid gap-4 ${user?.id === MIKE_USER_ID ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+              {user?.id === MIKE_USER_ID && (
+                <FirstScreenOption
+                  value="hub"
+                  current={preferences?.home_view || 'overlook'}
+                  onChange={(value) => updatePreferences.mutate({ home_view: value })}
+                  title={HUB_NAV_LABEL}
+                  isPending={updatePreferences.isPending}
+                />
+              )}
               {user?.id === MIKE_USER_ID && (
                 <FirstScreenOption
                   value="quest"

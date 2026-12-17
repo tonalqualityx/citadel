@@ -7,10 +7,12 @@
  * - quest: the Quest Board (the owner only). It keeps everything home turns on (the /api/home routes the board's Send and
  *   ?view=home use, the keeper, owed replies, the folded sidebar, no bot mention notices), so moving Mike from home to
  *   quest changes his first screen and nothing else.
+ * - hub: dashboard version C (the owner only; task cc3d78d9, ~/Documents/projects/dashboard-version-c/work/architecture.md
+ *   8.3). Like quest it keeps every Home feature on; `?view=quest` still opens the Quest Board.
  */
 
-export type HomeViewValue = 'overlook' | 'home' | 'quest';
+export type HomeViewValue = 'overlook' | 'home' | 'quest' | 'hub';
 
 export function homeFeaturesOn(view: string | null | undefined): boolean {
-  return view === 'home' || view === 'quest';
+  return view === 'home' || view === 'quest' || view === 'hub';
 }

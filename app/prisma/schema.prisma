@@ -5518,6 +5518,7 @@ enum HomeView {
   overlook
   home
   quest
+  hub // dashboard version C as Mike's first screen (task cc3d78d9; spec 8.3)
 }
 
 // Home screen Slice 1: one row per item the home screen has shown or the user has acted on,

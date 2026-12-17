@@ -31,6 +31,9 @@ vi.mock('@/components/domain/home/HomeScreen', () => ({
 vi.mock('@/components/domain/quest-board/QuestHome', () => ({
   QuestHome: () => <div>quest-board</div>,
 }));
+vi.mock('@/components/domain/hub/HubMain', () => ({
+  HubMain: () => <div>hub-screen</div>,
+}));
 
 import DashboardRoute from '../page';
 
@@ -117,6 +120,45 @@ describe('/dashboard switch', () => {
         const { unmount } = render(<DashboardRoute />);
         expect(await screen.findByText(home_view === 'overlook' ? 'overlook-screen' : /home-screen/)).toBeTruthy();
         expect(screen.queryByText('quest-board')).toBeNull();
+        unmount();
+      }
+    }
+  });
+
+  // Dashboard version C as the first screen (task cc3d78d9; spec 8.3).
+  it('shows the new dashboard when home_view is hub', async () => {
+    h.prefs = { data: { preferences: { home_view: 'hub' } }, isLoading: false, isError: false };
+    render(<DashboardRoute />);
+    expect(await screen.findByText('hub-screen')).toBeTruthy();
+    expect(screen.queryByText('quest-board')).toBeNull();
+    expect(screen.queryByText('overlook-screen')).toBeNull();
+    expect(screen.queryByText(/home-screen/)).toBeNull();
+  });
+
+  it('keeps the old board, today\'s HomeScreen and the Overlook reachable from hub by link', async () => {
+    const cases: [string, string | RegExp][] = [
+      ['view=quest', 'quest-board'],
+      ['view=home&tile=triage', 'home-screen tile=triage'],
+      ['view=overlook', 'overlook-screen'],
+    ];
+    for (const [q, expected] of cases) {
+      h.prefs = { data: { preferences: { home_view: 'hub' } }, isLoading: false, isError: false };
+      h.search = new URLSearchParams(q);
+      const { unmount } = render(<DashboardRoute />);
+      expect(await screen.findByText(expected)).toBeTruthy();
+      expect(screen.queryByText('hub-screen')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('never shows the new dashboard to a user on overlook, home or quest, whatever the link says', async () => {
+    for (const home_view of ['overlook', 'home', 'quest'] as const) {
+      for (const q of ['', 'view=home', 'view=quest']) {
+        h.prefs = { data: { preferences: { home_view } }, isLoading: false, isError: false };
+        h.search = new URLSearchParams(q);
+        const { unmount } = render(<DashboardRoute />);
+        await screen.findByText(/overlook-screen|home-screen|quest-board/);
+        expect(screen.queryByText('hub-screen')).toBeNull();
         unmount();
       }
     }

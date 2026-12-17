@@ -162,6 +162,22 @@ export const hubEndpoints: ApiEndpoint[] = [
     ],
   },
   {
+    path: '/api/hub/home',
+    group: 'hub',
+    methods: [
+      {
+        method: 'PUT',
+        summary: "The switch: on makes the hub Mike's first screen at /dashboard and records his words and when; off puts the Quest Board back. The bast lane only.",
+        auth: 'required',
+        bodySchema: [
+          { name: 'on', type: 'boolean', required: true, description: 'true: the hub is his first screen; false: the Quest Board is' },
+          { name: 'source', type: 'string', required: true, description: "Mike's words, where and when (max 300)" },
+        ],
+        responseExample: { home_view: 'hub', home_switched_at: 'ISO-8601|null', home_switched_source: 'string|null' },
+      },
+    ],
+  },
+  {
     path: '/api/hub/handoffs',
     group: 'hub',
     methods: [

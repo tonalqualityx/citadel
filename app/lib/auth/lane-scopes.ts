@@ -299,6 +299,8 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('POST', '/api/hub/new'),
     r('GET', '/api/hub/handoffs'),
     r('PATCH', '/api/hub/handoffs/:id'),
+    // The switch (spec 8.3; task cc3d78d9): the hub becomes Mike's first screen, on his word.
+    r('PUT', '/api/hub/home'),
     // Incidents (dashboard version C step 3, task 8ba05a6f; spec 9.1): the mail feed reads them and adds timeline lines and threads;
     // a worker closes one with its tasks.
     r('GET', '/api/incidents'),

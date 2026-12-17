@@ -115,6 +115,12 @@ const QuestHome = React.lazy(() =>
   import('@/components/domain/quest-board/QuestHome').then((m) => ({ default: m.QuestHome })),
 );
 
+// Dashboard version C, the hub (task cc3d78d9; spec 8.3): Mike's first screen when his home_view is 'hub'. Only the owner's row
+// can say hub; the hub's own routes answer 404 to anyone but him.
+const HubMain = React.lazy(() =>
+  import('@/components/domain/hub/HubMain').then((m) => ({ default: m.HubMain })),
+);
+
 function RouteSpinner() {
   return (
     <div className="flex items-center justify-center min-h-[50vh]">
@@ -145,10 +151,18 @@ function DashboardSwitch() {
 
   const homeView = data?.preferences?.home_view;
   const view = searchParams?.get('view') ?? null;
-  // ?view=overlook always opens the Overlook. For a Home screen user (home or quest), ?view=home opens today's
-  // HomeScreen, on the tile a link names (?tile=triage); with no override, quest opens the Quest Board.
+  // ?view=overlook always opens the Overlook. For a Home screen user (home, quest or hub), ?view=home opens today's
+  // HomeScreen, on the tile a link names (?tile=triage). With no override, quest opens the Quest Board and hub opens the
+  // new dashboard; for hub, ?view=quest opens the Quest Board (the old board, still reachable).
   if (view === 'overlook' || !homeFeaturesOn(homeView)) return <OverlookPage />;
-  if (homeView === 'quest' && view !== 'home') {
+  if (homeView === 'hub' && view !== 'home' && view !== 'quest') {
+    return (
+      <React.Suspense fallback={<RouteSpinner />}>
+        <HubMain />
+      </React.Suspense>
+    );
+  }
+  if ((homeView === 'quest' || homeView === 'hub') && view !== 'home') {
     return (
       <React.Suspense fallback={<RouteSpinner />}>
         <QuestHome />

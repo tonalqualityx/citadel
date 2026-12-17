@@ -265,3 +265,35 @@ describe('home_view quest', () => {
     expect((await (await GET(new NextRequest('http://localhost:3000/api/users/me/preferences'))).json()).preferences.home_view).toBe('quest');
   });
 });
+
+// Dashboard version C as the first screen (task cc3d78d9; spec 8.3): hub is the owner's only, like quest.
+describe('home_view hub', () => {
+  const MIKE = '3ecfb7be-20bb-43cb-9b4d-31c44337dc81';
+  const get = () => GET(new NextRequest('http://localhost:3000/api/users/me/preferences'));
+
+  it('lets the owner choose the new dashboard', async () => {
+    mockRequireAuth.mockResolvedValue({ userId: MIKE, role: 'admin', email: 'mike@example.com' });
+    mockUpsert.mockResolvedValue({ home_view: 'hub' });
+    const res = await PATCH(patchReq({ home_view: 'hub' }));
+    expect(res.status).toBe(200);
+    expect(mockUpsert).toHaveBeenCalledWith(expect.objectContaining({ update: { home_view: 'hub' } }));
+  });
+
+  it('refuses the new dashboard to an admin who is not the owner, and to a non-admin', async () => {
+    for (const auth of [{ userId: 'admin-2', role: 'admin' }, { userId: 'tech-1', role: 'tech' }]) {
+      mockRequireAuth.mockResolvedValue({ ...auth, email: 'x@example.com' });
+      expect((await PATCH(patchReq({ home_view: 'hub' }))).status).toBe(403);
+    }
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it('answers home for a stored hub on another admin, overlook on a non-admin, and hub for the owner', async () => {
+    mockFindUnique.mockResolvedValue({ home_view: 'hub' });
+    mockRequireAuth.mockResolvedValue({ userId: 'admin-2', role: 'admin', email: 'x@example.com' });
+    expect((await (await get()).json()).preferences.home_view).toBe('home');
+    mockRequireAuth.mockResolvedValue({ userId: 'tech-1', role: 'tech', email: 't@example.com' });
+    expect((await (await get()).json()).preferences.home_view).toBe('overlook');
+    mockRequireAuth.mockResolvedValue({ userId: MIKE, role: 'admin', email: 'mike@example.com' });
+    expect((await (await get()).json()).preferences.home_view).toBe('hub');
+  });
+});
