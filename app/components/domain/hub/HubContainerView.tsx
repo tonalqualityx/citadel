@@ -13,6 +13,7 @@ import { KindTile, LogoMark, Meter, StatusMark, hasLogoMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
 import { HubIncidentClose, HubIncidentTimeline } from './HubIncidentTimeline';
 import { HubDealPanel } from './HubDeal';
+import { HubMoneyPanel } from './HubMoney';
 import { DEAL_UI } from '@/lib/hub/copy';
 import './hub-tokens.css';
 
@@ -32,7 +33,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 export function HubContainerBody({ screen, timezone }: { screen: HubContainerScreen; timezone?: string }) {
   const tz = timezone ?? browserZone();
   const { openNotNow, openWrong } = useHubActions();
-  const { container: c, incident, deal } = screen;
+  const { container: c, incident, deal, money } = screen;
   const byRef = new Map<string, HubItem>(screen.items.map((i) => [i.ref, i]));
   const sections = screen.sections
     .map((s) => ({ ...s, rows: s.item_refs.map((r) => byRef.get(r)).filter((i): i is HubItem => !!i) }))
@@ -117,7 +118,9 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
 
       {deal && <HubDealPanel deal={deal} />}
 
-      {sections.length === 0 && (c.kind === 'incident' || !!deal) ? null : sections.length === 0 ? (
+      {money && <HubMoneyPanel money={money} />}
+
+      {sections.length === 0 && (c.kind === 'incident' || !!deal || !!money) ? null : sections.length === 0 ? (
         <p>
           {NOTHING_LEFT}{' '}
           <Link className="hub-ext" href="/hub">

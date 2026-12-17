@@ -393,3 +393,46 @@ export function moneyRange(low: number | null, high: number | null): string | nu
   if (low === null || high === null || low === high) return money((low ?? high)!);
   return `${money(low)} to ${money(high)}`;
 }
+
+/** Step 5 (9.3): the Money owed words. Plain, the amount and nothing else about price; no dashes. */
+export const MONEY_UI = {
+  amountNotRead: 'amount not read',
+  dateNotRead: 'date not read',
+  since: (day: string) => `since ${day}`,
+  days: (n: number) => (n === 1 ? '1 day' : `${n} days`),
+  invoice: (doc: string | null) => (doc ? `Invoice ${doc}` : 'An invoice'),
+  stripe: { failed: 'Hosting payment failed', overdue: 'Hosting payment overdue', canceled: 'Hosting payment canceled' } as Record<string, string>,
+  paymentStop: 'Hosting payment stopped',
+  stopped30: 'Payment stopped 30 days ago',
+  total: 'Owed in all',
+  count: (n: number) => (n === 1 ? '1 thing owed' : `${n} things owed`),
+  cardLine: (n: number, total: string | null) => (total ? `${n === 1 ? '1 thing owed' : `${n} things owed`}, ${total} in all` : n === 1 ? '1 thing owed' : `${n} things owed`),
+  who: 'Who',
+  howMuch: 'How much',
+  howLong: 'How long',
+  reminder: 'Reminder',
+  openDraft: 'Open the drafted reminder',
+  draftOnly: 'A draft in your inbox. Nothing was sent.',
+  noDraftYet: 'The reminder is drafted the next morning.',
+  draftOldAmount: 'The drafted reminder names an older amount. A new one is drafted the next morning.',
+  noDraftNeeded: 'The day 3 and day 14 reminders were drafted for you.',
+  day30: 'Day 30',
+  takeOffline: 'Take the site offline',
+  takeOfflineConfirm: (who: string) => `Take ${who}’s site offline? This answers the day 30 question, and Bast takes the site down after your tap.`,
+  takeOfflineYes: 'Yes, take it offline',
+  takeOfflineNo: 'Not yet',
+  takeOfflineToast: 'Answered. Bast takes the site offline next.',
+  takeOfflineNoQuestion: 'The day 30 question is not open, so there is nothing to tap.',
+  openTask: 'Open the task',
+  couldNotRead: (what: string) => `${what} could not be read just now.`,
+  sourceInvoices: 'QuickBooks invoices',
+  sourceStripe: 'Stripe alerts',
+  sourceStops: 'Stopped hosting payments',
+  sourceDrafts: 'Drafted reminders',
+  nothing: 'Nothing is owed to us right now.',
+};
+
+/** "Nov 13" for a civil date (YYYY-MM-DD), read as that day wherever the screen is. */
+export function ymdLabel(ymd: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${ymd}T00:00:00.000Z`));
+}

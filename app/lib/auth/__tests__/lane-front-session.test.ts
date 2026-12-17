@@ -162,6 +162,8 @@ describe('lane front-session', () => {
       'GET /api/incidents/:id',
       // Deals (task baedf855; spec 3.3): the feed read only
       'GET /api/hub/deals',
+      // Money owed (task 2c5e8ea8; spec 9.3): the feed read only
+      'GET /api/hub/money',
       // API docs, read only (task 5f3f6eab): the front session checks a route before a call it has not made
       'GET /api/docs',
       // Email asks (task 9f587bd6): find the ask behind a thread link, close it on Mike's word that it needs no reply

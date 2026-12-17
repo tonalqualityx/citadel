@@ -47,7 +47,12 @@ function unit(position: number, key: string, members: string[], o: Partial<Ranke
   } as RankedUnit;
 }
 
+/** Whether Mike's hub settings row was there before this file: a hub load at the test date makes one, and its new_from would
+ * leak into the next file's New spot, so the row this file made is removed. */
+let hadSettings = true;
+
 async function cleanup() {
+  if (!hadSettings) await prisma.hubSettings.deleteMany({ where: { user_id: MIKE_USER_ID } });
   const mine = await prisma.accord.findMany({ where: { OR: [{ id: { in: accords } }, { source_thread_key: { in: [THREAD, PUB_THREAD] } }, { source_unit_key: { contains: tag } }, ...(clientId ? [{ client_id: clientId }] : [])] }, select: { id: true } });
   const ids = mine.map((a) => a.id);
   await prisma.hubItemState.deleteMany({ where: { user_id: MIKE_USER_ID, key: { in: [...ids.map((i) => `c:deal:${i}`), `c:deal:unit:item:task:${leadTask}`] } } });
@@ -69,6 +74,7 @@ describe.skipIf(!SCRATCH)('deals (real database)', () => {
   ];
 
   beforeAll(async () => {
+    hadSettings = (await prisma.hubSettings.count({ where: { user_id: MIKE_USER_ID } })) > 0;
     await prisma.priorityRun.deleteMany({ where: { owner_user_id: MIKE_USER_ID, date: new Date(`${RUN_DATE}T00:00:00.000Z`) } });
     clientId = (await prisma.client.create({ data: { name: `Deal ${tag} Bakery`, type: 'direct', status: 'active' } })).id;
     leadTask = (await prisma.task.create({ data: { title: 'Reply to the bakery about a rebuild', client_id: clientId, assignee_id: MIKE_USER_ID, status: 'not_started' } })).id;

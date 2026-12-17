@@ -5,10 +5,10 @@
  */
 import { ADMIN_TAGS } from '@/lib/priority/admin-day';
 import type { PriorityGroup, RankedUnit } from '@/lib/priority/types';
-import { ADMIN_TITLE, COUNTED_LABEL, EMAILS_TITLE, STATUS, shortDate } from './copy';
+import { ADMIN_TITLE, COUNTED_LABEL, EMAILS_TITLE, MONEY_TITLE, STATUS, shortDate } from './copy';
 import { earliestDate } from './dates';
 import { isDealMailbox, isPublicationUnit, resolveDealForUnit, threadAccount, type HubDealRef } from './deal-match';
-import { CRISIS_TAG, DEAL_RUNGS, KNOWN_FIX_RE, QUIET_DAYS, TODAY_CAP } from './rules';
+import { CRISIS_TAG, DEAL_RUNGS, KNOWN_FIX_RE, MONEY_TAG, MONEY_TAG_PREFIX, QUIET_DAYS, TODAY_CAP } from './rules';
 import type { HubContainer, HubCountedCell, HubDate, HubKind, HubMark, HubStatus } from './types';
 
 /** One item as read live when the hub loads (5.1). Every member of every unit gets one; the loader decides `open`. */
@@ -87,6 +87,8 @@ export interface ContainerInput {
   new_refs: string[];
   /** Open deals the run's units point at (step 4). A unit that resolves to one shows as `c:deal:<accord id>`. */
   deals?: HubDealRef[];
+  /** Step 5: money owed read live (9.3.1). The Money owed card shows when anything is owed, or a source could not be read. */
+  money?: { count: number; failed: number };
   now: Date;
   timezone: string;
 }
@@ -136,7 +138,7 @@ function incidentForSite(input: Pick<ContainerInput, 'incidents'>, siteId: strin
 }
 
 /** Which container one unit belongs to (4.2, first match wins). */
-export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites' | 'incidents' | 'deals'>): { key: string; kind: HubKind } {
+export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites' | 'incidents' | 'deals' | 'money'>): { key: string; kind: HubKind } {
   const line = unit.line;
   const items = visible.map((r) => input.items[r]).filter((i): i is HubLiveItem => !!i);
   // Step 3: a task that hangs inside an open incident is in that incident's card.
@@ -162,6 +164,11 @@ export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick
   const salesUnit = DEAL_RUNGS.includes(unit.rung) && !isPublicationUnit(line.members);
   if (salesUnit || items.some((i) => i.type === 'task' && i.accord_id)) return { key: `c:deal:unit:${line.unit_key}`, kind: 'deal' };
 
+  // Step 5: money owed to us (a billing alert, the payment-stop clock's tasks) is the Money owed card (4.2), but only on a day
+  // the card shows: with nothing owed, the unit keeps its ordinary card so the task is still seen (9.3.3).
+  const moneyShown = !!input.money && (input.money.count > 0 || input.money.failed > 0);
+  if (moneyShown && items.some((i) => i.type === 'task' && isMoneyTask(i.tags))) return { key: 'c:money', kind: 'money' };
+
   const move = line.move ? input.items[line.move.ref] : undefined;
   const moveIsAdmin =
     !!move &&
@@ -170,8 +177,15 @@ export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick
       move.triage);
   const adminSender = line.kind === 'person' && !line.client_id && items.some((i) => i.type === 'email' && i.email_intent === 'admin');
   if (moveIsAdmin || adminSender) return { key: 'c:admin', kind: 'admin' };
+  // The money owed rung (a failed autopay) after Admin: an autopay of a bill Mike owes stays on the Admin card (9.3.1).
+  if (moneyShown && unit.rung === 'money_owed') return { key: 'c:money', kind: 'money' };
 
   return plainKeyFor(line, line.move?.ref ?? line.members[0] ?? line.unit_key);
+}
+
+/** A task tagged as money owed to us: a billing alert, or one of the payment-stop clock's tasks (4.2). */
+export function isMoneyTask(tags: string[]): boolean {
+  return tags.some((t) => t === MONEY_TAG || t.startsWith(MONEY_TAG_PREFIX));
 }
 
 /** The card a unit's item goes to when it is not deal, incident or admin work: its project, client, sender, or itself. */
@@ -228,7 +242,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
         const line = unit.line;
         const projectId = p.kind === 'project' ? line.project_id : null;
         const dealRef = p.kind === 'deal' && !p.key.startsWith('c:deal:unit:') ? input.deals?.find((x) => `c:deal:${x.id}` === p.key) : undefined;
-        const clientId = p.kind === 'project' ? input.projects[projectId!]?.client_id ?? line.client_id : dealRef?.client_id ?? line.client_id;
+        const clientId = p.kind === 'money' ? null : p.kind === 'project' ? input.projects[projectId!]?.client_id ?? line.client_id : dealRef?.client_id ?? line.client_id;
         d = { key: p.key, kind: p.kind, title: '', client_id: clientId, project_id: projectId, units: [], refs: [], extra: [] };
         drafts.set(p.key, d);
       }
@@ -268,13 +282,17 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     }
   }
 
+  // Step 5: the Money owed card is there whenever something is owed, whether or not the run holds a money unit (9.3.3).
+  const moneyShown = !!input.money && (input.money.count > 0 || input.money.failed > 0);
+  if (moneyShown && !drafts.has('c:money')) drafts.set('c:money', { key: 'c:money', kind: 'money', title: '', client_id: null, project_id: null, units: [], refs: [], extra: [] });
+
   const out: HubContainer[] = [];
   for (const d of drafts.values()) {
     if (cardHidden(d.key)) continue;
     const extra = d.extra.filter((r) => !d.refs.includes(r)).sort((a, b) => (input.items[a]?.created_at ?? '').localeCompare(input.items[b]?.created_at ?? ''));
     const refs = [...d.refs, ...extra];
     const recordedIncident = incidentOfKey(d.key);
-    if (refs.length === 0 && !recordedIncident) continue;
+    if (refs.length === 0 && !recordedIncident && !(d.key === 'c:money' && moneyShown)) continue;
     const best = d.units[0];
     const project = d.project_id ? input.projects[d.project_id] : undefined;
     const client = d.client_id ? input.clients[d.client_id] ?? null : null;
@@ -284,6 +302,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       recordedIncident ? recordedIncident.title
       : d.kind === 'incident' ? `${input.incident_sites[site!]} is down`
       : d.kind === 'admin' ? ADMIN_TITLE
+      : d.kind === 'money' ? MONEY_TITLE
       : d.kind === 'project' ? project?.name ?? best?.line.title ?? 'A project'
       : d.kind === 'client' ? client?.name ?? best?.line.title ?? 'A client'
       : d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? input.deals?.find((x) => `c:deal:${x.id}` === d.key)?.name ?? best?.line.title ?? 'A deal'
@@ -304,7 +323,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       mark: markOf(d.kind, client, internal, title),
       order,
       group: inNow ? 'now' : inToday ? 'today' : order !== null ? 'counted' : null,
-      status: statusOf(d.kind, best),
+      status: d.kind === 'money' ? STATUS.go : statusOf(d.kind, best),
       move: moveUnit?.line.move ? { text: moveUnit.line.move.text, minutes: moveUnit.line.move.minutes ?? null, ref: moveUnit.line.move.ref } : null,
       inside: {
         tasks: live.filter((i) => i.type === 'task').length,
@@ -317,7 +336,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       person_waiting: best?.line.waits_on.name ?? null,
       new_count: refs.filter((r) => newRefs.has(r)).length,
       item_refs: refs,
-      citadel_url: d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? `/deals/${d.key.slice('c:deal:'.length)}` : d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly && !recordedIncident ? `/tasks/${taskOnly}` : null,
+      citadel_url: d.kind === 'money' ? null : d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? `/deals/${d.key.slice('c:deal:'.length)}` : d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly && !recordedIncident ? `/tasks/${taskOnly}` : null,
       unit_keys: d.units.map((u) => u.line.unit_key),
     });
   }
@@ -373,7 +392,10 @@ export function countCells(containers: HubContainer[]): HubCountedCell[] {
   const icon: Record<HubCountedCell['key'], HubKind> = { deal: 'deal', clientproject: 'project', client: 'client', own: 'project', emails: 'emails', money: 'money', admin: 'admin' };
   return order.map((key) => {
     const of = containers.filter((c) => listKeyOf(c) === key);
-    const count = key === 'emails' || key === 'admin' ? of.reduce((n, c) => n + c.item_refs.length, 0) : of.length;
+    const count =
+      key === 'emails' || key === 'admin' ? of.reduce((n, c) => n + c.item_refs.length, 0)
+      : key === 'money' ? of.reduce((n, c) => n + (c.money?.count || c.item_refs.length), 0)
+      : of.length;
     return { key, icon: icon[key], internal: key === 'own', label: COUNTED_LABEL[key], count };
   });
 }

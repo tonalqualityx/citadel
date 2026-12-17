@@ -56,6 +56,65 @@ export interface HubContainer {
   unit_keys: string[];
   /** Step 4: a deal record's facts on its card (9.2). Only on `c:deal:<accord id>` cards. */
   deal?: HubDealCard;
+  /** Step 5: what is owed, on the `c:money` card (9.3.3). */
+  money?: HubMoneyCard;
+}
+
+/** The Money owed card's facts (step 5, 9.3.3): how many items and how much in all. */
+export interface HubMoneyCard {
+  count: number;
+  total_label: string | null; // "$4,200"; null when no amount could be read
+  day30: number; // items at day 30 with the take-offline tap
+  failed: string[]; // sources that could not be read: "QuickBooks invoices", ...
+}
+
+/** The day 30 tap on a hosted site (9.3.3): it answers the payment-stop clock's open question, nothing else. */
+export interface HubMoneyDay30 {
+  task_id: string;
+  site_id: string;
+  question_id: string | null; // null: the clock's question is not open, so there is nothing to tap
+  option_id: string | null;
+  answer_route: string | null;
+}
+
+/** One thing owed to Indelible (step 5, 9.3.1): who, how much, how long, its drafted reminder, and at day 30 the tap. */
+export interface HubMoneyItem {
+  key: string; // qbo:<qbo invoice id> | stripe:<kind>:<stripe id> | stop:<task id>
+  source: 'quickbooks' | 'stripe' | 'payment_stop';
+  client: { id: string; name: string } | null;
+  mark: HubMark;
+  what: string; // "Invoice 1043"
+  amount: number | null;
+  amount_label: string; // "$1,200" or "amount not read"
+  since: string | null; // the payment's own date, YYYY-MM-DD
+  since_label: string; // "since Nov 13" or "date not read"
+  days: number | null;
+  draft_url: string | null; // the reminder drafted for this amount
+  draft_for_other_amount: boolean; // a draft exists, for an amount that has since changed
+  task_id: string | null; // the task behind it (a Stripe alert or the day 30 task)
+  site_id: string | null; // a Stripe alert's site, for the day 30 join
+  day30: HubMoneyDay30 | null;
+}
+
+/** The Money owed screen (9.3.3). */
+export interface HubMoney {
+  items: HubMoneyItem[];
+  total_label: string | null;
+  failed: string[];
+}
+
+/** GET /api/hub/money: every item, for the machine's reminder pass (9.3.2). No email address. */
+export interface HubMoneyFeedRow {
+  key: string;
+  source: HubMoneyItem['source'];
+  client: { id: string; name: string } | null;
+  what: string;
+  amount: number | null;
+  since: string | null;
+  days: number | null;
+  draft: { draft_id: string; draft_url: string; for_amount: number; drafted_at: string } | null;
+  needs_draft: boolean; // no draft for the current amount, an amount was read, and no payment-stop reminder in the last 14 days
+  recent_payment_stop_reminder: boolean;
 }
 
 /** The deal facts a card on the main screen carries (step 4, 9.2): client, type, ask, price range then price, stage, days, next. */
@@ -244,6 +303,7 @@ export interface HubContainerScreen {
   sections: HubSection[];
   incident?: HubIncident;
   deal?: HubDeal;
+  money?: HubMoney;
   read_at: string;
   timezone: string;
 }

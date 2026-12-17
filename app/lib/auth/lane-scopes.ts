@@ -316,6 +316,10 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/hub/deals'),
     r('POST', '/api/hub/deals/:id/followups'),
     r('PUT', '/api/hub/deals/followups/:waitId/draft'),
+    // Money owed (dashboard version C step 5, task 2c5e8ea8; spec 9.3.2): the reminder pass reads what is owed and records the
+    // reminder it drafted in Mike's inbox. The day 30 tap is Mike's own session, through the question route: no lane carries it.
+    r('GET', '/api/hub/money'),
+    r('PUT', '/api/hub/money/drafts/:item_key'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -723,6 +727,8 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/incidents/:id'),
     // Deals (task baedf855; spec 9.2): the feed, read only
     r('GET', '/api/hub/deals'),
+    // Money owed (task 2c5e8ea8; spec 9.3): the feed, read only
+    r('GET', '/api/hub/money'),
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),

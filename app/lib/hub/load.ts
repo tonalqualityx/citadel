@@ -15,7 +15,7 @@ import { itemSummary } from './summary';
 import { isInternalProject } from '@/lib/tasks/plan-schema';
 import { noOpenBlockerWhere } from '@/lib/tasks/ready';
 import { getZonedDateString } from '@/lib/utils/time';
-import { COULD_NOT_READ, LIST_TITLE, NOT_WAITING_ON_YOU, SECTION, STATUS, STATUS_CLOSED, returnDayLabel, shortDate } from './copy';
+import { COULD_NOT_READ, LIST_TITLE, MONEY_TITLE, NOT_WAITING_ON_YOU, SECTION, STATUS, STATUS_CLOSED, returnDayLabel, shortDate } from './copy';
 import {
   buildContainers,
   countCells,
@@ -32,6 +32,7 @@ import { projectRealDate, taskRealDate } from './dates';
 import { getIncident, linkOutageTasks, openIncidentsForHub } from './incidents';
 import { attachDealCards, dealFeed, dealStep, loadDeal, OPEN_DEAL_WHERE, readDealRefs, stageLabel } from './deals';
 import { loadFresh, type FreshRow } from './fresh';
+import { loadMoneyItems, moneyCard, moneyScreen, type MoneyRead } from './money';
 import { FRESH_CAP, HUB_ADMIN_HEADS, NEW_FROM_DAYS, QUIET_DAYS } from './rules';
 import { returnDay } from './time';
 import type {
@@ -225,6 +226,7 @@ interface HubRead {
   extras: LiveExtras;
   projects: Record<string, HubProjectFacts & { status: string; last_movement: Date | null }>;
   states: Record<string, HubStateFacts>;
+  money: MoneyRead;
 }
 
 export async function readHub(db: PrismaClient, ownerId: string, now: Date, more: { refs?: string[]; projectIds?: string[]; showKeys?: string[] } = {}): Promise<HubRead> {
@@ -241,7 +243,7 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
   const dto = runRow ? toRunDto(runRow) : null;
   const units = dto?.units ?? [];
   const arrivals = (board?.items ?? []).map((i) => i.ref_key);
-  const fresh = await loadFresh(db, ownerId, settings.new_from, states);
+  const [fresh, money] = await Promise.all([loadFresh(db, ownerId, settings.new_from, states), loadMoneyItems(db, now, timezone)]);
 
   const noteTitles = new Map<string, string>();
   for (const u of units) if (u.line.move && u.line.move.ref.startsWith('note:')) noteTitles.set(u.line.move.ref, u.line.move.text);
@@ -281,11 +283,14 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     arrivals,
     new_refs: fresh.map((f) => f.ref),
     deals,
+    money: { count: money.items.length, failed: money.failed.length },
     now,
     timezone,
   };
   const containers = buildContainers(input);
   await attachDealCards(db, containers, now);
+  const moneyContainer = containers.find((c) => c.key === 'c:money');
+  if (moneyContainer) moneyContainer.money = moneyCard(money);
   for (const f of fresh) f.container_key = containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(f.ref))?.key ?? null;
   return {
     now,
@@ -297,6 +302,7 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     extras,
     projects,
     states,
+    money,
   };
 }
 
@@ -338,7 +344,7 @@ export async function loadHub(db: PrismaClient, ownerId: string, now: Date): Pro
   }
   const h = await readHub(db, ownerId, now);
   const counts = await readCounts(db, now, h.timezone);
-  const visible = h.containers.filter((c) => c.order !== null || c.kind === 'emails' || c.group === 'now');
+  const visible = h.containers.filter((c) => c.order !== null || c.kind === 'emails' || c.kind === 'money' || c.group === 'now');
   const putOff = Object.values(h.states).filter((s) => !s.wrong_at && s.return_at && new Date(s.return_at).getTime() > now.getTime()).length;
   return {
     run: h.run ? { id: h.run.id, date: h.run.date, built_at: h.run.built_at, ruleset: h.run.ruleset } : null,
@@ -477,6 +483,7 @@ export async function loadContainer(db: PrismaClient, ownerId: string, key: stri
 
   if (incidentKeyId) return loadIncidentScreen(db, h, key, incidentKeyId, container, now);
   if (dealId) return loadDealScreen(db, h, key, dealId, dealTasks, container, now);
+  if (key === 'c:money') return loadMoneyScreen(h, container, now);
   if (!container) throw new ApiError('Not found', 404, 'not_found');
   const names = { clients: h.input.clients, projects: h.projects };
   const items = container.item_refs.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i);
@@ -601,6 +608,33 @@ async function loadDealScreen(db: PrismaClient, h: HubRead, key: string, dealId:
     items,
     sections: sectionsByType(refs, h.input.items),
     deal,
+    read_at: now.toISOString(),
+    timezone: h.timezone,
+  };
+}
+
+/**
+ * The Money owed screen (9.3.3): every item with who, how much, how long, its drafted reminder and, at day 30, the take-offline
+ * tap; then the run's money tasks that are not already a row. With nothing owed it says so rather than 404.
+ */
+function loadMoneyScreen(h: HubRead, found: HubContainer | null, now: Date): HubContainerScreen {
+  const money = moneyScreen(h.money);
+  const base: HubContainer = found ?? {
+    key: 'c:money', kind: 'money', title: MONEY_TITLE, client: null, internal: false,
+    mark: { logo_url: null, logo_dark_url: null, monogram: null, icon: 'money' },
+    order: null, group: null, status: STATUS.go, move: null, inside: { tasks: 0, questions: 0, emails: 0 }, done: null, quiet_since: null, date: null,
+    person_waiting: null, new_count: 0, item_refs: [], citadel_url: null, unit_keys: [], money: moneyCard(h.money),
+  };
+  const rowTasks = new Set(money.items.flatMap((i) => [i.task_id, i.day30?.task_id]).filter((v): v is string => !!v).map((id) => `task:${id}`));
+  const vis = (r: string) => !!h.input.items[r]?.open && !isHidden(h.states[r], now) && !rowTasks.has(r);
+  const refs = base.item_refs.filter(vis);
+  const names = { clients: h.input.clients, projects: h.projects };
+  const items = refs.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i);
+  return {
+    container: { ...base, item_refs: refs, inside: { tasks: items.filter((i) => i.type === 'task').length, questions: items.filter((i) => i.type === 'question').length, emails: items.filter((i) => i.type === 'email').length } },
+    items,
+    sections: sectionsByType(refs, h.input.items),
+    money,
     read_at: now.toISOString(),
     timezone: h.timezone,
   };

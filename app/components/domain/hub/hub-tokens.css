@@ -285,3 +285,9 @@
   [data-hub] .hub-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-hub] .hub-price-opts { grid-template-columns: 1fr; }
 }
+
+/* Step 5 (9.3.3): Money owed. Square, no edge stripe; the amount reads first. */
+[data-hub] .hub-money-card-facts { display: flex; flex-direction: column; gap: 2px; }
+[data-hub] .hub-money-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+[data-hub] .hub-money-amount { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-hub] .hub-money-confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); }

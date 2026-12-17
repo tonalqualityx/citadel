@@ -69,3 +69,31 @@ export const DEAL_FOLLOWUP_BUSINESS_DAYS = 5;
  * fire at once would only put an old thread in front of Mike.
  */
 export const DEAL_FOLLOWUP_MAX_AGE_BUSINESS_DAYS = 10;
+
+/** Step 5 (9.3.1): a QuickBooks invoice is money owed on the hub once it is more than this many days past due. No upper cut. */
+export const MONEY_INVOICE_LATE_DAYS = 30;
+/** Invoice states that still owe money (the QuickBooks sync writes open, paid, overdue, void). */
+export const MONEY_OPEN_INVOICE_STATUSES: readonly string[] = ['open', 'overdue'];
+/** A task tagged with one of these is money work: its unit belongs on the Money owed card (4.2). */
+export const MONEY_TAG = 'billing-alert';
+/**
+ * The Stripe pilot's alert tasks (task 90f0727a; its spec 5.2): `billing-alert`, `stripe-alert:<stripe id>` (the dedupe key)
+ * and `stripe-kind:<failed|overdue|canceled>`, titled "<Client>: hosting payment failed on <date> ($<amount>)", "... overdue
+ * since <date> ...", "... canceled on <date> ...". A tag holds at most 50 characters, so the kind is its own tag.
+ */
+export const STRIPE_ALERT_PREFIX = 'stripe-alert:';
+export const STRIPE_KIND_PREFIX = 'stripe-kind:';
+export const STRIPE_KINDS: readonly string[] = ['failed', 'overdue', 'canceled'];
+export const MONEY_TAG_PREFIX = 'payment-stop:';
+/**
+ * The payment-stop clock's day 30 task for Mike (task 498a703c) is tagged `payment-stop:day30`, its reminder tasks
+ * `payment-stop:reminder`, and the site is the task's own site. A tag holds at most 50 characters, so the spec's
+ * `payment-stop:day30:<site id>` cannot be stored; a longer form with a short suffix is read the same way.
+ */
+export const PAYMENT_STOP_DAY30_TAG = 'payment-stop:day30';
+/** The reminder pass skips a client with a payment-stop reminder task this recent. */
+export const PAYMENT_STOP_REMINDER_TAG = 'payment-stop:reminder';
+export const MONEY_REMINDER_QUIET_DAYS = 14;
+/** The option id on the day 30 question that takes the site offline. A label naming offline or down is read the same way. */
+export const TAKE_OFFLINE_OPTION_ID = 'take_offline';
+export const TAKE_OFFLINE_LABEL_RE = /\boffline\b|\btake (?:it|the site) down\b/i;

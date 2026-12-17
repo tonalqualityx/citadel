@@ -266,4 +266,44 @@ export const hubEndpoints: ApiEndpoint[] = [
       },
     ],
   },
+  {
+    path: '/api/hub/money',
+    group: 'hub',
+    methods: [
+      {
+        method: 'GET',
+        summary: "Money owed to Indelible today, for the machine's reminder pass (dashboard version C step 5): the Stripe pilot's open alert tasks (billing-alert, stripe-alert:<id>, stripe-kind:<kind>; amount and payment date read from the title), QuickBooks invoices more than 30 days past due, and the payment-stop clock's day 30 tasks. Who, what, how much, since when, the drafted reminder, and needs_draft. Names and amounts only, never an email address. Owner session, front session, bast lane.",
+        auth: 'required',
+        responseExample: {
+          items: [{
+            key: 'stripe:<kind>:<id>|qbo:<id>|stop:<task id>', source: 'stripe|quickbooks|payment_stop', client: { id: 'uuid', name: 'string' }, what: 'string', amount: 'number|null',
+            since: 'YYYY-MM-DD|null', days: 'number|null', draft: { draft_id: 'string', draft_url: 'string', for_amount: 'number', drafted_at: 'ISO-8601' },
+            needs_draft: 'boolean', recent_payment_stop_reminder: 'boolean',
+          }],
+          failed: ['string'],
+          read_at: 'ISO-8601',
+        },
+        responseNotes: '503 money_read_failed when a source could not be read; anyone but the three callers 404 not_found.',
+      },
+    ],
+  },
+  {
+    path: '/api/hub/money/drafts/:item_key',
+    group: 'hub',
+    methods: [
+      {
+        method: 'PUT',
+        summary: "Record the reminder drafted in Mike's inbox for one money item's current amount. Never a send. The bast lane only.",
+        auth: 'required',
+        bodySchema: [
+          { name: 'client_id', type: 'uuid', required: false, description: 'the client, when the item has none' },
+          { name: 'draft_id', type: 'string', required: true, description: 'the Gmail draft id' },
+          { name: 'draft_url', type: 'string', required: true, description: 'a https://mail.google.com/ link to the draft' },
+          { name: 'for_amount', type: 'number', required: true, description: 'the amount the draft names; must equal what is owed now' },
+        ],
+        responseExample: { draft: { item_key: 'string', draft_id: 'string', draft_url: 'string', for_amount: 'number', drafted_at: 'ISO-8601' } },
+        responseNotes: '404 not_found for a key not owed today; 409 amount_changed; 409 clock_drafts for a payment-stop item; 503 money_read_failed.',
+      },
+    ],
+  },
 ];

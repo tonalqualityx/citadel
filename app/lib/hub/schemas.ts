@@ -146,3 +146,16 @@ export const followupDraftSchema = z
   .strict();
 
 export const dealIdSchema = UUID;
+
+/** Step 5 (9.3.2): a money item key, `qbo:<invoice id>`, `stripe:<kind>:<id>` or `stop:<task id>`. */
+export const moneyItemKeySchema = z.string().max(120).regex(/^(?:qbo:[A-Za-z0-9._-]{1,64}|stripe:(?:failed|overdue|canceled):[A-Za-z0-9_]{1,100}|stop:[0-9a-f-]{36})$/);
+
+/** PUT /api/hub/money/drafts/:item_key: the reminder drafted in Mike's inbox for the item's current amount. */
+export const moneyDraftSchema = z
+  .object({
+    client_id: UUID.nullable().optional(),
+    draft_id: plain(64),
+    draft_url: z.string().url().max(1000).refine((u) => u.startsWith('https://mail.google.com/'), { message: 'draft_url must be a Gmail link' }),
+    for_amount: z.number().positive().max(10_000_000),
+  })
+  .strict();

@@ -7041,3 +7041,19 @@ model DealPriceOption {
   @@unique([accord_id, kind])
   @@map("deal_price_options")
 }
+
+// Step 5 (task 2c5e8ea8; spec 3.4): the reminder drafted in Mike's inbox for one money item. The items themselves are read live
+// (lib/hub/money.ts); a different amount later means a new draft. Nothing is ever sent to a client.
+model HubMoneyDraft {
+  id         String   @id @default(uuid()) @db.Uuid
+  item_key   String   @unique @db.VarChar(120) // qbo:<qbo_invoice_id> or stripe:<kind>:<stripe id>
+  client_id  String?  @db.Uuid
+  draft_id   String   @db.VarChar(64)
+  draft_url  String   @db.VarChar(1000)
+  drafted_at DateTime
+  for_amount Decimal  @db.Decimal(12, 2)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("hub_money_drafts")
+}
