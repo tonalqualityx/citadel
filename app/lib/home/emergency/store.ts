@@ -61,6 +61,8 @@ import { emailDomain, isOwnAddress } from '../rules';
 import { loadNotEmergencyRules } from './read';
 import { claimLines, loadEmergencySlack, loadWatchItems, previewLines, trackWatch, type WireLine } from './slack-store';
 import { claimScans, loadOutsideScan, previewScans, type WireScan } from './scan-store';
+import { addEvents, closeIncident, ensureIncident, linkOutageTasks, updateSummary } from '@/lib/hub/incidents';
+import { INCIDENT_LINE } from '@/lib/hub/copy';
 
 export { RULE_ACTION };
 const DAY_MS = 86_400_000;
@@ -497,6 +499,8 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
   const wantsSlack = (body.caps ?? []).includes('slack');
   const wantsScan = (body.caps ?? []).includes('scan');
   const wantsClear = (body.caps ?? []).includes('clear');
+  // Incidents whose site answered in this report (spec 9.1.2): closed after the transaction once no signal for them is open.
+  const answered = new Map<string, string>();
   const result = await db.$transaction(
     async (tx) => {
       // ---- Kuma ----
@@ -513,25 +517,34 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
           listed.add(site.id);
           const open = await tx.homeSiteIncident.findFirst({ where: { user_id: ownerId, site_id: site.id, source: 'kuma', closed_at: null } });
           if (open) {
+            // Dashboard step 3 (spec 9.1.1): a row from before incidents existed joins one now; the incident's check time moves in place.
+            const incidentId = open.incident_id ?? (await ensureIncident(tx, { siteId: site.id, clientId: site.client_id, domain: site.host, source: 'watchdog', at: open.started_at })).id;
             await tx.homeSiteIncident.update({
               where: { id: open.id },
-              data: { monitor: k.monitor || open.monitor, watchdog_escalated: open.watchdog_escalated || k.escalated === true, last_checked_at: now },
+              data: { monitor: k.monitor || open.monitor, watchdog_escalated: open.watchdog_escalated || k.escalated === true, last_checked_at: now, incident_id: incidentId },
             });
+            await updateSummary(tx, incidentId, { checked_at: now, up: false });
             counts.updated += 1;
           } else {
-            await tx.homeSiteIncident.create({
+            const started = clampPast(k.started, now);
+            const inc = await ensureIncident(tx, { siteId: site.id, clientId: site.client_id, domain: site.host, source: 'watchdog', at: started });
+            const row = await tx.homeSiteIncident.create({
               data: {
+                incident_id: inc.id,
                 user_id: ownerId,
                 site_id: site.id,
                 domain: site.host,
                 client_id: site.client_id,
                 source: 'kuma',
                 monitor: k.monitor || null,
-                started_at: clampPast(k.started, now),
+                started_at: started,
                 last_checked_at: now,
                 watchdog_escalated: k.escalated === true,
               },
+              select: { id: true },
             });
+            if (!inc.created) await addEvents(tx, inc.id, [{ kind: 'check', at: started, text: INCIDENT_LINE.alsoWatchdog, by: 'watchdog', ref: `signal:${row.id}` }]);
+            await updateSummary(tx, inc.id, { checked_at: now, up: false });
             counts.opened += 1;
           }
         }
@@ -540,6 +553,7 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
         for (const i of openKuma) {
           if (!toClose.has(i.site_id)) continue;
           await tx.homeSiteIncident.update({ where: { id: i.id }, data: { closed_at: now, close_reason: 'watchdog_closed' } });
+          if (i.incident_id) answered.set(i.incident_id, i.domain);
           counts.closed += 1;
           if (siteIncidentShown({ ...i, closed_at: null }, now)) {
             await writeLine(tx, ownerId, SITE_ACTION_CLEARED, siteItemKey(i.site_id), siteClearedLine(i.domain, downMinutes(i, now)), i.domain);
@@ -567,6 +581,7 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
             const verdict = closeOnCheck(open, c.up);
             if (verdict.close) {
               const wasShown = open.last_check_up === false;
+              if (open.incident_id) answered.set(open.incident_id, open.domain);
               await tx.homeSiteIncident.update({
                 where: { id: open.id },
                 data: { closed_at: now, close_reason: verdict.reason, last_checked_at: checkedAt, last_check_up: true, check_summary: summary, ask_ids: askIds },
@@ -582,11 +597,19 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
               );
             } else {
               const handled = closeOnMailHandled(open, cand ? cand.ask_ids.length : 0);
+              // Dashboard step 3 (spec 9.1.1, 9.1.2): the check is a line on the incident when the answer changed, and its one line moves in place.
+              const incidentId = open.incident_id ?? (await ensureIncident(tx, { siteId, clientId: site.client_id, domain: site.host, source: 'mail', at: open.started_at })).id;
+              const inc = await tx.incident.findUnique({ where: { id: incidentId }, select: { last_check_up: true } });
+              if (inc && inc.last_check_up !== c.up) {
+                await addEvents(tx, incidentId, [{ kind: 'check', at: checkedAt, text: c.up ? INCIDENT_LINE.checkUp : INCIDENT_LINE.checkDown, by: 'bast', ref: `check:${siteId}:${checkedAt.toISOString()}` }]);
+              }
+              await updateSummary(tx, incidentId, { summary, checked_at: checkedAt, up: c.up });
+              if (handled.close) await addEvents(tx, incidentId, [{ kind: 'note', at: now, text: INCIDENT_LINE.mailHandled, by: 'bast', ref: `mail-handled:${open.id}` }]);
               await tx.homeSiteIncident.update({
                 where: { id: open.id },
                 data: handled.close
-                  ? { closed_at: now, close_reason: handled.reason, last_checked_at: checkedAt, last_check_up: c.up, check_summary: summary }
-                  : { last_checked_at: checkedAt, last_check_up: c.up, check_summary: summary, ask_ids: askIds },
+                  ? { closed_at: now, close_reason: handled.reason, last_checked_at: checkedAt, last_check_up: c.up, check_summary: summary, incident_id: incidentId }
+                  : { last_checked_at: checkedAt, last_check_up: c.up, check_summary: summary, ask_ids: askIds, incident_id: incidentId },
               });
               counts[handled.close ? 'closed' : 'updated'] += 1;
             }
@@ -611,7 +634,8 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
             counts.closed += 1;
             await writeLine(tx, ownerId, SITE_ACTION_CLEARED, siteItemKey(siteId), siteAnswersAgainMailLine(site.host, checkedAt, timezone), site.host);
           } else {
-            await tx.homeSiteIncident.create({
+            const inc = await ensureIncident(tx, { siteId, clientId: site.client_id, domain: site.host, source: 'mail', at: checkedAt });
+            const row = await tx.homeSiteIncident.create({
               data: {
                 user_id: ownerId,
                 site_id: siteId,
@@ -623,8 +647,12 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
                 last_checked_at: checkedAt,
                 last_check_up: false,
                 check_summary: summary,
+                incident_id: inc.id,
               },
+              select: { id: true },
             });
+            if (!inc.created) await addEvents(tx, inc.id, [{ kind: 'check', at: checkedAt, text: INCIDENT_LINE.alsoMail, by: 'bast', ref: `signal:${row.id}` }]);
+            await updateSummary(tx, inc.id, { summary, checked_at: checkedAt, up: false });
             counts.opened += 1;
           }
         }
@@ -633,6 +661,8 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
     },
     { timeout: 30_000 }
   );
+
+  await settleIncidents(db, answered, now);
 
   // Slice 6b: track what is in Needs you now (always); hand out lines only with the switch on and the "slack" cap.
   const items = await loadWatchItems(db, ownerId, now, timezone);
@@ -656,3 +686,26 @@ export async function applyWatch(db: PrismaClient, ownerId: string, body: WatchB
   return { lines, scans, ...withOpen, counts: result.counts };
 }
 
+
+/**
+ * Dashboard version C, step 3 (spec 9.1.1, 9.1.2): an incident whose site answers again, with no site down signal for it still
+ * open, gets the line and is closed with its tasks; any open outage task for a site with an open incident is linked to it first.
+ * Logged on failure, never failing the watch report.
+ */
+async function settleIncidents(db: PrismaClient, answered: Map<string, string>, now: Date): Promise<void> {
+  try {
+    await linkOutageTasks(db, now);
+  } catch (error) {
+    console.error('[home-watch] could not link outage tasks', error);
+  }
+  for (const [incidentId, domain] of answered) {
+    try {
+      const still = await db.homeSiteIncident.count({ where: { incident_id: incidentId, closed_at: null } });
+      if (still > 0) continue;
+      await addEvents(db, incidentId, [{ kind: 'result', at: now, text: INCIDENT_LINE.answersAgain(domain), by: 'watchdog', ref: `answers:${now.toISOString()}` }]);
+      await closeIncident(db, incidentId, { reason: 'watchdog_closed', by: 'watchdog', now });
+    } catch (error) {
+      console.error('[home-watch] could not close an incident', incidentId, error);
+    }
+  }
+}

@@ -661,6 +661,7 @@ model DnsProvider {
 // ============================================
 
 model Client {
+  incidents          Incident[]         @relation("ClientIncidents")
   chat_conversations ChatConversation[]
   // Initiatives (back-relation)
   initiatives        Initiative[]
@@ -840,6 +841,7 @@ enum RetainerUsageMode {
 
 model Site {
   pages              SitePage[]
+  incidents          Incident[]         @relation("SiteIncidents")
   recurring_work     RecurringWork[]
   chat_conversations ChatConversation[]
   id                 String             @id @default(uuid()) @db.Uuid
@@ -1321,12 +1323,15 @@ model Task {
   site    Site?   @relation(fields: [site_id], references: [id])
 
   // Sales pipeline
-  charter_id String?  @db.Uuid
-  charter    Charter? @relation(fields: [charter_id], references: [id])
-  accord_id  String?  @db.Uuid
-  accord     Accord?  @relation(fields: [accord_id], references: [id])
-  meeting_id String?  @db.Uuid
-  meeting    Meeting? @relation(fields: [meeting_id], references: [id])
+  charter_id  String?   @db.Uuid
+  charter     Charter?  @relation(fields: [charter_id], references: [id])
+  accord_id   String?   @db.Uuid
+  accord      Accord?   @relation(fields: [accord_id], references: [id])
+  // Dashboard version C step 3 (task 8ba05a6f; spec 3.2): the outage this task hangs inside
+  incident_id String?   @db.Uuid
+  incident    Incident? @relation("TaskIncident", fields: [incident_id], references: [id], onDelete: SetNull)
+  meeting_id  String?   @db.Uuid
+  meeting     Meeting?  @relation(fields: [meeting_id], references: [id])
 
   // Maintenance task fields
   is_maintenance_task Boolean @default(false)
@@ -1542,6 +1547,7 @@ model Task {
   @@index([is_support])
   @@index([charter_id])
   @@index([accord_id])
+  @@index([incident_id])
   @@index([meeting_id])
   @@index([source])
   @@index([requested_by_contact_id])
@@ -5587,10 +5593,13 @@ model HomeSiteIncident {
   watchdog_escalated Boolean   @default(false)
   closed_at          DateTime?
   close_reason       String?   @db.VarChar(30) // answered | watchdog_closed | mail_handled
+  // Dashboard version C step 3 (spec 3.2): the outage this signal belongs to. No relation.
+  incident_id        String?   @db.Uuid
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
   @@index([user_id, site_id, closed_at])
+  @@index([incident_id])
   @@map("home_site_incident")
 }
 
@@ -6951,4 +6960,51 @@ model HubNewItem {
 
   @@unique([user_id, ref_key])
   @@map("hub_new_items")
+}
+
+// Step 3 (task 8ba05a6f; spec 3.2): one incident per outage, not per user, with its timeline.
+model Incident {
+  id              String          @id @default(uuid()) @db.Uuid
+  site_id         String          @db.Uuid
+  site            Site            @relation("SiteIncidents", fields: [site_id], references: [id], onDelete: Cascade)
+  client_id       String?         @db.Uuid
+  client          Client?         @relation("ClientIncidents", fields: [client_id], references: [id], onDelete: SetNull)
+  kind            String          @default("site_down") @db.VarChar(20) // only site_down is made today
+  title           String          @db.VarChar(300) // "<domain> is down" until a person renames it
+  state           String          @default("open") @db.VarChar(10) // open | closed
+  started_at      DateTime // first signal
+  last_checked_at DateTime?
+  last_check_up   Boolean?
+  summary         String?         @db.VarChar(500) // the current one line, updated in place
+  thread_keys     String[]        @default([]) // thread:<account>:<thread id>
+  closed_at       DateTime?
+  close_reason    String?         @db.VarChar(30) // fixed | false_alarm | mike | watchdog_closed
+  created_by      String          @db.VarChar(12) // watchdog | mail | bast | mike
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+  events          IncidentEvent[]
+  tasks           Task[]          @relation("TaskIncident")
+
+  @@index([site_id, state])
+  @@map("incidents")
+}
+
+// The incident's timeline (spec 3.2). Append only, except `text` on a summary event.
+model IncidentEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  incident_id String   @db.Uuid
+  incident    Incident @relation(fields: [incident_id], references: [id], onDelete: Cascade)
+  at          DateTime // when it happened (a message's date, a check's time)
+  kind        String   @db.VarChar(16) // opened | check | tried | result | email_in | email_out | draft_note | task | closed | note
+  text        String   @db.VarChar(500)
+  by          String   @db.VarChar(40) // watchdog | bast | mike | a client contact's name
+  ref         String   @db.VarChar(300) // idempotency key: the check id, the RFC message id, the draft id, the task id
+  thread_key  String?  @db.VarChar(300)
+  url         String?  @db.VarChar(1000)
+  task_id     String?  @db.Uuid
+  created_at  DateTime @default(now())
+
+  @@unique([incident_id, kind, ref])
+  @@index([incident_id, at])
+  @@map("incident_events")
 }

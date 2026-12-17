@@ -172,3 +172,11 @@
   :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] .hub-logo-dark { display: block; }
   :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] .hub-logo-light[data-has-dark="true"] { display: none; }
 }
+
+/* Step 3: an incident's timeline (spec 9.1.3). One column, a full hairline between lines, no coloured edge stripe. */
+[data-hub] .hub-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+[data-hub] .hub-timeline-row { display: grid; grid-template-columns: 9.5rem 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+[data-hub] .hub-timeline-row[data-draft="true"] { background: var(--hub-wait-bg, var(--bg-secondary)); padding-left: 8px; padding-right: 8px; }
+@media (max-width: 640px) {
+  [data-hub] .hub-timeline-row { grid-template-columns: 1fr; gap: 2px; }
+}

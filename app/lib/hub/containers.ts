@@ -7,7 +7,7 @@ import { ADMIN_TAGS } from '@/lib/priority/admin-day';
 import type { PriorityGroup, RankedUnit } from '@/lib/priority/types';
 import { ADMIN_TITLE, COUNTED_LABEL, EMAILS_TITLE, STATUS, shortDate } from './copy';
 import { earliestDate } from './dates';
-import { CRISIS_TAG, DEAL_RUNGS, QUIET_DAYS, TODAY_CAP } from './rules';
+import { CRISIS_TAG, DEAL_RUNGS, KNOWN_FIX_RE, QUIET_DAYS, TODAY_CAP } from './rules';
 import type { HubContainer, HubCountedCell, HubDate, HubKind, HubMark, HubStatus } from './types';
 
 /** One item as read live when the hub loads (5.1). Every member of every unit gets one; the loader decides `open`. */
@@ -27,6 +27,8 @@ export interface HubLiveItem {
   minutes: number | null;
   /** The Triage pile note. */
   triage: boolean;
+  /** Step 3: the incident a task hangs inside (`Task.incident_id`). */
+  incident_id?: string | null;
 }
 
 export interface HubClientFacts {
@@ -51,6 +53,20 @@ export interface HubStateFacts {
   wrong_at: string | null;
   new_cleared_at: string | null;
   bumps: number;
+  /** The last Not now (step 3: an incident's put-off ends at its next timeline line, 7.1). */
+  not_now_at?: string | null;
+}
+
+/** An open incident (step 3, 3.2): one card per outage, whether or not the run holds it. */
+export interface HubIncidentRef {
+  id: string;
+  site_id: string;
+  title: string;
+  client_id: string | null;
+  /** When the newest timeline line reached it. */
+  last_event_at: string | null;
+  /** Its tasks, `task:<id>`. */
+  task_refs: string[];
 }
 
 export interface ContainerInput {
@@ -60,8 +76,10 @@ export interface ContainerInput {
   clients: Record<string, HubClientFacts>;
   projects: Record<string, HubProjectFacts>;
   states: Record<string, HubStateFacts>;
-  /** Sites with an open incident, by site id: the domain. */
+  /** Sites with an open site down signal, by site id: the domain (step 1; a signal with no incident record yet). */
   incident_sites: Record<string, string>;
+  /** Open incidents (step 3). A site with one shows it as `c:incident:<id>` instead of the step 1 site key. */
+  incidents?: HubIncidentRef[];
   /** At-once arrivals: refs of today's open board items with group_key 'new' (4.3). */
   arrivals: string[];
   /** Refs in the New spot, for "n new" (7.4). */
@@ -109,14 +127,27 @@ function statusOf(kind: HubKind, best: RankedUnit | undefined): HubStatus {
   return STATUS.plain;
 }
 
+/** The open incident for a site, if any (step 3). */
+function incidentForSite(input: Pick<ContainerInput, 'incidents'>, siteId: string | null | undefined): HubIncidentRef | undefined {
+  return siteId ? input.incidents?.find((i) => i.site_id === siteId) : undefined;
+}
+
 /** Which container one unit belongs to (4.2, first match wins). */
-export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites'>): { key: string; kind: HubKind } {
+export function containerKeyFor(unit: RankedUnit, visible: string[], input: Pick<ContainerInput, 'items' | 'incident_sites' | 'incidents'>): { key: string; kind: HubKind } {
   const line = unit.line;
   const items = visible.map((r) => input.items[r]).filter((i): i is HubLiveItem => !!i);
+  // Step 3: a task that hangs inside an open incident is in that incident's card.
+  const inside = items.map((i) => (i.type === 'task' && i.incident_id ? input.incidents?.find((x) => x.id === i.incident_id) : undefined)).find((x) => !!x);
+  if (inside) return { key: `c:incident:${inside.id}`, kind: 'incident' };
   const siteRef = visible.find((r) => r.startsWith('site:'));
   const siteFromRef = siteRef ? siteRef.slice(5) : null;
-  const crisis = unit.rung === 'crisis' || items.some((i) => i.type === 'task' && i.tags.includes(CRISIS_TAG));
-  const crisisSite = crisis ? items.find((i) => i.type === 'task' && i.site_id)?.site_id ?? line.site_id : null;
+  // A known single step fix (an expired certificate, a plugin to switch off, a domain to renew) stays its own emergency task,
+  // never inside an incident (9.1.1).
+  const outageItems = items.filter((i) => !(i.type === 'task' && KNOWN_FIX_RE.test(i.title)));
+  const crisis = (unit.rung === 'crisis' && outageItems.length > 0) || outageItems.some((i) => i.type === 'task' && i.tags.includes(CRISIS_TAG));
+  const crisisSite = crisis ? outageItems.find((i) => i.type === 'task' && i.site_id)?.site_id ?? line.site_id : null;
+  const recorded = [siteFromRef, crisisSite].map((s) => incidentForSite(input, s)).find((x) => !!x);
+  if (recorded) return { key: `c:incident:${recorded.id}`, kind: 'incident' };
   const site = [siteFromRef, crisisSite].find((s) => !!s && input.incident_sites[s]);
   if (site) return { key: `c:incident:site:${site}`, kind: 'incident' };
 
@@ -153,6 +184,16 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     const it = input.items[ref];
     return !!it && it.open && !isHidden(input.states[ref], now);
   };
+  const incidentById = new Map((input.incidents ?? []).map((i) => [i.id, i]));
+  const incidentOfKey = (key: string): HubIncidentRef | undefined => (key.startsWith('c:incident:') && !key.startsWith('c:incident:site:') ? incidentById.get(key.slice('c:incident:'.length)) : undefined);
+  /** A card hidden by Mike's state; an incident's Not now also ends at its next timeline line (7.1). */
+  const cardHidden = (key: string): boolean => {
+    const st = input.states[key];
+    if (!isHidden(st, now)) return false;
+    const inc = incidentOfKey(key);
+    if (inc && st && !st.wrong_at && st.not_now_at && inc.last_event_at && new Date(inc.last_event_at).getTime() > new Date(st.not_now_at).getTime()) return false;
+    return true;
+  };
 
   const drafts = new Map<string, Draft>();
   const units = [...input.units].sort((a, b) => a.position - b.position);
@@ -176,9 +217,12 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
   for (const ref of input.arrivals) {
     if (!visibleItem(ref)) continue;
     const it = input.items[ref];
-    const site = ref.startsWith('site:') ? ref.slice(5) : it.type === 'task' && it.tags.includes(CRISIS_TAG) ? it.site_id : null;
-    if (!site || !input.incident_sites[site]) continue;
-    const key = `c:incident:site:${site}`;
+    // A known single step fix arriving stays its own task, never inside an incident (9.1.1).
+    const outageTask = it.type === 'task' && it.tags.includes(CRISIS_TAG) && !KNOWN_FIX_RE.test(it.title);
+    const site = ref.startsWith('site:') ? ref.slice(5) : outageTask ? it.site_id : null;
+    const recorded = (it.type === 'task' && it.incident_id ? incidentById.get(it.incident_id) : undefined) ?? incidentForSite(input, site);
+    if (!recorded && (!site || !input.incident_sites[site])) continue;
+    const key = recorded ? `c:incident:${recorded.id}` : `c:incident:site:${site}`;
     let d = drafts.get(key);
     if (!d) {
       d = { key, kind: 'incident', title: '', client_id: it.client_id, project_id: null, units: [], refs: [], extra: [] };
@@ -187,19 +231,34 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     if (!d.refs.includes(ref) && !d.extra.includes(ref)) d.extra.push(ref);
   }
 
+  // Step 3: every open incident is one card under now, whether or not the run holds it, with its site signal and its tasks inside.
+  for (const inc of input.incidents ?? []) {
+    const key = `c:incident:${inc.id}`;
+    let d = drafts.get(key);
+    if (!d) {
+      d = { key, kind: 'incident', title: '', client_id: inc.client_id, project_id: null, units: [], refs: [], extra: [] };
+      drafts.set(key, d);
+    }
+    for (const ref of [`site:${inc.site_id}`, ...inc.task_refs]) {
+      if (visibleItem(ref) && !d.refs.includes(ref) && !d.extra.includes(ref)) d.extra.push(ref);
+    }
+  }
+
   const out: HubContainer[] = [];
   for (const d of drafts.values()) {
-    if (isHidden(input.states[d.key], now)) continue;
+    if (cardHidden(d.key)) continue;
     const extra = d.extra.filter((r) => !d.refs.includes(r)).sort((a, b) => (input.items[a]?.created_at ?? '').localeCompare(input.items[b]?.created_at ?? ''));
     const refs = [...d.refs, ...extra];
-    if (refs.length === 0) continue;
+    const recordedIncident = incidentOfKey(d.key);
+    if (refs.length === 0 && !recordedIncident) continue;
     const best = d.units[0];
     const project = d.project_id ? input.projects[d.project_id] : undefined;
     const client = d.client_id ? input.clients[d.client_id] ?? null : null;
     const internal = d.kind === 'project' && !!project?.internal;
-    const site = d.kind === 'incident' ? d.key.slice('c:incident:site:'.length) : null;
+    const site = d.kind === 'incident' && !recordedIncident ? d.key.slice('c:incident:site:'.length) : null;
     const title =
-      d.kind === 'incident' ? `${input.incident_sites[site!]} is down`
+      recordedIncident ? recordedIncident.title
+      : d.kind === 'incident' ? `${input.incident_sites[site!]} is down`
       : d.kind === 'admin' ? ADMIN_TITLE
       : d.kind === 'project' ? project?.name ?? best?.line.title ?? 'A project'
       : d.kind === 'client' ? client?.name ?? best?.line.title ?? 'A client'
@@ -233,7 +292,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       person_waiting: best?.line.waits_on.name ?? null,
       new_count: refs.filter((r) => newRefs.has(r)).length,
       item_refs: refs,
-      citadel_url: d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly ? `/tasks/${taskOnly}` : null,
+      citadel_url: d.kind === 'project' && d.project_id ? `/projects/${d.project_id}` : d.kind === 'client' && d.client_id ? `/clients/${d.client_id}` : taskOnly && !recordedIncident ? `/tasks/${taskOnly}` : null,
       unit_keys: d.units.map((u) => u.line.unit_key),
     });
   }

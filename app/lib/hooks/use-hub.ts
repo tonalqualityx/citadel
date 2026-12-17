@@ -125,3 +125,13 @@ export function useHubAnswer() {
     onSuccess: invalidate,
   });
 }
+
+/** Close an incident and the tasks inside it (step 3, spec 9.1.2). Mike's session. */
+export function useCloseIncident() {
+  const invalidate = useInvalidateHub();
+  return useMutation({
+    mutationFn: (input: { id: string; close_reason: 'fixed' | 'false_alarm' | 'mike' }) =>
+      apiClient.patch<{ closed: boolean; tasks_closed: string[]; tasks_left: string[] }>(`/incidents/${input.id}`, { state: 'closed', close_reason: input.close_reason }),
+    onSuccess: invalidate,
+  });
+}

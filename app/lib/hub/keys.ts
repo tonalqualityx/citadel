@@ -32,6 +32,8 @@ export function isUnitKey(key: string): boolean {
 /** A container key (4.2). */
 export function isContainerKey(key: string): boolean {
   if (key === 'c:admin' || key === 'c:emails' || key === 'c:money') return true;
+  // Step 3: an incident record's card (4.2).
+  if (key.startsWith('c:incident:') && !key.startsWith('c:incident:site:')) return UUID_RE.test(key.slice('c:incident:'.length));
   const m = /^c:(incident:site|deal:unit|project|client|person|item):(.+)$/.exec(key);
   if (!m) return false;
   const [, kind, rest] = m;

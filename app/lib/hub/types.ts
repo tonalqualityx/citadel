@@ -132,14 +132,30 @@ export interface HubSection {
   item_refs: string[];
 }
 
-/** The incident facts on its inner screen in step 1 (6.3). */
+/** One line on an incident's timeline (step 3, 9.1.3). `by` is a name or watchdog, bast, mike; never an address. */
+export interface HubIncidentEvent {
+  id: string;
+  at: string; // ISO
+  kind: string; // opened | check | tried | result | email_in | email_out | draft_note | task | closed | note
+  text: string;
+  by: string;
+  url: string | null; // a Gmail thread or draft link, or a task link
+  draft: boolean; // a note to the client drafted in Mike's inbox, never sent
+}
+
+/** The incident facts on its inner screen (6.3); step 3 adds the record's id, state and timeline (9.1.3). */
 export interface HubIncident {
+  id?: string | null; // the incident record (step 3); absent on a step 1 site card
   site_id: string;
   domain: string;
   since: string | null; // ISO
   last_checked_at: string | null;
   last_check_up: boolean | null;
   summary: string | null;
+  state?: 'open' | 'closed';
+  closed_at?: string | null;
+  client_name?: string | null;
+  timeline?: HubIncidentEvent[];
 }
 
 /** GET /api/hub/containers/:key (5.2). */

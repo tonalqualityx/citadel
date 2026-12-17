@@ -50,3 +50,47 @@ export const handoffPatchSchema = z
     outcome_note: z.string().trim().max(1000).optional(),
   })
   .strict();
+
+// ------------------------------------------------------------------------------------------------ incidents (step 3, 9.1.2)
+
+/** No address anywhere in a line that reaches the timeline (spec 10, Security). */
+const NO_ADDRESS_RE = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i;
+const line = (max: number) => z.string().trim().min(1).max(max).refine((v) => !NO_ADDRESS_RE.test(v), { message: 'No email address in a timeline line' });
+const isoDate = z.string().datetime({ offset: true });
+
+export const incidentEventsSchema = z
+  .object({
+    events: z
+      .array(
+        z
+          .object({
+            kind: z.enum(['check', 'tried', 'result', 'note', 'email_in', 'email_out', 'draft_note']),
+            at: isoDate,
+            text: line(500),
+            by: line(40),
+            ref: z.string().trim().min(1).max(300),
+            thread_key: z.string().max(300).optional(),
+            url: z.string().trim().max(1000).refine((u) => u.startsWith('https://') || u.startsWith('/'), { message: 'A link starts with https:// or /' }).optional(),
+            task_id: z.string().uuid().optional(),
+          })
+          .strict(),
+      )
+      .max(100)
+      .default([]),
+    summary: line(500).optional(),
+    checked_at: isoDate.optional(),
+    up: z.boolean().optional(),
+  })
+  .strict();
+
+export const incidentThreadSchema = z.object({ thread_key: z.string().min(1).max(300) }).strict();
+
+export const incidentPatchSchema = z
+  .object({
+    state: z.literal('closed'),
+    close_reason: z.enum(['fixed', 'false_alarm', 'mike', 'watchdog_closed']),
+    note: line(500).optional(),
+  })
+  .strict();
+
+export const incidentListSchema = z.object({ scope: z.literal('feed') });

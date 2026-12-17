@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { isHubNotFound, useHubContainer } from '@/lib/hooks/use-hub';
 import type { HubContainerScreen, HubItem } from '@/lib/hub/types';
-import { BACK, BUTTON, NOTHING_LEFT, OPEN_FULL_PROJECT, UI, clock, kindLabel, shortDate, waitingText } from '@/lib/hub/copy';
+import { BACK, BUTTON, INCIDENT_UI, NOTHING_LEFT, OPEN_FULL_PROJECT, UI, clock, kindLabel, shortDate, waitingText } from '@/lib/hub/copy';
 import { BackLink, HubFrame, HubLoadError, HubLoading } from './HubFrame';
 import { HubItemRow } from './HubItemRow';
 import { KindTile, LogoMark, Meter, StatusMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
+import { HubIncidentClose, HubIncidentTimeline } from './HubIncidentTimeline';
 import './hub-tokens.css';
 
 function browserZone(): string {
@@ -34,7 +35,8 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
     .map((s) => ({ ...s, rows: s.item_refs.map((r) => byRef.get(r)).filter((i): i is HubItem => !!i) }))
     .filter((s) => s.rows.length > 0);
   const target = { key: c.key, bumps: 0 };
-  const incidentCard = c.kind === 'incident';
+  const incidentCard = c.kind === 'incident' && incident?.state !== 'closed';
+  const closedIncident = c.kind === 'incident' && incident?.state === 'closed';
 
   return (
     <>
@@ -76,6 +78,11 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
                 </Fact>
               )}
               {incident.summary && <Fact label={UI.status}>{incident.summary}</Fact>}
+              {incident.closed_at && (
+                <Fact label={INCIDENT_UI.closedOn}>
+                  {shortDate(incident.closed_at, tz)}, {clock(incident.closed_at, tz)}
+                </Fact>
+              )}
             </>
           )}
         </dl>
@@ -86,17 +93,22 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
             </Link>
           </p>
         )}
-        <div className="hub-actions">
-          <button type="button" className="hub-btn" onClick={() => openNotNow([target])}>
-            {BUTTON.notNow}
-          </button>
-          <button type="button" className="hub-btn" onClick={() => openWrong([target])}>
-            {BUTTON.wrong}
-          </button>
-        </div>
+        {!closedIncident && (
+          <div className="hub-actions">
+            {incident && <HubIncidentClose incident={incident} />}
+            <button type="button" className="hub-btn" onClick={() => openNotNow([target])}>
+              {BUTTON.notNow}
+            </button>
+            <button type="button" className="hub-btn" onClick={() => openWrong([target])}>
+              {BUTTON.wrong}
+            </button>
+          </div>
+        )}
       </header>
 
-      {sections.length === 0 ? (
+      {incident?.timeline && <HubIncidentTimeline incident={incident} timezone={tz} />}
+
+      {sections.length === 0 && c.kind === 'incident' ? null : sections.length === 0 ? (
         <p>
           {NOTHING_LEFT}{' '}
           <Link className="hub-ext" href="/hub">

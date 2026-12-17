@@ -299,6 +299,13 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('POST', '/api/hub/new'),
     r('GET', '/api/hub/handoffs'),
     r('PATCH', '/api/hub/handoffs/:id'),
+    // Incidents (dashboard version C step 3, task 8ba05a6f; spec 9.1): the mail feed reads them and adds timeline lines and threads;
+    // a worker closes one with its tasks.
+    r('GET', '/api/incidents'),
+    r('GET', '/api/incidents/:id'),
+    r('PATCH', '/api/incidents/:id'),
+    r('POST', '/api/incidents/:id/events'),
+    r('POST', '/api/incidents/:id/threads'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -701,6 +708,9 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/hub'),
     r('GET', '/api/hub/containers/:key'),
     r('GET', '/api/hub/list/:kind'),
+    // Incidents (task 8ba05a6f; spec 9.1): reads only
+    r('GET', '/api/incidents'),
+    r('GET', '/api/incidents/:id'),
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),

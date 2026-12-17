@@ -288,3 +288,53 @@ export function doneText(done: number, total: number): string {
 export function cardNotNowLabel(title: string): string {
   return `${BUTTON.notNow}: ${title}`;
 }
+
+// ------------------------------------------------------------------------------------------------ incidents (step 3, 9.1)
+
+/** An incident's title until a person renames it (3.2). */
+export function incidentTitle(domain: string): string {
+  return `${domain} is down`;
+}
+
+/** The timeline lines the system writes itself (9.1.1, 9.1.2). */
+export const INCIDENT_LINE = {
+  openedWatchdog: (domain: string) => `The watchdog found ${domain} down.`,
+  openedMail: (domain: string) => `An alert mail named ${domain}, and a check found it down.`,
+  openedOther: (domain: string) => `${domain} was reported down.`,
+  alsoWatchdog: 'The watchdog reports it down too.',
+  alsoMail: 'An alert mail names it too.',
+  checkDown: 'Checked again: still down.',
+  checkUp: 'Checked again: it answers.',
+  answersAgain: (domain: string) => `${domain} answers again.`,
+  mailHandled: 'The alert mail was handled. The last check found it down.',
+  taskLinked: (title: string) => `Task: ${title}`,
+  closed: {
+    fixed: 'Closed as fixed.',
+    false_alarm: 'Closed as a false alarm.',
+    mike: 'Closed by Mike.',
+    watchdog_closed: 'Closed: the site answers again.',
+  } as Record<string, string>,
+  taskNotClosed: (title: string) => `Not closed with the incident: ${title}. Another run holds it, or it cannot move to done.`,
+};
+
+/** The comment each task inside gets when the incident closes (9.1.2). */
+export const CLOSED_WITH_INCIDENT_COMMENT = 'Closed with the incident. ~ Bast';
+
+/** The screen's words for the timeline (9.1.3). */
+export const INCIDENT_UI = {
+  timeline: 'What happened',
+  noEvents: 'Nothing is on the timeline yet.',
+  openLink: 'Open',
+  openDraft: 'Open the draft',
+  draftNote: (client: string | null) => `A note to ${client ?? 'the client'} is drafted in your inbox`,
+  draftOnly: 'A draft for you. Nothing was sent.',
+  closeButton: 'Close the incident',
+  closeConfirm: 'Close it, and the tasks inside it, as fixed?',
+  closeYes: 'Close it',
+  closedToast: 'Incident closed.',
+  closedState: 'Closed',
+  closedOn: 'Closed',
+  by: (who: string) => `by ${who}`,
+};
+
+export const STATUS_CLOSED: HubStatus = { word: 'Closed', shape: 'plain' };

@@ -42,3 +42,12 @@ export function requireHubHandoffCaller(auth: Auth): { actor: 'bast' | 'dox'; la
   if (caller !== 'bast') throw new ApiError(QUEST_BOARD_NOT_FOUND, 404, 'not_found');
   return { actor: 'bast', lane: auth.lane ?? 'bast' };
 }
+
+/** Mike's session or the bast lane (incident close and thread join, spec 9.1.2). The front session gets 403; anyone else 404. */
+export function requireHubOwnerOrBast(auth: Auth): HubActor {
+  const caller = questBoardCaller(auth);
+  if (!caller) throw new ApiError(QUEST_BOARD_NOT_FOUND, 404, 'not_found');
+  if (caller === 'owner') return { ownerId: MIKE_USER_ID, actor: 'mike', lane: null };
+  if (caller === 'bast') return { ownerId: MIKE_USER_ID, actor: 'bast', lane: auth.lane ?? 'bast' };
+  throw new ApiError('Only Mike or the bast lane writes here.', 403, 'owner_or_bast');
+}

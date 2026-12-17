@@ -79,6 +79,7 @@ import { bastChatEndpoints } from './bast-chat';
 import { questBoardEndpoints } from './quest-board';
 import { priorityEndpoints } from './priority';
 import { hubEndpoints } from './hub';
+import { incidentEndpoints } from './incidents';
 import { contentPipelineEndpoints } from './content-pipeline';
 import { imageEndpoints } from './images';
 import { orderCheckEndpoints } from './order-checks';
@@ -129,6 +130,7 @@ export const apiRegistry: ApiEndpoint[] = [
   ...questBoardEndpoints,
   ...priorityEndpoints,
   ...hubEndpoints,
+  ...incidentEndpoints,
   ...contentPipelineEndpoints,
   ...imageEndpoints,
   ...orderCheckEndpoints,

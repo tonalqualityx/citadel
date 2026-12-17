@@ -44,3 +44,13 @@ export const HUB_ADMIN_HEADS: readonly { key: keyof typeof ADMIN_HEADS; title: s
   { key: 'keys', title: ADMIN_HEADS.keys, test: (i) => i.tags.some((t) => t === 'secret-drop' || t.startsWith('secret:')) || /\b(key|token|password)\b/i.test(i.title) },
   { key: 'other', title: ADMIN_HEADS.other, test: () => true },
 ];
+
+/**
+ * A known single step fix stays one emergency task with no incident (9.1.1): an expired or failing certificate, a plugin or
+ * theme to switch off or roll back, a domain to renew. Anything else that says a site is down is an outage of unknown cause.
+ */
+export const KNOWN_FIX_RE =
+  /\b(ssl|tls|certificate|cert)\b[^.]{0,40}\b(expired?|expiring|renew\w*|invalid)\b|\b(expired?|expiring|renew\w*)\b[^.]{0,40}\b(ssl|tls|certificate|cert|domain)\b|\bdomain\b[^.]{0,40}\b(expired?|expiring|lapsed|renew\w*)\b|\b(deactivate|disable|switch off|turn off|roll ?back)\b[^.]{0,40}\b(plugin|theme)\b|\b(plugin|theme)\b[^.]{0,40}\b(deactivate|disable|switch off|turn off|roll ?back)\b/i;
+
+/** The mail feed reads incidents closed this many days ago or less (9.1.4). */
+export const INCIDENT_FEED_CLOSED_DAYS = 2;
