@@ -33,6 +33,7 @@ function HubPeek({ children }: { children: React.ReactNode }) {
       <Button
         variant="secondary"
         size="sm"
+        className="rounded-none"
         onClick={() => {
           close();
           openNotNow([{ key: `task:${taskId}`, bumps: 0 }]);
