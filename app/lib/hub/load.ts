@@ -1,0 +1,557 @@
+/**
+ * The hub's reads (spec 5.1 to 5.3): today's stored morning run, the live state of every member it names (one batch per
+ * source), Mike's own hub state, then `buildContainers`. Nothing here ranks: with no run, there are no cards with an order.
+ */
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { ApiError } from '@/lib/api/errors';
+import { readAgents, readOwedToUs, readReadyToInvoice, readSales, type Reading } from '@/lib/home/health/load';
+import { noteRef } from '@/lib/priority/ids';
+import { findMorningRun, toRunDto } from '@/lib/priority/run';
+import type { PriorityGroup, RankedUnit } from '@/lib/priority/types';
+import { parseBoardRef } from '@/lib/quest-board/ref';
+import { resolveUserTimezone } from '@/lib/services/user-timezone';
+import { DATE_AREA, readDateSources } from '@/lib/tasks/date-changes';
+import { descriptionText } from '@/lib/tasks/triage-version';
+import { isInternalProject } from '@/lib/tasks/plan-schema';
+import { noOpenBlockerWhere } from '@/lib/tasks/ready';
+import { getZonedDateString } from '@/lib/utils/time';
+import { COULD_NOT_READ, LIST_TITLE, NOT_WAITING_ON_YOU, SECTION, STATUS, returnDayLabel, shortDate } from './copy';
+import {
+  buildContainers,
+  countCells,
+  isHidden,
+  listKeyOf,
+  monogram,
+  type ContainerInput,
+  type HubClientFacts,
+  type HubLiveItem,
+  type HubProjectFacts,
+  type HubStateFacts,
+} from './containers';
+import { projectRealDate, taskRealDate } from './dates';
+import { loadFresh, type FreshRow } from './fresh';
+import { FRESH_CAP, HUB_ADMIN_HEADS, NEW_FROM_DAYS, QUIET_DAYS } from './rules';
+import { returnDay } from './time';
+import type {
+  HubContainer,
+  HubContainerScreen,
+  HubCount,
+  HubFresh,
+  HubIncident,
+  HubItem,
+  HubList,
+  HubListKey,
+  HubProjectRow,
+  HubScreen,
+  HubSection,
+} from './types';
+
+const DAY_MS = 86_400_000;
+const CLOSED_TASK = ['done', 'abandoned'];
+const ACTIVE_PROJECT = ['ready', 'in_progress'] as const;
+
+// ------------------------------------------------------------------------------------------------ settings and state
+
+/** Mike's hub row, made on the first read with `new_from` that moment less two days (3.1). */
+export async function ensureSettings(db: PrismaClient, ownerId: string, now: Date) {
+  const found = await db.hubSettings.findUnique({ where: { user_id: ownerId } });
+  if (found) return found;
+  return db.hubSettings.upsert({ where: { user_id: ownerId }, create: { user_id: ownerId, new_from: new Date(now.getTime() - NEW_FROM_DAYS * DAY_MS) }, update: {} });
+}
+
+async function loadStates(db: PrismaClient, ownerId: string): Promise<Record<string, HubStateFacts>> {
+  const rows = await db.hubItemState.findMany({ where: { user_id: ownerId }, select: { key: true, return_at: true, wrong_at: true, new_cleared_at: true, bumps: true } });
+  const out: Record<string, HubStateFacts> = {};
+  for (const r of rows) out[r.key] = { return_at: r.return_at?.toISOString() ?? null, wrong_at: r.wrong_at?.toISOString() ?? null, new_cleared_at: r.new_cleared_at?.toISOString() ?? null, bumps: r.bumps };
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ live reads
+
+interface LiveExtras {
+  /** Facts the inner screens need beyond what containers read. */
+  task: Map<string, { description: unknown; estimated_minutes: number | null; project_id: string | null; client_id: string | null }>;
+  question: Map<string, { task_id: string | null; project_id: string | null; options: { id: string; label: string }[]; updated_at: Date }>;
+  email: Map<string, { from: string | null; received: Date; gist: string | null; deep_link: string; draft: boolean; client_id: string | null; project_id: string | null }>;
+}
+
+/** The live state of every ref given, one batch per source (5.1). A ref whose read fails is left out, not guessed. */
+async function readItems(db: PrismaClient, ownerId: string, refs: string[], noteTitles: Map<string, string>, triageRef: string | null, timezone: string): Promise<{ items: Record<string, HubLiveItem>; extras: LiveExtras }> {
+  const taskIds = new Set<string>();
+  const questionIds = new Set<string>();
+  const threads: { account: string; thread_id: string }[] = [];
+  const siteIds = new Set<string>();
+  const notes: string[] = [];
+  for (const ref of new Set(refs)) {
+    const p = parseBoardRef(ref);
+    if (!p) continue;
+    if (p.kind === 'task') taskIds.add(p.id);
+    else if (p.kind === 'question') questionIds.add(p.id);
+    else if (p.kind === 'note') notes.push(ref);
+    else if (p.item.kind === 'thread') threads.push({ account: p.item.account, thread_id: p.item.thread_id });
+    else if (p.item.kind === 'site') siteIds.add(p.item.id);
+  }
+  const [tasks, questions, asks, sites] = await Promise.all([
+    taskIds.size
+      ? db.task.findMany({
+          where: { id: { in: [...taskIds] } },
+          select: { id: true, title: true, status: true, is_deleted: true, project_id: true, client_id: true, site_id: true, tags: true, accord_id: true, hard_due_at: true, hard_due_source: true, created_at: true, estimated_minutes: true, description: true },
+        })
+      : Promise.resolve([]),
+    questionIds.size
+      ? db.taskQuestion.findMany({
+          where: { id: { in: [...questionIds] } },
+          select: { id: true, question: true, state: true, task_id: true, project_id: true, options: true, created_at: true, updated_at: true, task: { select: { project_id: true, client_id: true, site_id: true, hard_due_at: true, hard_due_source: true } }, project: { select: { client_id: true } } },
+        })
+      : Promise.resolve([]),
+    threads.length
+      ? db.emailAsk.findMany({
+          where: { OR: threads },
+          select: { account: true, thread_id: true, state: true, subject: true, from_name: true, gist: true, intent: true, client_id: true, project_id: true, received_at: true, deep_link: true, draft_url: true, task_id: true },
+          orderBy: { received_at: 'desc' },
+        })
+      : Promise.resolve([]),
+    siteIds.size
+      ? db.homeSiteIncident.findMany({ where: { user_id: ownerId, site_id: { in: [...siteIds] } }, select: { site_id: true, domain: true, client_id: true, started_at: true, closed_at: true }, orderBy: { started_at: 'desc' } })
+      : Promise.resolve([]),
+  ]);
+
+  const items: Record<string, HubLiveItem> = {};
+  const extras: LiveExtras = { task: new Map(), question: new Map(), email: new Map() };
+  for (const t of tasks) {
+    const ref = `task:${t.id}`;
+    items[ref] = {
+      ref, type: 'task', title: t.title, open: !t.is_deleted && !CLOSED_TASK.includes(t.status) && t.status !== 'triage',
+      client_id: t.client_id, project_id: t.project_id, site_id: t.site_id, tags: t.tags, accord_id: t.accord_id, email_intent: null,
+      date: taskRealDate(t, timezone), created_at: t.created_at.toISOString(), minutes: t.estimated_minutes, triage: false,
+    };
+    extras.task.set(ref, { description: t.description, estimated_minutes: t.estimated_minutes, project_id: t.project_id, client_id: t.client_id });
+  }
+  for (const q of questions) {
+    const ref = `question:${q.id}`;
+    const opts = Array.isArray(q.options) ? (q.options as { id?: string; label?: string }[]).filter((o) => o && o.id && o.label).map((o) => ({ id: String(o.id), label: String(o.label) })) : [];
+    items[ref] = {
+      ref, type: 'question', title: q.question, open: q.state === 'open',
+      client_id: q.task?.client_id ?? q.project?.client_id ?? null, project_id: q.task?.project_id ?? q.project_id ?? null, site_id: q.task?.site_id ?? null,
+      tags: [], accord_id: null, email_intent: null, date: q.task ? taskRealDate(q.task, timezone) : null, created_at: q.created_at.toISOString(), minutes: 5, triage: false,
+    };
+    extras.question.set(ref, { task_id: q.task_id, project_id: q.project_id, options: opts, updated_at: q.updated_at });
+  }
+  const byThread = new Map<string, typeof asks>();
+  for (const a of asks) {
+    if (!a.thread_id) continue;
+    const k = `thread:${a.account}:${a.thread_id}`;
+    byThread.set(k, [...(byThread.get(k) ?? []), a]);
+  }
+  for (const [ref, list] of byThread) {
+    const newest = list[0];
+    const open = list.filter((a) => a.state === 'open');
+    items[ref] = {
+      ref, type: 'email', title: newest.subject, open: open.length > 0,
+      client_id: list.find((a) => a.client_id)?.client_id ?? null, project_id: list.find((a) => a.project_id)?.project_id ?? null, site_id: null,
+      tags: [], accord_id: null, email_intent: newest.intent ?? null, date: null, created_at: list[list.length - 1].received_at.toISOString(), minutes: 10, triage: false,
+    };
+    extras.email.set(ref, { from: newest.from_name, received: newest.received_at, gist: newest.gist, deep_link: newest.deep_link, draft: list.some((a) => !!a.draft_url), client_id: items[ref].client_id, project_id: items[ref].project_id });
+  }
+  const seenSite = new Set<string>();
+  for (const s of sites) {
+    if (seenSite.has(s.site_id)) continue; // newest first: the latest signal for the site
+    seenSite.add(s.site_id);
+    const ref = `site:${s.site_id}`;
+    items[ref] = {
+      ref, type: 'site', title: `${s.domain} is down`, open: !s.closed_at, client_id: s.client_id, project_id: null, site_id: s.site_id,
+      tags: [], accord_id: null, email_intent: null, date: null, created_at: s.started_at.toISOString(), minutes: 15, triage: false,
+    };
+  }
+  for (const ref of notes) {
+    items[ref] = {
+      ref, type: 'note', title: noteTitles.get(ref) ?? (ref === triageRef ? 'Look over the Triage pile' : 'A note from this morning'), open: true,
+      client_id: null, project_id: null, site_id: null, tags: [], accord_id: null, email_intent: null, date: null, created_at: new Date(0).toISOString(), minutes: null, triage: ref === triageRef,
+    };
+  }
+  return { items, extras };
+}
+
+async function readClients(db: PrismaClient, ids: string[]): Promise<Record<string, HubClientFacts>> {
+  if (ids.length === 0) return {};
+  const rows = await db.client.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, logo_url: true, logo_dark_url: true } });
+  return Object.fromEntries(rows.map((c) => [c.id, c]));
+}
+
+/** Project facts (4.5): name, client, internal, the done meter and the real date (7.5). */
+export async function readProjects(db: PrismaClient, ids: string[]): Promise<Record<string, HubProjectFacts & { status: string; last_movement: Date | null }>> {
+  if (ids.length === 0) return {};
+  const [rows, counts, setupCards] = await Promise.all([
+    db.project.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, client_id: true, type: true, status: true, target_date: true, updated_at: true, client: { select: { name: true } } } }),
+    db.task.groupBy({ by: ['project_id', 'status'], where: { project_id: { in: ids }, is_deleted: false, status: { not: 'triage' } }, _count: { _all: true } }),
+    db.task.findMany({ where: { project_id: { in: ids }, triage_kind: 'project_setup', is_deleted: false }, select: { id: true, project_id: true } }),
+  ]);
+  const dateRows = setupCards.length
+    ? await db.triageChange.findMany({ where: { task_id: { in: setupCards.map((c) => c.id) }, area: DATE_AREA, detail: { not: Prisma.DbNull } }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: 500, select: { task_id: true, line: true, by: true, created_at: true, detail: true } })
+    : [];
+  const cardProject = new Map(setupCards.map((c) => [c.id, c.project_id]));
+  const out: Record<string, HubProjectFacts & { status: string; last_movement: Date | null }> = {};
+  for (const p of rows) {
+    const mine = counts.filter((c) => c.project_id === p.id);
+    const total = mine.reduce((n, c) => n + c._count._all, 0);
+    const done = mine.filter((c) => CLOSED_TASK.includes(c.status)).reduce((n, c) => n + c._count._all, 0);
+    const target = p.target_date ? p.target_date.toISOString().slice(0, 10) : null;
+    const sources = readDateSources(dateRows.filter((r) => cardProject.get(r.task_id) === p.id), { start_date: null, target_date: target });
+    out[p.id] = {
+      id: p.id,
+      name: p.name,
+      client_id: p.client_id,
+      internal: isInternalProject({ type: p.type, client_name: p.client?.name ?? null }),
+      done: total > 0 ? { done, total } : null,
+      date: projectRealDate(p.target_date, sources.launch ? { kind: sources.launch.kind, label: sources.launch.label } : null),
+      status: p.status,
+      last_movement: p.updated_at,
+    };
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ the shared read
+
+interface HubRead {
+  now: Date;
+  timezone: string;
+  run: { id: string; date: string; built_at: string; ruleset: string; units: RankedUnit[]; groups: PriorityGroup[]; counts: { waiting_on_others: number; moving_without_you: number; held_for_admin_day: number } } | null;
+  input: ContainerInput;
+  containers: HubContainer[];
+  fresh: FreshRow[];
+  extras: LiveExtras;
+  projects: Record<string, HubProjectFacts & { status: string; last_movement: Date | null }>;
+  states: Record<string, HubStateFacts>;
+}
+
+export async function readHub(db: PrismaClient, ownerId: string, now: Date, more: { refs?: string[]; projectIds?: string[] } = {}): Promise<HubRead> {
+  const timezone = await resolveUserTimezone(ownerId);
+  const today = getZonedDateString(now, timezone);
+  const settings = await ensureSettings(db, ownerId, now);
+  const [runRow, states, incidents, board] = await Promise.all([
+    findMorningRun(db, ownerId, today),
+    loadStates(db, ownerId),
+    db.homeSiteIncident.findMany({ where: { user_id: ownerId, closed_at: null }, select: { site_id: true, domain: true } }),
+    db.questBoardDay.findFirst({ where: { owner_user_id: ownerId, date: new Date(`${today}T00:00:00.000Z`) }, select: { items: { where: { group_key: 'new', state: 'open' }, select: { ref_key: true } } } }),
+  ]);
+  const dto = runRow ? toRunDto(runRow) : null;
+  const units = dto?.units ?? [];
+  const arrivals = (board?.items ?? []).map((i) => i.ref_key);
+  const fresh = await loadFresh(db, ownerId, settings.new_from, states);
+
+  const noteTitles = new Map<string, string>();
+  for (const u of units) if (u.line.move && u.line.move.ref.startsWith('note:')) noteTitles.set(u.line.move.ref, u.line.move.text);
+  const refs = [...units.flatMap((u) => u.line.members), ...arrivals, ...fresh.map((f) => f.ref).filter((r) => !r.startsWith('report:')), ...(more.refs ?? [])];
+  const { items, extras } = await readItems(db, ownerId, refs, noteTitles, dto ? noteRef(`triage:${dto.date}`) : null, timezone);
+
+  const clientIds = new Set<string>();
+  const projectIds = new Set<string>(more.projectIds ?? []);
+  for (const u of units) {
+    if (u.line.client_id) clientIds.add(u.line.client_id);
+    if (u.line.project_id) projectIds.add(u.line.project_id);
+  }
+  for (const it of Object.values(items)) {
+    if (it.client_id) clientIds.add(it.client_id);
+    if (it.project_id) projectIds.add(it.project_id);
+  }
+  const projects = await readProjects(db, [...projectIds]);
+  for (const p of Object.values(projects)) if (p.client_id) clientIds.add(p.client_id);
+  const clients = await readClients(db, [...clientIds]);
+
+  const input: ContainerInput = {
+    units,
+    groups: dto?.groups ?? [],
+    items,
+    clients,
+    projects,
+    states,
+    incident_sites: Object.fromEntries(incidents.map((i) => [i.site_id, i.domain])),
+    arrivals,
+    new_refs: fresh.map((f) => f.ref),
+    now,
+    timezone,
+  };
+  const containers = buildContainers(input);
+  for (const f of fresh) f.container_key = containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(f.ref))?.key ?? null;
+  return {
+    now,
+    timezone,
+    run: dto ? { id: dto.id, date: dto.date, built_at: dto.built_at, ruleset: dto.ruleset, units: dto.units, groups: dto.groups, counts: dto.counts } : null,
+    input,
+    containers,
+    fresh,
+    extras,
+    projects,
+    states,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ GET /api/hub
+
+async function countCard(key: HubCount['key'], label: string, href: string | null, read: () => Promise<Reading>): Promise<HubCount> {
+  try {
+    const r = await read();
+    return { key, label, figure: r.figure, line: r.line, href, failed: false };
+  } catch (error) {
+    console.error('[hub] count read failed', key, error);
+    return { key, label, figure: COULD_NOT_READ, line: null, href, failed: true };
+  }
+}
+
+async function readCounts(db: PrismaClient, now: Date, timezone: string): Promise<HubCount[]> {
+  return Promise.all([
+    countCard('ready_to_invoice', 'Ready to invoice', '/billing', () => readReadyToInvoice(db, now, timezone)),
+    countCard('owed', 'Owed to us', '/billing', () => readOwedToUs(db, now, timezone)),
+    countCard('sales', 'Sales', '/hub/list/deal', () => readSales(db, now, timezone)),
+    countCard('projects', 'Active projects', '/hub/list/projects', async () => {
+      const n = await db.project.count({ where: { is_deleted: false, status: { in: [...ACTIVE_PROJECT] } } });
+      return { value: n, figure: String(n), line: 'ready and in progress', fresh: 'Live', detail: [] };
+    }),
+    countCard('agents', 'Agents', null, async () => (await readAgents(db, now, timezone)).reading),
+  ]);
+}
+
+function freshOut(f: FreshRow): HubFresh {
+  return { ref: f.ref, kind: f.kind, title: f.title, container_key: f.container_key, url: f.url, when: f.when };
+}
+
+export async function loadHub(db: PrismaClient, ownerId: string, now: Date): Promise<HubScreen> {
+  const h = await readHub(db, ownerId, now);
+  const counts = await readCounts(db, now, h.timezone);
+  const visible = h.containers.filter((c) => c.order !== null || c.kind === 'emails' || c.group === 'now');
+  const putOff = Object.values(h.states).filter((s) => !s.wrong_at && s.return_at && new Date(s.return_at).getTime() > now.getTime()).length;
+  return {
+    run: h.run ? { id: h.run.id, date: h.run.date, built_at: h.run.built_at, ruleset: h.run.ruleset } : null,
+    read_at: now.toISOString(),
+    timezone: h.timezone,
+    counts,
+    containers: visible,
+    counted: countCells(h.containers),
+    rest: {
+      waiting_on_others: h.run?.counts.waiting_on_others ?? 0,
+      moving_without_you: h.run?.counts.moving_without_you ?? 0,
+      held_for_admin_day: h.run?.counts.held_for_admin_day ?? 0,
+      put_off: putOff,
+    },
+    fresh: h.fresh.slice(0, FRESH_CAP).map(freshOut),
+    fresh_more: Math.max(0, h.fresh.length - FRESH_CAP),
+    next_day_label: returnDayLabel(returnDay(now, 1, h.timezone).toISOString(), h.timezone),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ items for inner screens
+
+function summary(description: unknown): string | null {
+  const lines = descriptionText(description).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return null;
+  const text = lines.join(' ');
+  const sentences = text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text];
+  const out = sentences.slice(0, 3).join('').trim();
+  return out.length > 400 ? `${out.slice(0, 397).trimEnd()}...` : out;
+}
+
+function toItem(h: HubRead, ref: string, names: { clients: Record<string, HubClientFacts>; projects: Record<string, { name: string }> }): HubItem | null {
+  const it = h.input.items[ref];
+  if (!it) return null;
+  const state = h.states[ref];
+  const isNew = h.fresh.some((f) => f.ref === ref);
+  const client = it.client_id ? names.clients[it.client_id]?.name ?? null : null;
+  const project = it.project_id ? names.projects[it.project_id]?.name ?? null : null;
+  const base: HubItem = {
+    ref, type: it.type === 'site' ? 'note' : it.type === 'email' ? 'email' : it.type === 'question' ? 'question' : it.type === 'note' ? 'note' : 'task',
+    title: it.title, detail: null, minutes: it.minutes, client, project, from: null, received: null, options: [], answer_route: null, answer_version: null,
+    thread_url: null, citadel_url: null, task_id: null, bumps: state?.bumps ?? 0, date: it.date, draft_ready: false, is_new: isNew,
+  };
+  if (it.type === 'task') {
+    const id = ref.slice(5);
+    const x = h.extras.task.get(ref);
+    return { ...base, detail: summary(x?.description), citadel_url: `/tasks/${id}`, task_id: id };
+  }
+  if (it.type === 'question') {
+    const x = h.extras.question.get(ref);
+    const qid = ref.slice('question:'.length);
+    const route = x?.task_id ? `/api/tasks/${x.task_id}/questions/${qid}/answer` : x?.project_id ? `/api/projects/${x.project_id}/questions/${qid}/answer` : null;
+    return {
+      ...base,
+      options: x?.options ?? [],
+      answer_route: route,
+      answer_version: x && !x.task_id && x.project_id ? x.updated_at.toISOString() : null,
+      citadel_url: x?.task_id ? `/tasks/${x.task_id}` : x?.project_id ? `/projects/${x.project_id}` : null,
+    };
+  }
+  if (it.type === 'email') {
+    const x = h.extras.email.get(ref);
+    return { ...base, detail: x?.gist ?? null, from: x?.from ?? null, received: x ? shortDate(x.received.toISOString(), h.timezone) : null, thread_url: x?.deep_link ?? null, draft_ready: !!x?.draft };
+  }
+  return base;
+}
+
+// ------------------------------------------------------------------------------------------------ GET /api/hub/containers/:key
+
+async function myWork(db: PrismaClient, ownerId: string, projectId: string): Promise<{ tasks: string[]; questions: string[]; emails: string[] }> {
+  const [tasks, questions, asks, links] = await Promise.all([
+    db.task.findMany({
+      where: { project_id: projectId, assignee_id: ownerId, is_deleted: false, status: { in: ['not_started', 'in_progress'] }, ...noOpenBlockerWhere, NOT: { blocked_by_questions: { some: { state: 'open' } } } },
+      select: { id: true },
+      orderBy: { created_at: 'asc' },
+    }),
+    db.taskQuestion.findMany({
+      where: { state: 'open', asked_of_contact_id: null, OR: [{ project_id: projectId }, { task: { project_id: projectId, is_deleted: false, status: { not: 'triage' } } }] },
+      select: { id: true },
+      orderBy: { created_at: 'asc' },
+    }),
+    db.emailAsk.findMany({ where: { state: 'open', thread_id: { not: null }, OR: [{ project_id: projectId }, { task: { project_id: projectId } }] }, select: { account: true, thread_id: true } }),
+    db.task.findMany({ where: { project_id: projectId, is_deleted: false }, select: { id: true } }).then((cards) =>
+      db.workLink.findMany({ where: { kind: 'email', state: 'active', OR: [{ project_id: projectId }, { task_id: { in: cards.map((c) => c.id) } }] }, select: { ref: true } }),
+    ),
+  ]);
+  const linked = links.length ? await db.emailAsk.findMany({ where: { state: 'open', thread_id: { not: null }, conversation_key: { in: links.map((l) => l.ref) } }, select: { account: true, thread_id: true } }) : [];
+  const emails = [...new Set([...asks, ...linked].map((a) => `thread:${a.account}:${a.thread_id}`))];
+  return { tasks: tasks.map((t) => `task:${t.id}`), questions: questions.map((q) => `question:${q.id}`), emails };
+}
+
+function sectionsByType(refs: string[], items: Record<string, HubLiveItem>): HubSection[] {
+  return [{ key: 'all', title: null, item_refs: refs.filter((r) => items[r]) }];
+}
+
+export async function loadContainer(db: PrismaClient, ownerId: string, key: string, now: Date): Promise<HubContainerScreen> {
+  const projectId = key.startsWith('c:project:') ? key.slice('c:project:'.length) : null;
+  const work = projectId ? await myWork(db, ownerId, projectId) : null;
+  const h = await readHub(db, ownerId, now, { refs: work ? [...work.tasks, ...work.questions, ...work.emails] : [], projectIds: projectId ? [projectId] : [] });
+  let container = h.containers.find((c) => c.key === key) ?? null;
+
+  if (projectId) {
+    const p = h.projects[projectId];
+    if (!p) throw new ApiError('Not found', 404, 'not_found');
+    const vis = (r: string) => !!h.input.items[r]?.open && !isHidden(h.states[r], now);
+    const ready = work!.tasks.filter(vis);
+    const questions = work!.questions.filter(vis);
+    const emails = work!.emails.filter(vis);
+    const inRun = container?.item_refs ?? [];
+    const order = (list: string[]) => [...list.filter((r) => inRun.includes(r)).sort((a, b) => inRun.indexOf(a) - inRun.indexOf(b)), ...list.filter((r) => !inRun.includes(r))];
+    const client = p.client_id ? h.input.clients[p.client_id] ?? null : null;
+    const all = [...order(ready), ...order(questions), ...order(emails)];
+    if (!container) {
+      container = {
+        key, kind: 'project', title: p.name, client: client ? { id: client.id, name: client.name } : null, internal: p.internal,
+        mark: p.internal ? { logo_url: null, logo_dark_url: null, monogram: null, icon: 'project' } : { logo_url: client?.logo_url ?? null, logo_dark_url: client?.logo_dark_url ?? null, monogram: client?.logo_url ? null : monogram(client?.name), icon: 'project' },
+        order: null, group: null, status: STATUS.plain, move: null, inside: { tasks: 0, questions: 0, emails: 0 }, done: p.done, quiet_since: null, date: p.date,
+        person_waiting: null, new_count: 0, item_refs: [], citadel_url: `/projects/${projectId}`, unit_keys: [],
+      };
+    }
+    container = {
+      ...container,
+      inside: { tasks: ready.length, questions: questions.length, emails: emails.length },
+      item_refs: all,
+      new_count: all.filter((r) => h.fresh.some((f) => f.ref === r)).length,
+      citadel_url: `/projects/${projectId}`,
+    };
+    const names = { clients: h.input.clients, projects: h.projects };
+    return {
+      container,
+      items: all.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i),
+      sections: [
+        { key: 'ready', title: SECTION.ready, item_refs: order(ready) },
+        { key: 'questions', title: SECTION.questions, item_refs: order(questions) },
+        { key: 'emails', title: SECTION.emails, item_refs: order(emails) },
+      ],
+      read_at: now.toISOString(),
+      timezone: h.timezone,
+    };
+  }
+
+  if (!container) throw new ApiError('Not found', 404, 'not_found');
+  const names = { clients: h.input.clients, projects: h.projects };
+  const items = container.item_refs.map((r) => toItem(h, r, names)).filter((i): i is HubItem => !!i);
+  let sections: HubSection[];
+  if (container.kind === 'admin') {
+    const groups = new Map<string, HubSection>();
+    for (const r of container.item_refs) {
+      const it = h.input.items[r];
+      if (!it) continue;
+      const head = HUB_ADMIN_HEADS.find((x) => x.test({ type: it.type, tags: it.tags, email_intent: it.email_intent, triage: it.triage, title: it.title }))!;
+      const g = groups.get(head.key) ?? { key: head.key, title: head.title, item_refs: [] };
+      g.item_refs.push(r);
+      groups.set(head.key, g);
+    }
+    sections = HUB_ADMIN_HEADS.map((x) => groups.get(x.key)).filter((g): g is HubSection => !!g);
+  } else if (container.kind === 'emails') {
+    const groups = new Map<string, HubSection>();
+    for (const r of container.item_refs) {
+      const it = h.input.items[r];
+      if (!it) continue;
+      const c = it.client_id ? h.input.clients[it.client_id]?.name ?? null : null;
+      const p = it.project_id ? h.projects[it.project_id]?.name ?? SECTION.noProject : SECTION.noProject;
+      const title = c ? `${c}, ${p}` : p;
+      const g = groups.get(title) ?? { key: `g${groups.size}`, title, item_refs: [] };
+      g.item_refs.push(r);
+      groups.set(title, g);
+    }
+    sections = [...groups.values()];
+  } else {
+    sections = sectionsByType(container.item_refs, h.input.items);
+  }
+  let incident: HubIncident | undefined;
+  if (container.kind === 'incident') {
+    const siteId = key.slice('c:incident:site:'.length);
+    const inc = await db.homeSiteIncident.findFirst({ where: { user_id: ownerId, site_id: siteId, closed_at: null }, orderBy: { started_at: 'desc' } });
+    if (inc) incident = { site_id: siteId, domain: inc.domain, since: inc.started_at.toISOString(), last_checked_at: inc.last_checked_at?.toISOString() ?? null, last_check_up: inc.last_check_up, summary: inc.check_summary };
+  }
+  return { container, items, sections, ...(incident ? { incident } : {}), read_at: now.toISOString(), timezone: h.timezone };
+}
+
+// ------------------------------------------------------------------------------------------------ GET /api/hub/list/:kind
+
+export const LIST_KEYS: readonly HubListKey[] = ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'];
+
+export async function loadList(db: PrismaClient, ownerId: string, key: HubListKey, now: Date): Promise<HubList> {
+  const h = await readHub(db, ownerId, now);
+  const base = { key, title: LIST_TITLE[key], read_at: now.toISOString(), timezone: h.timezone };
+  if (key === 'new') return { ...base, containers: [], fresh: h.fresh.map(freshOut) };
+  if (key === 'projects') {
+    const rows = await db.project.findMany({
+      where: { is_deleted: false, status: { in: [...ACTIVE_PROJECT] } },
+      select: { id: true },
+      orderBy: { name: 'asc' },
+    });
+    const facts = await readProjects(db, rows.map((r) => r.id));
+    const clients = await readClients(db, [...new Set(Object.values(facts).map((p) => p.client_id).filter((v): v is string => !!v))]);
+    const projects: HubProjectRow[] = rows.map((r) => {
+      const p = facts[r.id];
+      const c = h.containers.find((x) => x.key === `c:project:${r.id}`);
+      const client = p.client_id ? clients[p.client_id] ?? null : null;
+      const quietDays = p.last_movement ? Math.floor((now.getTime() - p.last_movement.getTime()) / DAY_MS) : null;
+      return {
+        id: r.id,
+        name: p.name,
+        client: client ? { id: client.id, name: client.name } : null,
+        internal: p.internal,
+        mark: p.internal ? { logo_url: null, logo_dark_url: null, monogram: null, icon: 'project' } : { logo_url: client?.logo_url ?? null, logo_dark_url: client?.logo_dark_url ?? null, monogram: client?.logo_url ? null : monogram(client?.name), icon: 'project' },
+        stage: p.status === 'ready' ? 'Ready' : 'In progress',
+        status: c?.status ?? STATUS.plain,
+        done: p.done,
+        quiet_since: c?.quiet_since ?? (quietDays !== null && quietDays > QUIET_DAYS && p.last_movement ? shortDate(p.last_movement.toISOString(), h.timezone) : null),
+        url: `/projects/${r.id}`,
+        hub_url: `/hub/project/${r.id}`,
+      };
+    });
+    return { ...base, containers: [], projects };
+  }
+  const containers = h.containers.filter((c) => listKeyOf(c) === key);
+  if (key === 'deal') {
+    const shown = new Set(containers.flatMap((c) => c.item_refs).filter((r) => r.startsWith('task:')).map((r) => r.slice(5)));
+    const accords = await db.accord.findMany({
+      where: { is_deleted: false, status: { notIn: ['lost', 'active', 'signed'] } },
+      select: { id: true, name: true, status: true, client: { select: { name: true } }, tasks: { select: { id: true } } },
+      orderBy: { entered_current_status_at: 'asc' },
+    });
+    const others = accords
+      .filter((a) => !a.tasks.some((t) => shown.has(t.id)))
+      .map((a) => ({ id: a.id, name: a.name, client: a.client?.name ?? null, stage: a.status.charAt(0).toUpperCase() + a.status.slice(1), url: `/deals/${a.id}` }));
+    return { ...base, title: LIST_TITLE.deal, containers, others, ...(others.length ? {} : {}) };
+  }
+  return { ...base, containers };
+}
+
+export const NOT_WAITING_TITLE = NOT_WAITING_ON_YOU;

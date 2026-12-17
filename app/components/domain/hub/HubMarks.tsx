@@ -1,0 +1,83 @@
+'use client';
+
+import * as React from 'react';
+import { CircleDot, Clock, Coins, Circle, ClipboardList, Folder, House, ListTodo, Mail, MessageSquare, OctagonAlert, Tag, TriangleAlert, User, type LucideIcon } from 'lucide-react';
+import { doneText } from '@/lib/hub/copy';
+import type { HubKind, HubMark, HubStatus } from '@/lib/hub/types';
+
+const KIND_ICON: Record<HubKind, LucideIcon> = {
+  project: Folder,
+  client: MessageSquare,
+  person: User,
+  item: ListTodo,
+  deal: Tag,
+  incident: TriangleAlert,
+  money: Coins,
+  admin: ClipboardList,
+  emails: Mail,
+};
+
+/** One lucide icon in a square tinted tile. */
+export function KindTile({ kind, internal = false, size = 'md' }: { kind: HubKind; internal?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+  const Icon = kind === 'project' && internal ? House : KIND_ICON[kind];
+  return (
+    <span className={`hub-tile ${size === 'sm' ? 'hub-tile-sm' : size === 'lg' ? 'hub-tile-lg' : ''}`} aria-hidden="true">
+      <Icon />
+    </span>
+  );
+}
+
+const STATUS_ICON: Record<HubStatus['shape'], LucideIcon> = {
+  go: CircleDot,
+  wait: Clock,
+  stuck: OctagonAlert,
+  down: TriangleAlert,
+  plain: Circle,
+};
+
+/** The status word with a shape marker, never colour alone. */
+export function StatusMark({ status }: { status: HubStatus }) {
+  const Icon = STATUS_ICON[status.shape];
+  return (
+    <span className="hub-status" data-shape={status.shape}>
+      <Icon aria-hidden="true" />
+      {status.word}
+    </span>
+  );
+}
+
+/** The client's logo (and its dark twin), else a monogram tile; internal work shows the house icon in the head instead. */
+export function LogoMark({ mark, internal }: { mark: HubMark; internal: boolean }) {
+  if (mark.logo_url) {
+    return (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={mark.logo_url} alt="" className="hub-card-logo hub-logo-light" data-has-dark={mark.logo_dark_url ? 'true' : 'false'} />
+        {mark.logo_dark_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={mark.logo_dark_url} alt="" className="hub-card-logo hub-logo-dark" />
+        )}
+      </>
+    );
+  }
+  if (!internal && mark.monogram) {
+    return (
+      <span className="hub-card-mono" aria-hidden="true">
+        {mark.monogram}
+      </span>
+    );
+  }
+  return null;
+}
+
+export function Meter({ done, total }: { done: number; total: number }) {
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return (
+    <span className="hub-meter">
+      <span className="hub-meter-bar" aria-hidden="true">
+        <span className="hub-meter-fill" style={{ width: `${pct}%` }} />
+      </span>
+      <span>{doneText(done, total)}</span>
+    </span>
+  );
+}

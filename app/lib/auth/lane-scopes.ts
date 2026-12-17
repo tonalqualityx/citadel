@@ -291,6 +291,14 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('PATCH', '/api/priority/runs/:id'),
     r('GET', '/api/priority/today'),
     r('GET', '/api/priority/rank'),
+    // Dashboard version C, the hub (project af34bcb1; task 7dd16cd6; spec 5.0): the screen's reads, the report feed and Dox's handoffs.
+    // Mike's taps (not-now, wrong, undo) are his own session's: no lane carries them.
+    r('GET', '/api/hub'),
+    r('GET', '/api/hub/containers/:key'),
+    r('GET', '/api/hub/list/:kind'),
+    r('POST', '/api/hub/new'),
+    r('GET', '/api/hub/handoffs'),
+    r('PATCH', '/api/hub/handoffs/:id'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -549,6 +557,9 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
   // of Triage, answer a question on a Triage card or as Mike, delete, make a comment, a question or a task visible to a client, open an approval, send mail,
   // touch a price or billing field, or read a credential.
   dox: [
+    // Dashboard version C (task 7dd16cd6; spec 7.3): the handoffs Mike's third Not now or a Wrong made, read and closed in his sweep
+    r('GET', '/api/hub/handoffs'),
+    r('PATCH', '/api/hub/handoffs/:id'),
     r('GET', '/api/auth/me'),
     r('GET', '/api/users'),
     r('GET', '/api/projects'),
@@ -686,6 +697,10 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('PATCH', '/api/priority/runs/:id'),
     r('GET', '/api/priority/today'),
     r('GET', '/api/priority/rank'),
+    // Dashboard version C, the hub (task 7dd16cd6; spec 5.0): the screen's reads only
+    r('GET', '/api/hub'),
+    r('GET', '/api/hub/containers/:key'),
+    r('GET', '/api/hub/list/:kind'),
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),

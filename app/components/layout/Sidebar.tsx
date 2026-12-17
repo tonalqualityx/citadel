@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils/cn';
 import { useTerminology } from '@/lib/hooks/use-terminology';
 import { useAuth } from '@/lib/hooks/use-auth';
 import { apiClient } from '@/lib/api/client';
+import { isQuestBoardOwner } from '@/lib/quest-board/owner';
+import { HUB_NAV_LABEL } from '@/lib/hub/copy';
 
 interface NavItem {
   name: string;
@@ -102,11 +104,13 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean } = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const { t, isAwesome } = useTerminology();
-  const { isPmOrAdmin, isAdmin, isTech } = useAuth();
+  const { user, isPmOrAdmin, isAdmin, isTech } = useAuth();
 
   // Dynamic navigation based on terminology preference
   const mainNav: NavItem[] = [
     { name: t('dashboard'), href: '/dashboard', emoji: '🏔️' },
+    // The hub (dashboard version C): Mike only
+    ...(user?.id && isQuestBoardOwner(user.id) ? [{ name: HUB_NAV_LABEL, href: '/hub', emoji: '🧭' }] : []),
     { name: 'Timekeeper', href: '/time', emoji: '⏱️' },
     // Initiatives (design.md 3.1): Mike's bets, pm and admin only
     ...(isPmOrAdmin ? [{ name: 'Initiatives', href: '/initiatives', emoji: '🎯' }] : []),

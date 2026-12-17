@@ -1,0 +1,170 @@
+/**
+ * The hub's routes (dashboard version C, spec 5.0): who may call each one. Reads take Mike's session, the front session and
+ * the bast lane; Mike's taps take his session only (a lane gets 403); the report feed takes the bast lane; the handoffs take
+ * the bast and dox lanes; everyone else 404 not_found. Validation is 400 invalid and every answer is no-store. The services
+ * are covered by the pure tests and the real-database test in lib/hub/__tests__.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+import { AuthError } from '@/lib/api/errors';
+import { BAST_USER_ID, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
+
+vi.mock('@/lib/auth/middleware', () => ({ requireAuth: vi.fn() }));
+vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma' } }));
+vi.mock('@/lib/services/user-timezone', () => ({ resolveUserTimezone: vi.fn().mockResolvedValue('America/New_York') }));
+vi.mock('@/lib/hub/load', () => ({ loadHub: vi.fn(), loadContainer: vi.fn(), loadList: vi.fn(), LIST_KEYS: ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'] }));
+vi.mock('@/lib/hub/not-now', () => ({ notNow: vi.fn() }));
+vi.mock('@/lib/hub/wrong', () => ({ wrong: vi.fn(), undo: vi.fn() }));
+vi.mock('@/lib/hub/new-items', () => ({ upsertReport: vi.fn() }));
+vi.mock('@/lib/hub/handoffs', () => ({ listHandoffs: vi.fn(), closeHandoff: vi.fn() }));
+
+import { requireAuth } from '@/lib/auth/middleware';
+import { loadContainer, loadHub, loadList } from '@/lib/hub/load';
+import { notNow } from '@/lib/hub/not-now';
+import { undo, wrong } from '@/lib/hub/wrong';
+import { upsertReport } from '@/lib/hub/new-items';
+import { closeHandoff, listHandoffs } from '@/lib/hub/handoffs';
+import { GET as hubGET } from '../route';
+import { GET as containerGET } from '../containers/[key]/route';
+import { GET as listGET } from '../list/[kind]/route';
+import { POST as notNowPOST } from '../not-now/route';
+import { POST as wrongPOST } from '../wrong/route';
+import { POST as undoPOST } from '../undo/route';
+import { POST as newPOST } from '../new/route';
+import { GET as handoffsGET } from '../handoffs/route';
+import { PATCH as handoffPATCH } from '../handoffs/[id]/route';
+
+const auth = vi.mocked(requireAuth);
+const OWNER = { userId: MIKE_USER_ID, role: 'admin', email: 'm@x', via: 'session' as const };
+const SABEEN = { userId: 'someone-else', role: 'admin', email: 's@x', via: 'session' as const };
+const BAST = { userId: BAST_USER_ID, role: 'pm', email: 'b@x', via: 'api_key' as const, lane: 'bast' };
+const BAST_UNLANED = { userId: BAST_USER_ID, role: 'pm', email: 'b@x', via: 'api_key' as const };
+const FRONT = { userId: BAST_USER_ID, role: 'pm', email: 'b@x', via: 'api_key' as const, lane: 'front-session' };
+const DOX = { userId: BAST_USER_ID, role: 'pm', email: 'b@x', via: 'api_key' as const, lane: 'dox' };
+const CHAT = { userId: BAST_USER_ID, role: 'pm', email: 'b@x', via: 'api_key' as const, lane: 'bast-chat' };
+const OTHER_KEY = { userId: 'someone', role: 'pm', email: 'o@x', via: 'api_key' as const };
+
+const U = '3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11';
+const req = (url: string, method = 'GET', body?: unknown) =>
+  new NextRequest(new URL(url, 'http://localhost'), { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } } : {}) });
+
+const READS = [
+  { name: 'GET hub', run: () => hubGET() },
+  { name: 'GET container', run: () => containerGET(req('/api/hub/containers/x'), { params: Promise.resolve({ key: encodeURIComponent(`c:project:${U}`) }) }) },
+  { name: 'GET list', run: () => listGET(req('/api/hub/list/deal'), { params: Promise.resolve({ kind: 'deal' }) }) },
+];
+const TAPS = [
+  { name: 'not-now', run: () => notNowPOST(req('/api/hub/not-now', 'POST', { keys: [`task:${U}`] })) },
+  { name: 'wrong', run: () => wrongPOST(req('/api/hub/wrong', 'POST', { keys: [`task:${U}`], reason: 'not_mine' })) },
+  { name: 'undo', run: () => undoPOST(req('/api/hub/undo', 'POST', { event_ids: [U] })) },
+];
+const FEED = { name: 'new', run: () => newPOST(req('/api/hub/new', 'POST', { kind: 'report', slug: 'for-mike-a', title: 'A report', url: 'https://reports.becomeindelible.com/for-mike-a/', sent_at: '2027-01-14T15:00:00Z' })) };
+const HANDOFFS = [
+  { name: 'GET handoffs', run: () => handoffsGET(req('/api/hub/handoffs?state=open')) },
+  { name: 'PATCH handoff', run: () => handoffPATCH(req(`/api/hub/handoffs/${U}`, 'PATCH', { state: 'done', outcome: 'split' }), { params: Promise.resolve({ id: U }) }) },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(loadHub).mockResolvedValue({ containers: [] } as never);
+  vi.mocked(loadContainer).mockResolvedValue({ items: [] } as never);
+  vi.mocked(loadList).mockResolvedValue({ containers: [] } as never);
+  vi.mocked(notNow).mockResolvedValue({ results: [], event_ids: [] });
+  vi.mocked(wrong).mockResolvedValue({ results: [], event_ids: [] });
+  vi.mocked(undo).mockResolvedValue({ restored: [] });
+  vi.mocked(upsertReport).mockResolvedValue({ ref_key: 'report:for-mike-a' });
+  vi.mocked(listHandoffs).mockResolvedValue([]);
+  vi.mocked(closeHandoff).mockResolvedValue({} as never);
+});
+
+async function status(c: { run: () => Promise<Response> }) {
+  const res = await c.run();
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  return res.status;
+}
+
+describe('who may call', () => {
+  it('reads: Mike, the front session and the bast lane; everyone else 404', async () => {
+    for (const who of [OWNER, FRONT, BAST, BAST_UNLANED]) {
+      auth.mockResolvedValue(who);
+      for (const c of READS) expect(await status(c), `${c.name} ${JSON.stringify(who)}`).toBe(200);
+    }
+    for (const who of [SABEEN, CHAT, OTHER_KEY, DOX]) {
+      auth.mockResolvedValue(who);
+      for (const c of READS) expect(await status(c), `${c.name} ${JSON.stringify(who)}`).toBe(404);
+    }
+    expect(vi.mocked(loadHub).mock.calls.every((c) => c[1] === MIKE_USER_ID)).toBe(true);
+  });
+
+  it('Mike\'s taps: his session only; a lane that may read gets 403; anyone else 404', async () => {
+    auth.mockResolvedValue(OWNER);
+    for (const c of TAPS) expect(await status(c), c.name).toBe(200);
+    expect(vi.mocked(notNow).mock.calls[0][1]).toEqual({ ownerId: MIKE_USER_ID, actor: 'mike', lane: null });
+    for (const who of [FRONT, BAST, BAST_UNLANED]) {
+      auth.mockResolvedValue(who);
+      for (const c of TAPS) {
+        const res = await c.run();
+        expect(res.status, `${c.name} ${JSON.stringify(who)}`).toBe(403);
+        expect((await res.json()).code).toBe('owner_only');
+      }
+    }
+    for (const who of [SABEEN, CHAT, OTHER_KEY]) {
+      auth.mockResolvedValue(who);
+      for (const c of TAPS) expect(await status(c)).toBe(404);
+    }
+  });
+
+  it('the report feed: the bast lane only', async () => {
+    for (const who of [BAST, BAST_UNLANED]) {
+      auth.mockResolvedValue(who);
+      expect(await status(FEED)).toBe(200);
+    }
+    for (const [who, code] of [[OWNER, 403], [FRONT, 403], [SABEEN, 404], [CHAT, 404]] as const) {
+      auth.mockResolvedValue(who);
+      expect(await status(FEED), JSON.stringify(who)).toBe(code);
+    }
+  });
+
+  it('handoffs: the bast lane and the dox lane only', async () => {
+    for (const who of [BAST, DOX]) {
+      auth.mockResolvedValue(who);
+      for (const c of HANDOFFS) expect(await status(c), `${c.name} ${who.lane}`).toBe(200);
+    }
+    expect(vi.mocked(closeHandoff).mock.calls[1][3]).toEqual({ actor: 'dox', lane: 'dox' });
+    for (const who of [OWNER, FRONT, SABEEN, CHAT]) {
+      auth.mockResolvedValue(who);
+      for (const c of HANDOFFS) expect(await status(c)).toBe(404);
+    }
+  });
+
+  it('no credentials is 401', async () => {
+    auth.mockRejectedValue(new AuthError('Authentication required', 401));
+    for (const c of [...READS, ...TAPS, FEED, ...HANDOFFS]) expect((await c.run()).status, c.name).toBe(401);
+  });
+});
+
+describe('validation', () => {
+  beforeEach(() => auth.mockResolvedValue(OWNER));
+
+  it('a key outside the grammar, no keys, too many keys or an unknown reason is 400 invalid', async () => {
+    for (const body of [{ keys: ['task:nope'] }, { keys: [] }, { keys: Array.from({ length: 51 }, () => `task:${U}`) }, { keys: [`task:${U}`], reasons: ['bored'] }, { keys: [`task:${U}`], extra: 1 }]) {
+      const res = await notNowPOST(req('/api/hub/not-now', 'POST', body));
+      expect(res.status, JSON.stringify(body).slice(0, 80)).toBe(400);
+      expect((await res.json()).code).toBe('invalid');
+    }
+    expect((await wrongPOST(req('/api/hub/wrong', 'POST', { keys: [`task:${U}`] }))).status).toBe(400);
+    expect(notNow).not.toHaveBeenCalled();
+  });
+
+  it('a card key that does not parse, and an unknown list, are 400', async () => {
+    expect((await containerGET(req('/x'), { params: Promise.resolve({ key: encodeURIComponent('c:nope') }) })).status).toBe(400);
+    expect((await listGET(req('/x'), { params: Promise.resolve({ kind: 'everything' }) })).status).toBe(400);
+  });
+
+  it('the report feed takes only report page links', async () => {
+    auth.mockResolvedValue(BAST);
+    const res = await newPOST(req('/api/hub/new', 'POST', { kind: 'report', slug: 'a', title: 'A', url: 'https://example.test/a', sent_at: '2027-01-14T15:00:00Z' }));
+    expect(res.status).toBe(400);
+    expect(upsertReport).not.toHaveBeenCalled();
+  });
+});

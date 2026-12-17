@@ -117,6 +117,8 @@ model User {
   home_score_weights      HomeScoreWeight[]      @relation("HomeScoreWeightUser")
   // Quest Board (task 95cfe4ed): the owner's boards, one per local day
   quest_board_days        QuestBoardDay[]        @relation("QuestBoardDayOwner")
+  hub_settings            HubSettings?           @relation("HubSettingsUser")
+  hub_item_states         HubItemState[]         @relation("HubItemStateUser")
   priority_runs           PriorityRun[]          @relation("PriorityRunOwner")
 
   @@map("users")
@@ -6847,4 +6849,106 @@ model OrderCheck {
   @@index([task_id])
   @@index([state, owed_at])
   @@map("order_checks")
+}
+
+// ============================================
+// DASHBOARD VERSION C (project af34bcb1; spec ~/Documents/projects/dashboard-version-c/work/architecture.md)
+// Step 1 (task 7dd16cd6): hub_core, section 3.1. Mike's own state on the new dashboard; never written by a job.
+// ============================================
+
+model HubSettings {
+  id                   String    @id @default(uuid()) @db.Uuid
+  user_id              String    @unique @db.Uuid
+  user                 User      @relation("HubSettingsUser", fields: [user_id], references: [id], onDelete: Cascade)
+  new_from             DateTime // nothing made before this enters the New spot (reports are exempt, 7.4)
+  home_switched_at     DateTime?
+  home_switched_source String?   @db.VarChar(300)
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  @@map("hub_settings")
+}
+
+model HubItemState {
+  id              String    @id @default(uuid()) @db.Uuid
+  user_id         String    @db.Uuid
+  user            User      @relation("HubItemStateUser", fields: [user_id], references: [id], onDelete: Cascade)
+  key             String    @db.VarChar(300) // an item ref or a container key (c:...)
+  bumps           Int       @default(0) // Not now count on this key, all time
+  not_now_at      DateTime?
+  return_at       DateTime? // null or past means shown
+  not_now_reasons String[]  @default([])
+  not_now_note    String?   @db.Text
+  wrong_at        DateTime? // set means hidden, until undone
+  wrong_reason    String?   @db.VarChar(20) // already_done | duplicate | not_mine | out_of_date
+  wrong_note      String?   @db.Text
+  new_cleared_at  DateTime? // it left the New spot by a Not now there
+  first_seen_at   DateTime  @default(now())
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  @@unique([user_id, key])
+  @@index([user_id, return_at])
+  @@map("hub_item_state")
+}
+
+model HubEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  key        String   @db.VarChar(300)
+  action     String   @db.VarChar(20) // not_now | new_cleared | wrong | undo | handoff | handoff_done | answer
+  before     Json?
+  after      Json?
+  reasons    String[] @default([])
+  note       String?  @db.Text
+  actor      String   @db.VarChar(12) // mike | bast | dox
+  lane       String?  @db.VarChar(40)
+  undo_of    String?  @db.Uuid
+  created_at DateTime @default(now())
+
+  @@index([user_id, key, created_at])
+  @@map("hub_events")
+}
+
+model HubHandoff {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  key          String    @db.VarChar(300)
+  kind         String    @db.VarChar(20) // third_not_now | wrong
+  reason       String?   @db.VarChar(20)
+  reasons      String[]  @default([])
+  note         String?   @db.Text
+  task_id      String?   @db.Uuid
+  question_id  String?   @db.Uuid
+  project_id   String?   @db.Uuid
+  thread_key   String?   @db.VarChar(300)
+  comment_id   String?   @db.Uuid
+  state        String    @default("open") @db.VarChar(10) // open | done | void
+  outcome      String?   @db.VarChar(20) // split | dropped | reassigned | closed | kept | rewritten
+  outcome_note String?   @db.Text
+  handled_at   DateTime?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+
+  @@index([state, created_at])
+  @@index([project_id, state])
+  @@map("hub_handoffs")
+}
+
+model HubNewItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  user_id       String   @db.Uuid
+  kind          String   @db.VarChar(12) // report
+  ref_key       String   @db.VarChar(300) // report:<slug>
+  title         String   @db.VarChar(300)
+  url           String   @db.VarChar(1000)
+  task_id       String?  @db.Uuid
+  mike_task_ids String[] @default([])
+  question_ids  String[] @default([]) // <task id>:<question id>
+  sent_at       DateTime
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@unique([user_id, ref_key])
+  @@map("hub_new_items")
 }

@@ -42,6 +42,9 @@ beforeEach(() => {
 
 
 const ALLOWED: [string, string][] = [
+  // the hub handoffs (task 7dd16cd6; spec 7.3)
+  ['GET', '/api/hub/handoffs'],
+  ['PATCH', '/api/hub/handoffs/7f1c'],
   ['GET', '/api/auth/me'],
   ['GET', '/api/users'],
   ['GET', '/api/projects'],
@@ -108,6 +111,9 @@ const ALLOWED: [string, string][] = [
 ];
 
 const DENIED: [string, string][] = [
+  ['GET', '/api/hub'],
+  ['POST', '/api/hub/not-now'],
+  ['POST', '/api/hub/new'],
   // moving anything out of Triage: releasing, the shape, dropping, closing as done
   ['PUT', '/api/tasks/7f1c/triage/shape'],
   ['POST', '/api/home/act'],

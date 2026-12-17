@@ -1,0 +1,220 @@
+/**
+ * Dashboard version C, the hub (project af34bcb1; spec ~/Documents/projects/dashboard-version-c/work/architecture.md).
+ * The shapes the hub's routes answer and its screens read. Section numbers below are the spec's.
+ */
+
+export type HubKind = 'incident' | 'deal' | 'project' | 'client' | 'person' | 'item' | 'admin' | 'emails' | 'money';
+
+/** The card's marks (4.5, 6.2): the client's logo, else a monogram; internal work shows the house icon. */
+export interface HubMark {
+  logo_url: string | null;
+  logo_dark_url: string | null;
+  monogram: string | null;
+  icon: HubKind;
+}
+
+export type HubStatusShape = 'go' | 'wait' | 'stuck' | 'down' | 'plain';
+
+export interface HubStatus {
+  word: string;
+  shape: HubStatusShape;
+}
+
+/** A real date (7.5): only a date someone outside gave. */
+export interface HubDate {
+  at: string;
+  label: string; // "Jan 19"
+  source: string; // "Nerd Herd email, Dec 16"
+}
+
+export interface HubMove {
+  text: string;
+  minutes: number | null;
+  ref: string;
+}
+
+/** One card on the hub (4.5). */
+export interface HubContainer {
+  key: string; // 4.2
+  kind: HubKind;
+  title: string;
+  client: { id: string; name: string } | null;
+  internal: boolean;
+  mark: HubMark;
+  order: number | null; // 4.3
+  group: 'now' | 'today' | 'counted' | null;
+  status: HubStatus; // 4.6
+  move: HubMove | null; // the best unit's line.move, as the run wrote it
+  inside: { tasks: number; questions: number; emails: number }; // visible items that are his
+  done: { done: number; total: number } | null; // projects only
+  quiet_since: string | null; // "Nov 26", only past 7 quiet days
+  date: HubDate | null; // the earliest real date among its items, or the project's
+  person_waiting: string | null;
+  new_count: number;
+  item_refs: string[]; // visible items, run member order, then the rest by created_at
+  citadel_url: string | null; // the full project or task screen
+  unit_keys: string[];
+}
+
+/** One count card at the top (6.2). `figure` is shown as is; `href` opens its list, null when it opens nothing. */
+export type HubCountKey = 'ready_to_invoice' | 'owed' | 'sales' | 'projects' | 'agents';
+export interface HubCount {
+  key: HubCountKey;
+  label: string;
+  figure: string; // "could not read" when its read failed
+  line: string | null;
+  href: string | null;
+  failed: boolean;
+}
+
+/** The list keys the count cells open (`/hub/list/<key>`). */
+export type HubListKey = 'deal' | 'clientproject' | 'client' | 'own' | 'emails' | 'admin' | 'money' | 'incident' | 'projects' | 'new';
+
+export interface HubCountedCell {
+  key: Exclude<HubListKey, 'projects' | 'new' | 'incident'>;
+  icon: HubKind;
+  internal: boolean; // the own-projects cell shows the house icon
+  label: string;
+  count: number;
+}
+
+/** The New spot (7.4). */
+export interface HubFresh {
+  ref: string;
+  kind: 'task' | 'question' | 'report' | 'arrival';
+  title: string;
+  container_key: string | null;
+  url: string | null; // a report's private link; a card's Citadel link otherwise
+  when: string; // ISO
+}
+
+/** GET /api/hub (5.1). */
+export interface HubScreen {
+  run: { id: string; date: string; built_at: string; ruleset: string } | null; // null: no morning run yet today
+  read_at: string;
+  timezone: string;
+  counts: HubCount[];
+  containers: HubContainer[]; // every visible container with an order, plus c:emails when it holds anything
+  counted: HubCountedCell[];
+  rest: { waiting_on_others: number; moving_without_you: number; held_for_admin_day: number; put_off: number };
+  fresh: HubFresh[]; // at most 8
+  fresh_more: number;
+  /** The words for the next business day a first Not now returns on, "Fri, Dec 18", for the sheet. */
+  next_day_label: string;
+}
+
+/** One row inside a container (5.2). */
+export interface HubItem {
+  ref: string;
+  type: 'task' | 'question' | 'email' | 'report' | 'note';
+  title: string;
+  detail: string | null; // task description summary or email gist, 1 to 3 sentences
+  minutes: number | null;
+  client: string | null;
+  project: string | null;
+  from: string | null; // emails: the sender's name only, never an address
+  received: string | null; // "Dec 12"
+  options: { id: string; label: string }[]; // questions; empty means a free answer
+  answer_route: string | null; // the existing question answer route (POST)
+  answer_version: string | null; // project questions send it back as `version`
+  thread_url: string | null;
+  citadel_url: string | null;
+  task_id: string | null; // a task row opens in the peek
+  bumps: number;
+  date: HubDate | null;
+  draft_ready: boolean;
+  is_new: boolean;
+}
+
+export interface HubSection {
+  key: string;
+  title: string | null;
+  item_refs: string[];
+}
+
+/** The incident facts on its inner screen in step 1 (6.3). */
+export interface HubIncident {
+  site_id: string;
+  domain: string;
+  since: string | null; // ISO
+  last_checked_at: string | null;
+  last_check_up: boolean | null;
+  summary: string | null;
+}
+
+/** GET /api/hub/containers/:key (5.2). */
+export interface HubContainerScreen {
+  container: HubContainer;
+  items: HubItem[];
+  sections: HubSection[];
+  incident?: HubIncident;
+  read_at: string;
+  timezone: string;
+}
+
+export interface HubProjectRow {
+  id: string;
+  name: string;
+  client: { id: string; name: string } | null;
+  internal: boolean;
+  mark: HubMark;
+  stage: 'Ready' | 'In progress';
+  status: HubStatus;
+  done: { done: number; total: number } | null;
+  quiet_since: string | null;
+  url: string; // the full project screen
+  hub_url: string; // the my-work view
+}
+
+export interface HubAccordRow {
+  id: string;
+  name: string;
+  client: string | null;
+  stage: string;
+  url: string;
+}
+
+/** GET /api/hub/list/:kind (5.3). */
+export interface HubList {
+  key: HubListKey;
+  title: string;
+  containers: HubContainer[];
+  projects?: HubProjectRow[];
+  others?: HubAccordRow[]; // deals not waiting on him
+  fresh?: HubFresh[]; // the whole New spot
+  read_at: string;
+  timezone: string;
+}
+
+export type NotNowReason = 'too_big' | 'waiting_other' | 'need_info' | 'wrong_day' | 'someone_else';
+export type WrongReason = 'already_done' | 'duplicate' | 'not_mine' | 'out_of_date';
+
+export interface HubNotNowResult {
+  results: { key: string; return_at: string | null; bumps: number; handed_to_dox: boolean; new_cleared: boolean; held_by_date: boolean }[];
+  event_ids: string[];
+}
+
+export interface HubWrongResult {
+  results: { key: string; handoff_id: string | null; closed: boolean }[];
+  event_ids: string[];
+}
+
+export interface HubHandoffRow {
+  id: string;
+  key: string;
+  kind: 'third_not_now' | 'wrong';
+  reason: string | null;
+  reasons: string[];
+  note: string | null;
+  title: string;
+  card_url: string | null;
+  task_id: string | null;
+  question_id: string | null;
+  project_id: string | null;
+  thread_key: string | null;
+  state: string;
+  outcome: string | null;
+  outcome_note: string | null;
+  created_at: string;
+  handled_at: string | null;
+}

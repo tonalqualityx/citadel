@@ -1,0 +1,290 @@
+/**
+ * Every word the hub shows (spec 4.5, 10 "Words"): no dashes, no score, no streak, no rung, no internal word, no age as
+ * shame. Shared by the routes and the screens, so it imports nothing server only. A copy test scans this file.
+ */
+import type { HubKind, HubListKey, HubStatus, NotNowReason, WrongReason } from './types';
+
+export const HUB_TITLE = 'Citadel';
+export const HUB_NAV_LABEL = 'New dashboard';
+export const OLD_BOARD_LABEL = 'The old board';
+
+export const NOT_NOW_REASONS: readonly { id: NotNowReason; label: string }[] = [
+  { id: 'too_big', label: 'Too big for today' },
+  { id: 'waiting_other', label: 'Waiting on something else' },
+  { id: 'need_info', label: 'Need more information' },
+  { id: 'wrong_day', label: 'Wrong day for it' },
+  { id: 'someone_else', label: 'Should go to someone else' },
+];
+
+export const WRONG_REASONS: readonly { id: WrongReason; label: string }[] = [
+  { id: 'already_done', label: 'Already done' },
+  { id: 'duplicate', label: 'Duplicate' },
+  { id: 'not_mine', label: 'Not mine' },
+  { id: 'out_of_date', label: 'Out of date' },
+];
+
+export function notNowReasonLabel(id: string): string {
+  return NOT_NOW_REASONS.find((r) => r.id === id)?.label ?? id;
+}
+
+export function wrongReasonLabel(id: string): string {
+  return WRONG_REASONS.find((r) => r.id === id)?.label ?? id;
+}
+
+/** The kind label on a card head. */
+export function kindLabel(kind: HubKind, internal: boolean): string {
+  if (kind === 'project') return internal ? 'Our project' : 'Project';
+  return {
+    incident: 'Site down',
+    deal: 'Deal',
+    client: 'Client',
+    person: 'Person',
+    item: 'To do',
+    admin: 'Admin',
+    emails: 'Emails',
+    money: 'Money owed',
+  }[kind];
+}
+
+export const ADMIN_TITLE = 'Admin';
+export const EMAILS_TITLE = 'Emails that need you';
+export const MONEY_TITLE = 'Money owed to us';
+
+export const STATUS: Record<'down' | 'go' | 'wait' | 'stuck' | 'plain', HubStatus> = {
+  down: { word: 'Down', shape: 'down' },
+  go: { word: 'Your move', shape: 'go' },
+  wait: { word: 'Waiting on client', shape: 'wait' },
+  stuck: { word: 'Stuck', shape: 'stuck' },
+  plain: { word: 'Moving', shape: 'plain' },
+};
+
+export const SECTION = {
+  now: 'Needs you now',
+  today: 'Today',
+  counted: 'Everything else that needs you, counted',
+  countedNote: 'Each number is the full count of that kind, including today’s picks. Tap one for the plain list.',
+  newSpot: 'New',
+  newEmpty: 'Nothing new since the morning list.',
+  ready: 'Ready for you',
+  questions: 'Open questions',
+  emails: 'Emails',
+  noProject: 'No project',
+};
+
+export const COUNTED_LABEL: Record<Exclude<HubListKey, 'projects' | 'new' | 'incident'>, string> = {
+  deal: 'Deals',
+  clientproject: 'Client projects',
+  client: 'Client requests',
+  own: 'Our own projects',
+  emails: 'Emails',
+  money: 'Money owed',
+  admin: 'Admin',
+};
+
+export const LIST_TITLE: Record<HubListKey, string> = {
+  deal: 'Deals',
+  clientproject: 'Client projects',
+  client: 'Client requests',
+  own: 'Our own projects',
+  emails: 'Emails that need you',
+  money: 'Money owed to us',
+  admin: 'Admin',
+  incident: 'Sites down',
+  projects: 'Active projects',
+  new: 'New',
+};
+
+export const NOT_WAITING_ON_YOU = 'Not waiting on you';
+export const NO_RUN_YET = 'This morning’s list is not built yet.';
+export const NOTHING_HERE = 'Nothing is waiting for you right now.';
+export const NOTHING_LEFT = 'Nothing is left here.';
+export const COULD_NOT_READ = 'could not read';
+export const OPEN_FULL_PROJECT = 'Open the full project';
+export const OPEN_THREAD = 'Open the thread';
+export const BACK = 'Back to the main screen';
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "This morning's list. Built 5:00 am today, Thu Dec 17. Read from Citadel 9:41 am." */
+export function trustLine(builtAt: string | null, readAt: string, timezone: string, now = new Date()): string {
+  const read = `Read from Citadel ${clock(readAt, timezone)}.`;
+  if (!builtAt) return `${NO_RUN_YET} ${read}`;
+  const sameDay = dayKey(builtAt, timezone) === dayKey(now.toISOString(), timezone);
+  return `This morning’s list. Built ${clock(builtAt, timezone)}${sameDay ? ' today' : ''}, ${weekdayLabel(builtAt, timezone)}. ${read}`;
+}
+
+/** "5:00 am" */
+export function clock(iso: string, timezone: string): string {
+  const s = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+  return s.replace(/\s*AM$/i, ' am').replace(/\s*PM$/i, ' pm');
+}
+
+/** "Thu Dec 17" */
+export function weekdayLabel(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso)).replace(',', '');
+}
+
+/** "Fri, Dec 18" */
+export function returnDayLabel(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso));
+}
+
+/** "Dec 12" */
+export function shortDate(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: timezone, month: 'short', day: 'numeric' }).format(new Date(iso));
+}
+
+function dayKey(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+}
+
+/** "51 waiting on others. 2 moving without you. 3 put off." */
+export function restLine(rest: { waiting_on_others: number; moving_without_you: number; held_for_admin_day: number; put_off: number }): string {
+  const parts = [`${rest.waiting_on_others} waiting on others.`, `${rest.moving_without_you} moving without you.`];
+  if (rest.held_for_admin_day > 0) parts.push(`${rest.held_for_admin_day} held for admin day.`);
+  parts.push(`${rest.put_off} put off.`);
+  return parts.join(' ');
+}
+
+export function todayLine(n: number): string {
+  return n === 0 ? 'Nothing else is picked for today.' : `${plural(n, 'thing')} picked for today.`;
+}
+
+export function minutesText(m: number | null): string | null {
+  return m ? `About ${m} min` : null;
+}
+
+export function insideText(inside: { tasks: number; questions: number; emails: number }): string {
+  const parts: string[] = [];
+  if (inside.tasks) parts.push(plural(inside.tasks, 'task'));
+  if (inside.questions) parts.push(plural(inside.questions, 'question'));
+  if (inside.emails) parts.push(plural(inside.emails, 'email'));
+  return parts.join(', ');
+}
+
+export function quietSinceText(label: string): string {
+  return `Quiet since ${label}`;
+}
+
+export function waitingText(name: string): string {
+  return `Waiting on ${name}`;
+}
+
+export function newCountText(n: number): string {
+  return `${n} new`;
+}
+
+export function moreText(n: number): string {
+  return `and ${n} more`;
+}
+
+export function selectedBar(n: number): string {
+  return `${n} selected.`;
+}
+
+export const BUTTON = {
+  notNow: 'Not now',
+  wrong: 'This shouldn’t be here',
+  remove: 'Remove',
+  cancel: 'Cancel',
+  clear: 'Clear',
+  undo: 'Undo',
+  answer: 'Answer',
+  close: 'Close',
+};
+
+export const SHEET = {
+  notNowTitle: 'Not now',
+  notNowLead: 'Why, if you like. Pick any that fit.',
+  notNowReturn: 'The system picks the day it comes back.',
+  wrongTitle: 'This shouldn’t be here',
+  wrongLead: 'Why it does not belong on your screen.',
+  noteLabel: 'A note, if you like',
+  putOffTwice: 'Put off twice. A third time sends it to Dox.',
+};
+
+/** The toast after a Not now (7.1). */
+export function notNowToast(result: { return_at: string | null; handed_to_dox: boolean; held_by_date: boolean; new_cleared: boolean }[], timezone: string, now = new Date()): string {
+  const n = result.length;
+  if (result.some((r) => r.handed_to_dox)) return 'Put off three times. It goes to Dox to split, drop or reassign.';
+  if (result.every((r) => r.new_cleared)) return n === 1 ? 'Cleared from New. It stays in its card.' : `Cleared ${n} from New. They stay in their cards.`;
+  const back = result.map((r) => r.return_at).filter((v): v is string => !!v).sort()[0] ?? null;
+  if (!back || new Date(back).getTime() <= now.getTime()) return 'It has a date coming up, so it stays in front of you.';
+  return `Cleared ${n}. Back in front of you ${returnDayLabel(back, timezone)}.`;
+}
+
+export const WRONG_TOAST = 'Removed. Dox hears why.';
+export const UNDONE_TOAST = 'Put back.';
+
+/** The internal comment a handoff posts on its card (7.3), with Dox mentioned. No mention of Mike. */
+export function handoffComment(kind: 'third_not_now' | 'wrong', wrongReason: string | null, reasons: string[], note: string | null): string {
+  const head = kind === 'third_not_now' ? 'Mike put this off three times.' : `Mike marked this as not belonging on his screen: ${wrongReasonLabel(wrongReason ?? '')}.`;
+  const why = reasons.length ? ` His reasons: ${[...new Set(reasons)].map(notNowReasonLabel).join(', ')}.` : '';
+  const said = note ? ` His note: "${note}".` : '';
+  return `@Dox ${head}${why}${said} Split it, drop it, reassign it, or close it on proof. ~ Bast`;
+}
+
+export const HANDOFF_UNDONE_COMMENT = 'Mike undid this. Nothing to do. ~ Bast';
+
+/** The training note on an email ask closed by "This shouldn't be here" (7.2). */
+export function wrongEmailNote(reason: string, note: string | null): string {
+  return `Not for Mike: ${wrongReasonLabel(reason)}.${note ? ` ${note}` : ''}`;
+}
+
+export const ADMIN_HEADS = {
+  bills: 'Bills and paperwork',
+  books: 'The books',
+  triage: 'Triage',
+  system: 'How the system runs',
+  keys: 'Keys and switches',
+  other: 'Other admin',
+};
+
+/** Small words the screens need that the lists above do not hold (added with the screens). */
+export const UI = {
+  next: 'Next:',
+  from: 'From',
+  received: 'Received',
+  showDetails: 'Show details',
+  hideDetails: 'Hide details',
+  draftReady: 'Draft ready',
+  task: 'Task',
+  question: 'Question',
+  email: 'Email',
+  report: 'Report',
+  note: 'Note',
+  site: 'Site',
+  yourAnswer: 'Your answer',
+  answers: 'Answers',
+  selectRow: 'Select',
+  domain: 'Domain',
+  downSince: 'Down since',
+  lastChecked: 'Last checked',
+  doneLabel: 'Done',
+  dateLabel: 'Date',
+  waitingLabel: 'Waiting',
+  client: 'Client',
+  stage: 'Stage',
+  status: 'Status',
+  myWork: 'My work view',
+  fullScreen: 'Full screen',
+  openInCitadel: 'Open in Citadel',
+  loading: 'Loading',
+  couldNotLoad: 'This did not load. Try again in a moment.',
+  tryAgain: 'Try again',
+  newTag: 'New',
+};
+
+export function putOffText(bumps: number): string {
+  return bumps === 2 ? 'Put off twice' : `Put off ${bumps} times`;
+}
+
+export function doneText(done: number, total: number): string {
+  return `${done} of ${total} done`;
+}
+
+export function cardNotNowLabel(title: string): string {
+  return `${BUTTON.notNow}: ${title}`;
+}
