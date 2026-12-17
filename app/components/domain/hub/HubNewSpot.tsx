@@ -6,6 +6,8 @@ import { FileText, ListTodo, Mail, MessageSquare, type LucideIcon } from 'lucide
 import { useTaskPeek } from '@/lib/contexts/task-peek-context';
 import type { HubFresh } from '@/lib/hub/types';
 import { BUTTON, SECTION, clock, moreText, shortDate } from '@/lib/hub/copy';
+import { freshTint } from '@/lib/hub/tint';
+import { TintTile } from './HubMarks';
 import { useHubActions } from './HubSheets';
 
 const FRESH_ICON: Record<HubFresh['kind'], LucideIcon> = { task: ListTodo, question: MessageSquare, report: FileText, arrival: Mail };
@@ -54,7 +56,7 @@ export function NewRow({ fresh, timezone }: { fresh: HubFresh; timezone?: string
 
   return (
     <li className="hub-new-row" data-ref={fresh.ref}>
-      <Icon aria-hidden="true" className="h-4 w-4 flex-none hub-muted" />
+      <TintTile icon={Icon} tint={freshTint(fresh.kind)} />
       <span className="flex-1 min-w-0">{title}</span>
       <span className="text-sm hub-muted whitespace-nowrap">
         {shortDate(fresh.when, tz)}, {clock(fresh.when, tz)}

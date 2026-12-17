@@ -8,6 +8,7 @@ import type { HubContainerScreen, HubItem } from '@/lib/hub/types';
 import { BACK, BUTTON, INCIDENT_UI, NOTHING_LEFT, OPEN_FULL_PROJECT, UI, clock, kindLabel, shortDate, waitingText } from '@/lib/hub/copy';
 import { BackLink, HubFrame, HubLoadError, HubLoading } from './HubFrame';
 import { HubItemRow } from './HubItemRow';
+import { containerTint } from '@/lib/hub/tint';
 import { KindTile, LogoMark, Meter, StatusMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
 import { HubIncidentClose, HubIncidentTimeline } from './HubIncidentTimeline';
@@ -41,7 +42,7 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
   return (
     <>
       <BackLink label={BACK} />
-      <header className="hub-card" data-incident={incidentCard}>
+      <header className="hub-card" data-incident={incidentCard} data-kind={c.kind} data-tint={containerTint(c.kind)}>
         <LogoMark mark={c.mark} internal={c.internal} />
         <div className="hub-card-head">
           <KindTile kind={c.kind} internal={c.internal} />

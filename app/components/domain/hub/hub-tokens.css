@@ -67,6 +67,44 @@
 
 /* The card: full hairline, no radius, no edge stripe. */
 [data-hub] .hub-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 0; }
+
+/* Kind tints (task 0160bfde): one quiet colour per kind of card, used the same way everywhere. A card or count of a kind
+   gets a tinted ground with a full hairline of that colour; its kind icon sits in a tile of the same tint. Grounds are a
+   small share of the kind's ink mixed into Citadel's own card colour, so every theme keeps its own surface. Square, no
+   edge stripe; the icon and the kind's word always ride with the colour. Kinds: lib/hub/tint.ts. */
+[data-hub] [data-tint="incident"] { --k-ink: var(--hub-incident-line); }
+[data-hub] [data-tint="deal"] { --k-ink: #6B4FA0; }
+[data-hub] [data-tint="project"] { --k-ink: #3F6F96; }
+[data-hub] [data-tint="people"] { --k-ink: #8A5A2B; }
+[data-hub] [data-tint="email"] { --k-ink: #2B7169; }
+[data-hub] [data-tint="money"] { --k-ink: #46742E; }
+[data-hub] [data-tint="task"] { --k-ink: #5A5853; }
+[data-hub] [data-tint="report"] { --k-ink: #94406A; }
+[data-hub] [data-tint="admin"] { --k-ink: #6A6340; }
+.theme-dim [data-hub] [data-tint="deal"], .theme-dark [data-hub] [data-tint="deal"] { --k-ink: #C4AEE8; }
+.theme-dim [data-hub] [data-tint="project"], .theme-dark [data-hub] [data-tint="project"] { --k-ink: #9CC6E4; }
+.theme-dim [data-hub] [data-tint="people"], .theme-dark [data-hub] [data-tint="people"] { --k-ink: #E2BE92; }
+.theme-dim [data-hub] [data-tint="email"], .theme-dark [data-hub] [data-tint="email"] { --k-ink: #8FD3C9; }
+.theme-dim [data-hub] [data-tint="money"], .theme-dark [data-hub] [data-tint="money"] { --k-ink: #A9D58F; }
+.theme-dim [data-hub] [data-tint="task"], .theme-dark [data-hub] [data-tint="task"] { --k-ink: #C9C7C2; }
+.theme-dim [data-hub] [data-tint="report"], .theme-dark [data-hub] [data-tint="report"] { --k-ink: #E8A9C6; }
+.theme-dim [data-hub] [data-tint="admin"], .theme-dark [data-hub] [data-tint="admin"] { --k-ink: #D2C99A; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="deal"] { --k-ink: #C4AEE8; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="project"] { --k-ink: #9CC6E4; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="people"] { --k-ink: #E2BE92; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="email"] { --k-ink: #8FD3C9; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="money"] { --k-ink: #A9D58F; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="task"] { --k-ink: #C9C7C2; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="report"] { --k-ink: #E8A9C6; }
+  :root:not(.theme-light):not(.theme-dim):not(.theme-dark) [data-hub] [data-tint="admin"] { --k-ink: #D2C99A; }
+}
+[data-hub] .hub-card[data-tint], [data-hub] .hub-count[data-tint], [data-hub] .hub-cell[data-tint] { background: color-mix(in srgb, var(--k-ink) 6%, var(--bg-elevated)); border-color: color-mix(in srgb, var(--k-ink) 30%, var(--border)); }
+[data-hub] .hub-card[data-tint]:hover { border-color: var(--k-ink); }
+[data-hub] a.hub-count[data-tint]:hover, [data-hub] .hub-cell[data-tint]:hover { background: color-mix(in srgb, var(--k-ink) 12%, var(--bg-elevated)); }
+/* The dim theme's muted grey loses contrast on any tint; lift it a step on tinted grounds only. */
+.theme-dim [data-hub] .hub-card[data-tint], .theme-dim [data-hub] .hub-count[data-tint], .theme-dim [data-hub] .hub-cell[data-tint] { --hub-muted: #B9B7B4; }
+[data-hub] .hub-tile[data-tint] { background: color-mix(in srgb, var(--k-ink) 15%, var(--bg-elevated)); color: var(--k-ink); }
 [data-hub] .hub-card[data-incident="true"] { background: var(--hub-incident-bg); border-color: var(--hub-incident-line); }
 [data-hub] .hub-card[data-incident="true"] .hub-tile { background: transparent; color: var(--hub-incident-ink); border: 1px solid var(--hub-incident-line); }
 [data-hub] .hub-card[data-move-first="true"] { padding: 16px 20px 10px; gap: 4px; }

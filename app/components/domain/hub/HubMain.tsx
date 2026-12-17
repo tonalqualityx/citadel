@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { useHub, isHubNotFound } from '@/lib/hooks/use-hub';
 import type { HubContainer, HubCount, HubScreen } from '@/lib/hub/types';
 import { HUB_TITLE, NO_RUN_YET, NOTHING_HERE, OLD_BOARD_LABEL, SECTION, restLine, todayLine, trustLine } from '@/lib/hub/copy';
+import { containerTint, countTint } from '@/lib/hub/tint';
 import { HubCard } from './HubCard';
 import { HubFrame, HubLoadError, HubLoading } from './HubFrame';
 import { KindTile } from './HubMarks';
@@ -17,6 +18,7 @@ function byOrder(a: HubContainer, b: HubContainer): number {
 }
 
 function CountCard({ count }: { count: HubCount }) {
+  const tint = countTint(count.key) ?? undefined;
   const body = (
     <>
       <span className="hub-count-lab">{count.label}</span>
@@ -25,11 +27,11 @@ function CountCard({ count }: { count: HubCount }) {
     </>
   );
   return count.href && !count.failed ? (
-    <Link className="hub-count" href={count.href} data-count={count.key}>
+    <Link className="hub-count" href={count.href} data-count={count.key} data-tint={tint}>
       {body}
     </Link>
   ) : (
-    <div className="hub-count" data-count={count.key}>
+    <div className="hub-count" data-count={count.key} data-tint={tint}>
       {body}
     </div>
   );
@@ -95,7 +97,7 @@ export function HubMainView({ data }: { data: HubScreen }) {
         {cells.length > 0 && (
           <div className="hub-cells">
             {cells.map((cell) => (
-              <Link key={cell.key} className="hub-cell" href={cell.key === 'emails' ? `/hub/open/${encodeURIComponent('c:emails')}` : `/hub/list/${cell.key}`} aria-label={`${cell.label}: ${cell.count}`}>
+              <Link key={cell.key} className="hub-cell" data-tint={containerTint(cell.icon)} href={cell.key === 'emails' ? `/hub/open/${encodeURIComponent('c:emails')}` : `/hub/list/${cell.key}`} aria-label={`${cell.label}: ${cell.count}`}>
                 <span className="hub-cell-top">
                   <KindTile kind={cell.icon} internal={cell.internal} size="sm" />
                   <span className="hub-cell-num">{cell.count}</span>

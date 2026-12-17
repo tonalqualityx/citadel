@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { isHubNotFound, useHubList } from '@/lib/hooks/use-hub';
 import type { HubList, HubListKey, HubProjectRow } from '@/lib/hub/types';
 import { BACK, LIST_TITLE, NOT_WAITING_ON_YOU, NOTHING_HERE, UI, quietSinceText } from '@/lib/hub/copy';
+import { listKind } from '@/lib/hub/tint';
 import { HubCard } from './HubCard';
 import { BackLink, HubFrame, HubLoadError, HubLoading } from './HubFrame';
 import { KindTile, Meter, StatusMark } from './HubMarks';
@@ -40,10 +41,14 @@ function ProjectRow({ p }: { p: HubProjectRow }) {
 
 export function HubListBody({ list, kind }: { list: HubList; kind: HubListKey }) {
   const empty = !list.containers.length && !list.projects?.length && !list.others?.length && !list.fresh?.length;
+  const heading = listKind(kind);
   return (
     <>
       <BackLink label={BACK} />
-      <h1 className="text-xl font-semibold">{LIST_TITLE[kind] ?? list.title}</h1>
+      <h1 className="text-xl font-semibold flex items-center gap-3">
+        {heading && <KindTile kind={heading.kind} internal={heading.internal} />}
+        {LIST_TITLE[kind] ?? list.title}
+      </h1>
       {empty && <p className="hub-muted">{NOTHING_HERE}</p>}
       {list.containers.length > 0 && (
         <div className="hub-stack">
@@ -65,6 +70,7 @@ export function HubListBody({ list, kind }: { list: HubList; kind: HubListKey })
           <ul className="hub-rows">
             {list.others.map((o) => (
               <li key={o.id} className="hub-row">
+                <KindTile kind="deal" />
                 <div className="hub-row-main">
                   <Link className="hub-ext font-semibold" href={o.url}>
                     {o.name}

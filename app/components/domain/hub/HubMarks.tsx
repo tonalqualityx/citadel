@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { CircleDot, Clock, Coins, Circle, ClipboardList, Folder, House, ListTodo, Mail, MessageSquare, OctagonAlert, Tag, TriangleAlert, User, type LucideIcon } from 'lucide-react';
 import { doneText } from '@/lib/hub/copy';
+import { containerTint, type HubTint } from '@/lib/hub/tint';
 import type { HubKind, HubMark, HubStatus } from '@/lib/hub/types';
 
 const KIND_ICON: Record<HubKind, LucideIcon> = {
@@ -17,11 +18,24 @@ const KIND_ICON: Record<HubKind, LucideIcon> = {
   emails: Mail,
 };
 
-/** One lucide icon in a square tinted tile. */
+function tileClass(size: 'sm' | 'md' | 'lg'): string {
+  return `hub-tile ${size === 'sm' ? 'hub-tile-sm' : size === 'lg' ? 'hub-tile-lg' : ''}`;
+}
+
+/** One lucide icon in a square tile, tinted by its kind (lib/hub/tint.ts). */
 export function KindTile({ kind, internal = false, size = 'md' }: { kind: HubKind; internal?: boolean; size?: 'sm' | 'md' | 'lg' }) {
   const Icon = kind === 'project' && internal ? House : KIND_ICON[kind];
   return (
-    <span className={`hub-tile ${size === 'sm' ? 'hub-tile-sm' : size === 'lg' ? 'hub-tile-lg' : ''}`} aria-hidden="true">
+    <span className={tileClass(size)} data-tint={containerTint(kind)} aria-hidden="true">
+      <Icon />
+    </span>
+  );
+}
+
+/** Any icon in a square tile of the given tint: rows and New spot lines, whose kinds are item types. */
+export function TintTile({ icon: Icon, tint, size = 'sm' }: { icon: LucideIcon; tint: HubTint; size?: 'sm' | 'md' | 'lg' }) {
+  return (
+    <span className={tileClass(size)} data-tint={tint} aria-hidden="true">
       <Icon />
     </span>
   );

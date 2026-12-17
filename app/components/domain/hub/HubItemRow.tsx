@@ -6,6 +6,8 @@ import { useTaskPeek } from '@/lib/contexts/task-peek-context';
 import { useHubAnswer } from '@/lib/hooks/use-hub';
 import type { HubItem } from '@/lib/hub/types';
 import { BUTTON, OPEN_THREAD, UI, minutesText, putOffText } from '@/lib/hub/copy';
+import { itemTint } from '@/lib/hub/tint';
+import { TintTile } from './HubMarks';
 import { useHubActions } from './HubSheets';
 
 const TYPE_ICON: Record<HubItem['type'], LucideIcon> = { task: ListTodo, question: MessageSquare, email: Mail, report: FileText, note: StickyNote };
@@ -29,14 +31,14 @@ export function HubItemRow({ item, where = false }: { item: HubItem; where?: boo
   };
 
   return (
-    <li className="hub-row" data-selected={isSelected} data-type={item.type} data-ref={item.ref}>
+    <li className="hub-row" data-selected={isSelected} data-type={item.type} data-ref={item.ref} data-row-tint={itemTint(item)}>
       <label className="flex items-start min-h-[44px] min-w-[32px] pt-1 cursor-pointer">
         <input type="checkbox" className="h-5 w-5" aria-label={`${UI.selectRow}: ${item.title}`} checked={isSelected} onChange={(e) => toggleSelected(target, e.target.checked)} />
       </label>
       <div className="hub-row-main">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="hub-row-label">
-            <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+            <TintTile icon={Icon} tint={itemTint(item)} />
             {item.ref.startsWith('site:') ? UI.site : TYPE_LABEL[item.type]}
           </span>
           {whereText && <span className="hub-row-label">{whereText}</span>}

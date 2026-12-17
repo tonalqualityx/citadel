@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Mail } from 'lucide-react';
 import type { HubContainer } from '@/lib/hub/types';
 import { BUTTON, UI, cardNotNowLabel, kindLabel, minutesText, newCountText, plural, quietSinceText, waitingText } from '@/lib/hub/copy';
+import { containerTint } from '@/lib/hub/tint';
 import { KindTile, LogoMark, Meter, StatusMark } from './HubMarks';
 import { useHubActions } from './HubSheets';
 
@@ -32,7 +33,7 @@ export function HubCard({ container: c, moveFirst = false, compact = false }: Hu
   ) : null;
 
   return (
-    <article className="hub-card" data-incident={incident} data-move-first={moveFirst} data-compact={compact} data-kind={c.kind} data-key={c.key}>
+    <article className="hub-card" data-incident={incident} data-move-first={moveFirst} data-compact={compact} data-kind={c.kind} data-tint={containerTint(c.kind)} data-key={c.key}>
       <LogoMark mark={c.mark} internal={c.internal} />
       <div className="hub-card-head">
         <KindTile kind={c.kind} internal={c.internal} />
