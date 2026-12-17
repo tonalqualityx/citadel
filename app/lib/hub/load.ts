@@ -11,7 +11,7 @@ import type { PriorityGroup, RankedUnit } from '@/lib/priority/types';
 import { parseBoardRef } from '@/lib/quest-board/ref';
 import { resolveUserTimezone } from '@/lib/services/user-timezone';
 import { DATE_AREA, readDateSources } from '@/lib/tasks/date-changes';
-import { descriptionText } from '@/lib/tasks/triage-version';
+import { itemSummary } from './summary';
 import { isInternalProject } from '@/lib/tasks/plan-schema';
 import { noOpenBlockerWhere } from '@/lib/tasks/ready';
 import { getZonedDateString } from '@/lib/utils/time';
@@ -354,15 +354,6 @@ export async function loadHub(db: PrismaClient, ownerId: string, now: Date): Pro
 
 // ------------------------------------------------------------------------------------------------ items for inner screens
 
-function summary(description: unknown): string | null {
-  const lines = descriptionText(description).map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 0) return null;
-  const text = lines.join(' ');
-  const sentences = text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text];
-  const out = sentences.slice(0, 3).join('').trim();
-  return out.length > 400 ? `${out.slice(0, 397).trimEnd()}...` : out;
-}
-
 function toItem(h: HubRead, ref: string, names: { clients: Record<string, HubClientFacts>; projects: Record<string, { name: string }> }): HubItem | null {
   const it = h.input.items[ref];
   if (!it) return null;
@@ -378,7 +369,7 @@ function toItem(h: HubRead, ref: string, names: { clients: Record<string, HubCli
   if (it.type === 'task') {
     const id = ref.slice(5);
     const x = h.extras.task.get(ref);
-    return { ...base, detail: summary(x?.description), citadel_url: `/tasks/${id}`, task_id: id };
+    return { ...base, detail: itemSummary(x?.description), citadel_url: `/tasks/${id}`, task_id: id };
   }
   if (it.type === 'question') {
     const x = h.extras.question.get(ref);
