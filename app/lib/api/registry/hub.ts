@@ -37,6 +37,18 @@ const WORDS: ParamDef = { name: 'words', type: 'string', required: false, descri
 
 export const hubEndpoints: ApiEndpoint[] = [
   {
+    path: '/api/hub/stamp',
+    group: 'hub',
+    methods: [
+      {
+        method: 'GET',
+        summary: 'When Mike\'s hub last changed by a hand: the newest hub event (a tap, or a change from chat on his word). His open screen asks every 3 seconds and reads the whole hub again only when it moves (task 181b9b49). Owner session (the screen); no lane key carries it.',
+        auth: 'required',
+        responseExample: { stamp: 'string|null (ISO-8601:uuid)' },
+      },
+    ],
+  },
+  {
     path: '/api/hub/today',
     group: 'hub',
     methods: [

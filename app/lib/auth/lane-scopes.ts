@@ -292,7 +292,7 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/priority/today'),
     r('GET', '/api/priority/rank'),
     // Dashboard version C, the hub (project af34bcb1; task 7dd16cd6; spec 5.0): the screen's reads, the report feed and Dox's handoffs.
-    // Mike's taps (not-now, wrong, undo) are his own session's: no lane carries them.
+    // Mike's taps (not-now, wrong, undo, today, groups) are his own session's, or the front session's on his word: never this lane.
     r('GET', '/api/hub'),
     r('GET', '/api/hub/containers/:key'),
     r('GET', '/api/hub/list/:kind'),
@@ -320,6 +320,9 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     // reminder it drafted in Mike's inbox. The day 30 tap is Mike's own session, through the question route: no lane carries it.
     r('GET', '/api/hub/money'),
     r('PUT', '/api/hub/money/drafts/:item_key'),
+    // What Mike put on Today and the groups made by hand, read only (task 181b9b49).
+    r('GET', '/api/hub/today'),
+    r('GET', '/api/hub/groups'),
     // Client and site pictures (project 976f672f, task aacf1257): the image fetcher reads its targets and the icon list,
     // uploads logos and thumbnails, picks icons and records fetch results. A person's choice is refused to it (409 person_choice).
     r('GET', '/api/images/targets'),
@@ -729,6 +732,18 @@ export const LANE_ROUTES: Record<Lane, readonly LaneRoute[]> = {
     r('GET', '/api/hub/deals'),
     // Money owed (task 2c5e8ea8; spec 9.3): the feed, read only
     r('GET', '/api/hub/money'),
+    // The hub changed on Mike's word in chat (task 181b9b49; Mike, front session 2026-12-18: "The dashboard must absolutely be
+    // able to be changed from chat. This chat is my main operational lifeline."): put a card on Today and take it off, Not now,
+    // This shouldn't be here, undo, and groups made by hand. Every one of these routes refuses this key without his exact words.
+    r('POST', '/api/hub/not-now'),
+    r('POST', '/api/hub/wrong'),
+    r('POST', '/api/hub/undo'),
+    r('GET', '/api/hub/today'),
+    r('POST', '/api/hub/today'),
+    r('POST', '/api/hub/today/off'),
+    r('GET', '/api/hub/groups'),
+    r('POST', '/api/hub/groups'),
+    r('PATCH', '/api/hub/groups/:id'),
     // The API docs, read only, so the front session checks a route there before a call it has not made (task 5f3f6eab;
     // Mike, front session 2026-12-07: the front session should check /api/docs before any call it has not made)
     r('GET', '/api/docs'),

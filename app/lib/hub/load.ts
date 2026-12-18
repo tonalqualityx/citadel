@@ -239,7 +239,7 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     db.homeSiteIncident.findMany({ where: { user_id: ownerId, closed_at: null }, select: { site_id: true, domain: true } }),
     openIncidentsForHub(db),
     db.questBoardDay.findFirst({ where: { owner_user_id: ownerId, date: new Date(`${today}T00:00:00.000Z`) }, select: { items: { where: { group_key: 'new', state: 'open' }, select: { ref_key: true } } } }),
-    db.hubPin.findMany({ where: { user_id: ownerId, day: new Date(`${today}T00:00:00.000Z`), removed_at: null }, orderBy: { created_at: 'asc' }, select: { key: true, place: true, created_at: true } }),
+    db.hubPin.findMany({ where: { user_id: ownerId, day: new Date(`${today}T00:00:00.000Z`), removed_at: null }, orderBy: [{ placed_at: 'asc' }, { id: 'asc' }], select: { key: true, place: true, placed_at: true } }),
     db.hubGroup.findMany({ where: { user_id: ownerId, closed_at: null }, orderBy: { created_at: 'asc' }, select: { id: true, title: true, refs: true } }),
   ]);
   // Task 181b9b49: a pinned project card the run does not hold shows his work on it.
@@ -255,7 +255,7 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
   for (const u of units) if (u.line.move && u.line.move.ref.startsWith('note:')) noteTitles.set(u.line.move.ref, u.line.move.text);
   const incidentRefs = records.flatMap((r) => [`site:${r.site_id}`, ...r.task_refs]);
   const refs = [...units.flatMap((u) => u.line.members), ...arrivals, ...fresh.map((f) => f.ref).filter((r) => !r.startsWith('report:')), ...incidentRefs, ...(more.refs ?? []),
-    ...pinRows.map((p) => p.key).filter((k) => !k.startsWith('c:')), ...Object.values(pinProjectRefs).flat(), ...groupRows.flatMap((g) => g.refs)];
+    ...pinRows.map((p) => (p.key.startsWith('c:item:') ? p.key.slice('c:item:'.length) : p.key)).filter((k) => !k.startsWith('c:')), ...Object.values(pinProjectRefs).flat(), ...groupRows.flatMap((g) => g.refs)];
   const { items, extras } = await readItems(db, ownerId, refs, noteTitles, dto ? noteRef(`triage:${dto.date}`) : null, timezone);
 
   const clientIds = new Set<string>();
@@ -291,7 +291,7 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     new_refs: fresh.map((f) => f.ref),
     deals,
     money: { count: money.items.length, failed: money.failed.length },
-    pins: pinRows.map((p) => ({ key: p.key, place: p.place, created_at: p.created_at.toISOString() })),
+    pins: pinRows.map((p) => ({ key: p.key, place: p.place, placed_at: p.placed_at.toISOString() })),
     made_groups: groupRows,
     pin_project_refs: pinProjectRefs,
     now,
@@ -752,8 +752,10 @@ export async function loadDealFeed(db: PrismaClient, ownerId: string, now: Date)
 
 /** The card a pin shows as: a card key as itself, an item as the card that holds it, or its own item card. */
 function pinCardKey(h: HubRead, key: string): string {
-  if (key.startsWith('c:')) return key;
-  return h.containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(key))?.key ?? `c:item:${key}`;
+  const ref = key.startsWith('c:item:') ? key.slice('c:item:'.length) : null;
+  if (key.startsWith('c:') && (!ref || h.containers.some((c) => c.key === key))) return key;
+  const item = ref ?? key;
+  return h.containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(item))?.key ?? `c:item:${item}`;
 }
 
 /** GET /api/hub/today: the cards Mike put on Today for today, each with the card it shows as and whether it shows. */

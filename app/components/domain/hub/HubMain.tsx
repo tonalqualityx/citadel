@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { useHub, isHubNotFound } from '@/lib/hooks/use-hub';
+import { useHub, isHubNotFound, useHubChangeWatch } from '@/lib/hooks/use-hub';
 import type { HubContainer, HubCount, HubScreen } from '@/lib/hub/types';
 import { HUB_TITLE, NO_RUN_YET, NOTHING_HERE, OLD_BOARD_LABEL, SECTION, restLine, todayLine, trustLine } from '@/lib/hub/copy';
 import { containerTint, countTint } from '@/lib/hub/tint';
@@ -113,6 +113,7 @@ export function HubMainView({ data }: { data: HubScreen }) {
 
 export function HubMain() {
   const { data, error, isLoading, refetch } = useHub();
+  useHubChangeWatch();
   if (isHubNotFound(error)) notFound();
   if (isLoading) return <HubLoading />;
   if (error || !data) {

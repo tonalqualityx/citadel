@@ -116,6 +116,13 @@ const DENIED: [string, string][] = [
   ['POST', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11/attach'],
   ['POST', '/api/email-asks/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11/create-task'],
   ['POST', '/api/home/act'],
+  // the hub: never the report feed, handoffs, the switch, a deal or money write, or a group's delete (task 181b9b49)
+  ['POST', '/api/hub/new'],
+  ['PATCH', '/api/hub/handoffs/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
+  ['PUT', '/api/hub/home'],
+  ['PUT', '/api/hub/money/drafts/qbo:1'],
+  ['DELETE', '/api/hub/groups/3f0c3c55-6a39-4c5d-9a77-0d4f6f7b3f11'],
+  ['DELETE', '/api/hub/today'],
 ];
 
 describe('lane front-session', () => {
@@ -128,7 +135,7 @@ describe('lane front-session', () => {
     expect(keyScopesSchema.safeParse(['lane:front-session', 'lane:bast-chat', 'scope-mode:enforce']).success).toBe(false);
   });
 
-  it('holds exactly thirty-three routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the three hub reads, the two incident reads, the deal feed read, the API docs read, the two email ask routes and the three order check routes', () => {
+  it('holds exactly forty-two routes: POST release, PATCH a card\'s sort, GET a card (its why and release_version), POST a comment, GET a card\'s questions, POST an answer, GET the Quest Board pool, the eight Quest Board board routes, the priority lines, the five priority run routes, the three hub reads, the two incident reads, the deal feed read, the nine hub change routes on Mike\'s word, the API docs read, the two email ask routes and the three order check routes', () => {
     expect(LANE_ROUTES['front-session'].map((r) => `${r.method} ${r.pattern}`)).toEqual([
       'POST /api/tasks/:id/triage/release',
       'PATCH /api/tasks/:id/triage',
@@ -164,6 +171,16 @@ describe('lane front-session', () => {
       'GET /api/hub/deals',
       // Money owed (task 2c5e8ea8; spec 9.3): the feed read only
       'GET /api/hub/money',
+      // The hub changed on Mike's word in chat (task 181b9b49): Today, Not now, Wrong, undo and groups, each with his words
+      'POST /api/hub/not-now',
+      'POST /api/hub/wrong',
+      'POST /api/hub/undo',
+      'GET /api/hub/today',
+      'POST /api/hub/today',
+      'POST /api/hub/today/off',
+      'GET /api/hub/groups',
+      'POST /api/hub/groups',
+      'PATCH /api/hub/groups/:id',
       // API docs, read only (task 5f3f6eab): the front session checks a route before a call it has not made
       'GET /api/docs',
       // Email asks (task 9f587bd6): find the ask behind a thread link, close it on Mike's word that it needs no reply

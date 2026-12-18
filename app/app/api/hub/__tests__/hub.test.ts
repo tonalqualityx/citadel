@@ -18,7 +18,7 @@ vi.mock('@/lib/hub/new-items', () => ({ upsertReport: vi.fn() }));
 vi.mock('@/lib/hub/handoffs', () => ({ listHandoffs: vi.fn(), closeHandoff: vi.fn() }));
 vi.mock('@/lib/hub/home', () => ({ setHubHome: vi.fn() }));
 vi.mock('@/lib/hub/chat', () => ({ pin: vi.fn(), unpin: vi.fn(), makeGroup: vi.fn(), changeGroup: vi.fn() }));
-vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma', hubGroup: { findMany: vi.fn().mockResolvedValue([]) } } }));
+vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma', hubGroup: { findMany: vi.fn().mockResolvedValue([]) }, hubEvent: { findFirst: vi.fn().mockResolvedValue({ id: 'e1', created_at: new Date('2026-12-18T17:00:00Z') }) } } }));
 
 import { requireAuth } from '@/lib/auth/middleware';
 import { loadContainer, loadHub, loadList, loadPins, pinKeysShowingAs } from '@/lib/hub/load';
@@ -41,6 +41,7 @@ import { PATCH as handoffPATCH } from '../handoffs/[id]/route';
 import { GET as todayGET, POST as todayPOST } from '../today/route';
 import { POST as offPOST } from '../today/off/route';
 import { GET as groupsGET, POST as groupsPOST } from '../groups/route';
+import { GET as stampGET } from '../stamp/route';
 import { PATCH as groupPATCH } from '../groups/[id]/route';
 
 const auth = vi.mocked(requireAuth);
@@ -63,6 +64,7 @@ const READS = [
   { name: 'GET list', run: () => listGET(req('/api/hub/list/deal'), { params: Promise.resolve({ kind: 'deal' }) }) },
   { name: 'GET today', run: () => todayGET() },
   { name: 'GET groups', run: () => groupsGET() },
+  { name: 'GET stamp', run: () => stampGET() },
 ];
 const WORDS = "Ok, let's make sure this is on my board for today.";
 const tapsWith = (extra: Record<string, unknown>) => [

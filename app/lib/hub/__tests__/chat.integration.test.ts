@@ -119,6 +119,19 @@ describe.skipIf(!SCRATCH)('the hub changed from chat (real database)', () => {
     await undo(prisma, FRONT, put.event_ids, NOW);
   });
 
+  it('moving an older pin to the place a newer one holds puts it on top; Undo puts the order back', async () => {
+    const [a, b] = [`c:item:task:${tasks[5]}`, `c:item:task:${tasks[6]}`];
+    const t = (m: number) => new Date(NOW.getTime() - m * 60_000);
+    const pa = await pin(prisma, FRONT, { key: a, place: 1 }, t(30), NY);
+    const pb = await pin(prisma, FRONT, { key: b, place: 1 }, t(20), NY);
+    expect((await todayKeys()).slice(0, 2)).toEqual([b, a]);
+    const moved = await pin(prisma, FRONT, { key: a, place: 1 }, t(10), NY);
+    expect((await todayKeys()).slice(0, 2)).toEqual([a, b]);
+    await undo(prisma, FRONT, [moved.event_id], NOW);
+    expect((await todayKeys()).slice(0, 2)).toEqual([b, a]);
+    await undo(prisma, FRONT, [pb.event_id, pa.event_id], NOW);
+  });
+
   it('a pinned project shows his work on it; taking the card off finds the pin', async () => {
     await pin(prisma, FRONT, { key: `c:project:${projectId}`, place: 1 }, NOW, NY);
     const s = await loadHub(prisma, MIKE_USER_ID, NOW);

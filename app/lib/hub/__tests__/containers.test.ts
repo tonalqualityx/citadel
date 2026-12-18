@@ -293,7 +293,7 @@ describe('cards put on Today and groups made by hand', () => {
   const todayOf = (out: ReturnType<typeof buildContainers>) => out.filter((c) => c.group === 'today').sort((a, b) => a.today_place! - b.today_place!).map((c) => c.key);
 
   it('a pinned card the run put past the five shows at the place named, and the run keeps its five', () => {
-    const out = buildContainers(input(seven, sevenItems, { groups: [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: seven.map((u) => u.line.unit_key) }], pins: [{ key: T(7), place: 1, created_at: NOW.toISOString() }] }));
+    const out = buildContainers(input(seven, sevenItems, { groups: [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: seven.map((u) => u.line.unit_key) }], pins: [{ key: T(7), place: 1, placed_at: NOW.toISOString() }] }));
     expect(todayOf(out)).toEqual([`c:item:${T(7)}`, ...[1, 2, 3, 4, 5].map((n) => `c:item:${T(n)}`)]);
     expect(out.find((c) => c.key === `c:item:${T(7)}`)!.pinned).toBe(true);
     expect(out.find((c) => c.key === `c:item:${T(6)}`)!.group).toBe('counted');
@@ -303,16 +303,53 @@ describe('cards put on Today and groups made by hand', () => {
     const units = [unit(1, `item:${T(1)}`, [T(1)]), unit(2, `item:${T(2)}`, [T(2)]), unit(3, `item:site:${SITE}`, [`site:${SITE}`], { rung: 'crisis' })];
     const items = [item(T(1)), item(T(2)), item(`site:${SITE}`)];
     const groups: PriorityGroup[] = [{ key: 'now', label: 'Now', unit_keys: [`item:${T(1)}`, `item:site:${SITE}`] }, { key: 'today', label: 'Today', unit_keys: [`item:${T(2)}`] }];
-    const out = buildContainers(input(units, items, { groups, incident_sites: { [SITE]: 'lakeside.example' }, pins: [{ key: T(1), place: 2, created_at: NOW.toISOString() }, { key: `c:incident:site:${SITE}`, place: 1, created_at: NOW.toISOString() }] }));
+    const out = buildContainers(input(units, items, { groups, incident_sites: { [SITE]: 'lakeside.example' }, pins: [{ key: T(1), place: 2, placed_at: NOW.toISOString() }, { key: `c:incident:site:${SITE}`, place: 1, placed_at: NOW.toISOString() }] }));
     expect(todayOf(out)).toEqual([`c:item:${T(2)}`, `c:item:${T(1)}`]);
     const site = out.find((c) => c.key === `c:incident:site:${SITE}`)!;
     expect(site.group).toBe('now');
     expect(site.pinned).toBe(true);
   });
 
+  it('a one-item card pinned by its card key stays at its place when the run no longer names the item', () => {
+    const out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: `c:item:${T(6)}`, place: 1, placed_at: NOW.toISOString() }] }));
+    expect(todayOf(out)).toEqual([`c:item:${T(6)}`, `c:item:${T(1)}`, `c:item:${T(2)}`]);
+    expect(out.find((c) => c.key === `c:item:${T(6)}`)!.item_refs).toEqual([T(6)]);
+  });
+
+  it('at an equal place the newest placement shows on top', () => {
+    const pins = [{ key: T(1), place: 1, placed_at: '2027-01-14T13:00:00Z' }, { key: T(2), place: 1, placed_at: '2027-01-14T14:00:00Z' }];
+    let out = buildContainers(input(seven.slice(0, 3), sevenItems, { pins }));
+    expect(todayOf(out).slice(0, 2)).toEqual([`c:item:${T(2)}`, `c:item:${T(1)}`]);
+    // Mike moves the first one up again later: the loader sends pins oldest placement first.
+    out = buildContainers(input(seven.slice(0, 3), sevenItems, { pins: [pins[1], { ...pins[0], placed_at: '2027-01-14T14:30:00Z' }] }));
+    expect(todayOf(out).slice(0, 2)).toEqual([`c:item:${T(1)}`, `c:item:${T(2)}`]);
+  });
+
+  it('a one-item card pinned by its key stays hidden when the card now holding its item is put off or marked wrong after the pin', () => {
+    const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)])];
+    const pins = [{ key: `c:item:${T(1)}`, place: 1, placed_at: '2027-01-14T13:00:00Z' }];
+    expect(todayOf(buildContainers(input(units, sevenItems, { pins })))).toEqual([`c:project:${PROJECT}`]);
+    const later = '2027-01-14T14:00:00Z';
+    for (const st of [
+      { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: later },
+      { return_at: null, wrong_at: later, new_cleared_at: null, bumps: 0, not_now_at: null },
+    ]) {
+      expect(todayOf(buildContainers(input(units, sevenItems, { pins, states: { [`c:project:${PROJECT}`]: st } })))).toEqual([]);
+    }
+  });
+
+  it('a pin by the task comes after a Not now on its one-item card: his newer word shows it', () => {
+    const putOff = { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: '2027-01-14T14:00:00Z' };
+    const states = { [`c:item:${T(1)}`]: putOff };
+    let out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: T(1), place: 1, placed_at: '2027-01-14T15:00:00Z' }], states }));
+    expect(todayOf(out)).toEqual([`c:item:${T(1)}`, `c:item:${T(2)}`]);
+    out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: T(1), place: 1, placed_at: '2027-01-14T13:00:00Z' }], states }));
+    expect(todayOf(out)).toEqual([`c:item:${T(2)}`]);
+  });
+
   it('an item the run never named gets a card of its own on Today; no place is the end', () => {
     const extra = item(T(50), { title: 'Stripe test key' });
-    const out = buildContainers(input(seven.slice(0, 2), [...sevenItems, extra], { pins: [{ key: T(50), place: 99, created_at: NOW.toISOString() }] }));
+    const out = buildContainers(input(seven.slice(0, 2), [...sevenItems, extra], { pins: [{ key: T(50), place: 99, placed_at: NOW.toISOString() }] }));
     expect(todayOf(out)).toEqual([`c:item:${T(1)}`, `c:item:${T(2)}`, `c:item:${T(50)}`]);
     const c = out.find((x) => x.key === `c:item:${T(50)}`)!;
     expect(c.title).toBe('Stripe test key');
@@ -323,7 +360,7 @@ describe('cards put on Today and groups made by hand', () => {
     const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)]), unit(2, `item:${T(3)}`, [T(3)])];
     const items = [item(T(1), { client_id: CLIENT, project_id: PROJECT }), item(T(2)), item(T(3)), item(T(4), { project_id: OWN })];
     const groups: PriorityGroup[] = [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: [`item:${T(3)}`] }];
-    const out = buildContainers(input(units, items, { groups, pins: [{ key: T(2), place: 1, created_at: NOW.toISOString() }, { key: `c:project:${OWN}`, place: 2, created_at: NOW.toISOString() }], pin_project_refs: { [`c:project:${OWN}`]: [T(4)] } }));
+    const out = buildContainers(input(units, items, { groups, pins: [{ key: T(2), place: 1, placed_at: NOW.toISOString() }, { key: `c:project:${OWN}`, place: 2, placed_at: NOW.toISOString() }], pin_project_refs: { [`c:project:${OWN}`]: [T(4)] } }));
     expect(todayOf(out)).toEqual([`c:project:${PROJECT}`, `c:project:${OWN}`, `c:item:${T(3)}`]);
     expect(out.find((c) => c.key === `c:project:${OWN}`)!.item_refs).toEqual([T(4)]);
   });
@@ -331,13 +368,13 @@ describe('cards put on Today and groups made by hand', () => {
   it('a Not now hides a pinned card; a pin made after a card was put off shows the item on its own', () => {
     const at = '2027-01-14T14:00:00Z';
     const putOff = { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: at };
-    let out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: `c:item:${T(1)}`, place: 1, created_at: '2027-01-14T13:00:00Z' }], states: { [`c:item:${T(1)}`]: putOff } }));
+    let out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: `c:item:${T(1)}`, place: 1, placed_at: '2027-01-14T13:00:00Z' }], states: { [`c:item:${T(1)}`]: putOff } }));
     expect(todayOf(out)).toEqual([`c:item:${T(2)}`]);
     const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)])];
     const hidden = { [`c:project:${PROJECT}`]: putOff };
-    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, created_at: '2027-01-14T13:00:00Z' }], states: hidden }));
+    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, placed_at: '2027-01-14T13:00:00Z' }], states: hidden }));
     expect(todayOf(out)).toEqual([]);
-    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, created_at: '2027-01-14T14:30:00Z' }], states: hidden }));
+    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, placed_at: '2027-01-14T14:30:00Z' }], states: hidden }));
     expect(todayOf(out)).toEqual([`c:item:${T(1)}`]);
   });
 
@@ -365,10 +402,10 @@ describe('cards put on Today and groups made by hand', () => {
     let out = buildContainers(input([], items, { made_groups: made }));
     expect(out.find((c) => c.key === `c:group:${G}`)!.order).toBeNull();
     expect(out.find((c) => c.key === `c:group:${G}`)!.client).toBeNull();
-    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, created_at: NOW.toISOString() }] }));
+    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, placed_at: NOW.toISOString() }] }));
     expect(todayOf(out)).toEqual([`c:group:${G}`]);
     const putOff = { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: NOW.toISOString() };
-    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, created_at: NOW.toISOString() }], states: { [`c:group:${G}`]: putOff } }));
+    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, placed_at: NOW.toISOString() }], states: { [`c:group:${G}`]: putOff } }));
     expect(out.some((c) => c.key === `c:group:${G}`)).toBe(false);
   });
 });

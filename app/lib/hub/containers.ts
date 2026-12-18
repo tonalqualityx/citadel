@@ -103,7 +103,8 @@ export interface ContainerInput {
 export interface HubPinFacts {
   key: string;
   place: number;
-  created_at: string;
+  /** When it was last put there (a move to a new place counts): the newest placement wins a tie and a hide is compared to it. */
+  placed_at: string;
 }
 
 /** One group made by hand (task 181b9b49). */
@@ -413,10 +414,28 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
 
   // Task 181b9b49: the cards Mike put on Today. A pin names an item or a card; an item pins the card that holds it, or a card of
   // its own when none shows it. A pin never shows what a Not now or a Wrong hides, unless the pin came after it.
+  // Pins come oldest placement first, so at an equal place the newest placement is spliced in last and shows on top.
   const pinnedAt = new Map<string, number>();
   for (const pin of input.pins ?? []) {
+    const pinAt = new Date(pin.placed_at).getTime();
+    /** Hidden by a Not now or a Wrong made after this pin: his newer word wins. A hide with no time counts as newer. */
+    const hiddenAfterPin = (key: string) => cardHidden(key) && (hiddenSince(input.states[key]) ?? Number.POSITIVE_INFINITY) > pinAt;
+    /** An item: the card that shows it, else a card of its own unless a card holding it was hidden after the pin. */
+    const placeItem = (ref: string, own: string): HubContainer | undefined => {
+      if (!visibleItem(ref)) return undefined;
+      const shown = out.find((c) => c.item_refs.includes(ref));
+      if (shown) return shown;
+      const holders = [...drafts.values()].filter((d) => d.refs.includes(ref) || d.extra.includes(ref)).map((d) => d.key);
+      if ([...new Set([...holders, own])].some(hiddenAfterPin)) return undefined;
+      const made = itemCard(input, own, ref);
+      out.push(made);
+      return made;
+    };
     let card: HubContainer | undefined;
-    if (pin.key.startsWith('c:')) {
+    if (pin.key.startsWith('c:item:')) {
+      // A one-item card pinned by its key: the item it holds, wherever it shows now, even when a later run drops it.
+      card = out.find((c) => c.key === pin.key) ?? placeItem(pin.key.slice('c:item:'.length), pin.key);
+    } else if (pin.key.startsWith('c:')) {
       if (cardHidden(pin.key)) continue;
       card = out.find((c) => c.key === pin.key);
       if (!card && pin.key.startsWith('c:project:')) {
@@ -424,19 +443,10 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
         if (card) out.push(card);
       }
     } else {
-      if (!visibleItem(pin.key)) continue;
-      card = out.find((c) => c.item_refs.includes(pin.key));
-      if (!card) {
-        const pinAt = new Date(pin.created_at).getTime();
-        const hiddenAfter = [...drafts.values()].some((d) => (d.refs.includes(pin.key) || d.extra.includes(pin.key)) && cardHidden(d.key) && (hiddenSince(input.states[d.key]) ?? 0) > pinAt);
-        const own = `c:item:${pin.key}`;
-        if (!hiddenAfter && !cardHidden(own)) {
-          card = itemCard(input, own, pin.key);
-          out.push(card);
-        }
-      }
+      card = placeItem(pin.key, `c:item:${pin.key}`);
     }
     if (!card) continue;
+    pinnedAt.delete(card.key);
     pinnedAt.set(card.key, pin.place);
   }
 

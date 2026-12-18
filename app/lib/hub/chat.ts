@@ -55,11 +55,11 @@ export async function pin(db: PrismaClient, who: HubActor, body: { key: string; 
       state = snapshot(saved);
     }
     const saved = open
-      ? await tx.hubPin.update({ where: { id: open.id }, data: { place, words: who.words ?? open.words, actor: who.actor, lane: who.lane } })
-      : await tx.hubPin.create({ data: { user_id: who.ownerId, day, key: body.key, place, words: who.words ?? null, actor: who.actor, lane: who.lane } });
+      ? await tx.hubPin.update({ where: { id: open.id }, data: { place, placed_at: now, words: who.words ?? open.words, actor: who.actor, lane: who.lane } })
+      : await tx.hubPin.create({ data: { user_id: who.ownerId, day, key: body.key, place, placed_at: now, words: who.words ?? null, actor: who.actor, lane: who.lane } });
     const eventId = await eventFor(
       tx, who, body.key, 'pin',
-      { pin_id: open?.id ?? null, place: open?.place ?? null, ...(hidden ? { state: snapshot(row) } : {}) },
+      { pin_id: open?.id ?? null, place: open?.place ?? null, placed_at: open?.placed_at.toISOString() ?? null, ...(hidden ? { state: snapshot(row) } : {}) },
       { pin_id: saved.id, place, ...(hidden ? { state } : {}) },
     );
     return { key: body.key, place, event_id: eventId };
@@ -149,11 +149,11 @@ export const CHAT_UNDO_ACTIONS = ['pin', 'unpin', 'group_made', 'group_changed',
 
 /** Put back what one pin or group event did (called by `undo` in wrong.ts, inside its transaction). */
 export async function undoChatEvent(tx: Tx, ownerId: string, ev: { action: string; key: string; before: unknown; after: unknown }, now: Date): Promise<void> {
-  const before = (ev.before ?? {}) as { pin_id?: string | null; place?: number | null; state?: StateSnapshot | null; groups?: GroupSnap[] };
+  const before = (ev.before ?? {}) as { pin_id?: string | null; place?: number | null; placed_at?: string | null; state?: StateSnapshot | null; groups?: GroupSnap[] };
   const after = (ev.after ?? {}) as { pin_id?: string; state?: StateSnapshot | null; groups?: GroupSnap[] };
   if (ev.action === 'pin') {
     if (before.pin_id) {
-      await tx.hubPin.update({ where: { id: before.pin_id }, data: { place: before.place ?? END_PLACE } });
+      await tx.hubPin.update({ where: { id: before.pin_id }, data: { place: before.place ?? END_PLACE, ...(before.placed_at ? { placed_at: new Date(before.placed_at) } : {}) } });
     } else if (after.pin_id) {
       await tx.hubPin.update({ where: { id: after.pin_id }, data: { removed_at: now } });
     }

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { isHubNotFound, useHubList } from '@/lib/hooks/use-hub';
+import { isHubNotFound, useHubList, useHubChangeWatch } from '@/lib/hooks/use-hub';
 import type { HubList, HubListKey, HubProjectRow } from '@/lib/hub/types';
 import { BACK, LIST_TITLE, NOT_WAITING_ON_YOU, NOTHING_HERE, UI, quietSinceText } from '@/lib/hub/copy';
 import { listKind } from '@/lib/hub/tint';
@@ -95,6 +95,7 @@ export function HubListBody({ list, kind }: { list: HubList; kind: HubListKey })
 
 export function HubListView({ kind }: { kind: string }) {
   const { data, error, isLoading, refetch } = useHubList(kind);
+  useHubChangeWatch();
   if (isHubNotFound(error)) notFound();
   if (isLoading) return <HubLoading />;
   if (error || !data) {

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { isHubNotFound, useHubContainer } from '@/lib/hooks/use-hub';
+import { isHubNotFound, useHubContainer, useHubChangeWatch } from '@/lib/hooks/use-hub';
 import type { HubContainerScreen, HubItem } from '@/lib/hub/types';
 import { BACK, BUTTON, INCIDENT_UI, NOTHING_LEFT, OPEN_FULL_PROJECT, UI, clock, kindLabel, shortDate, waitingText } from '@/lib/hub/copy';
 import { BackLink, HubFrame, HubLoadError, HubLoading } from './HubFrame';
@@ -145,6 +145,7 @@ export function HubContainerBody({ screen, timezone }: { screen: HubContainerScr
 
 export function HubContainerView({ containerKey }: { containerKey: string }) {
   const { data, error, isLoading, refetch } = useHubContainer(containerKey);
+  useHubChangeWatch();
   if (isHubNotFound(error)) notFound();
   if (isLoading) return <HubLoading />;
   if (error || !data) {

@@ -6941,6 +6941,7 @@ model HubPin {
   day        DateTime  @db.Date // his local day
   key        String    @db.VarChar(300)
   place      Int // 1 is the top of Today
+  placed_at  DateTime  @default(now()) // when it was last put at its place: the newest placement wins a tie
   words      String?   @db.Text
   actor      String    @db.VarChar(12)
   lane       String?   @db.VarChar(40)

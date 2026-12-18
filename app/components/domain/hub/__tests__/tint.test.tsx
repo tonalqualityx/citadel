@@ -21,6 +21,7 @@ vi.mock('@/lib/contexts/task-peek-context', () => ({
 const state = vi.hoisted(() => ({ shown: null as unknown }));
 const mutation = vi.hoisted(() => () => ({ mutate: () => {}, mutateAsync: () => {}, isPending: false }));
 vi.mock('@/lib/hooks/use-hub', () => ({
+  useHubChangeWatch: () => undefined,
   useHub: () => ({ data: state.shown, error: null, isLoading: false, refetch: vi.fn() }),
   isHubNotFound: () => false,
   useHubNotNow: mutation,

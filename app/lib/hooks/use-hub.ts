@@ -6,6 +6,7 @@
  * A 404 from GET /api/hub means the caller is not Mike: `isHubNotFound(error)` tells the page.
  */
 
+import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api/client';
 import type {
@@ -32,6 +33,8 @@ export function isHubNotFound(error: unknown): boolean {
 }
 
 export const HUB_POLL_MS = 20_000;
+/** How often an open hub screen asks whether anything changed (task 181b9b49). */
+export const HUB_STAMP_MS = 3_000;
 
 const noRetryOnNotFound = (count: number, error: unknown) => !isHubNotFound(error) && count < 2;
 
@@ -44,6 +47,31 @@ export function useHub() {
     // A change made from the front session chat shows without a reload (task 181b9b49), like the Quest Board's 20 seconds.
     refetchInterval: HUB_POLL_MS,
   });
+}
+
+/**
+ * Watches the hub's change stamp (task 181b9b49): every few seconds a tiny read of the newest hub event. When it moves (a change
+ * made from the front session chat, or a tap on another device) the hub and its lists are read again at once.
+ */
+export function useHubChangeWatch() {
+  const qc = useQueryClient();
+  const seen = React.useRef<string | null | undefined>(undefined);
+  const { data } = useQuery({
+    queryKey: ['hub-stamp'],
+    queryFn: () => apiClient.get<{ stamp: string | null }>('/hub/stamp'),
+    refetchInterval: HUB_STAMP_MS,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const stamp = data?.stamp;
+  React.useEffect(() => {
+    if (stamp === undefined) return;
+    if (seen.current !== undefined && seen.current !== stamp) {
+      void qc.invalidateQueries({ queryKey: hubKeys.all });
+      void qc.invalidateQueries({ queryKey: hubKeys.lists });
+    }
+    seen.current = stamp;
+  }, [stamp, qc]);
 }
 
 export function useHubContainer(key: string) {
