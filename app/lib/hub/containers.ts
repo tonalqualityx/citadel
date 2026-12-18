@@ -89,8 +89,39 @@ export interface ContainerInput {
   deals?: HubDealRef[];
   /** Step 5: money owed read live (9.3.1). The Money owed card shows when anything is owed, or a source could not be read. */
   money?: { count: number; failed: number };
+  /** Task 181b9b49: the cards Mike put on Today for today, oldest first. `key` is an item ref or a card key. */
+  pins?: HubPinFacts[];
+  /** Task 181b9b49: the open groups made by hand. Their items leave the cards they would join and show inside them. */
+  made_groups?: HubGroupFacts[];
+  /** Task 181b9b49: a pinned project card the run does not hold shows his work on it (the my-work refs, by card key). */
+  pin_project_refs?: Record<string, string[]>;
   now: Date;
   timezone: string;
+}
+
+/** One card Mike put on Today (task 181b9b49). */
+export interface HubPinFacts {
+  key: string;
+  place: number;
+  created_at: string;
+}
+
+/** One group made by hand (task 181b9b49). */
+export interface HubGroupFacts {
+  id: string;
+  title: string;
+  refs: string[];
+}
+
+export function groupKey(id: string): string {
+  return `c:group:${id}`;
+}
+
+/** When Mike last hid a key (a Not now or a Wrong), or null. */
+function hiddenSince(state: HubStateFacts | undefined): number | null {
+  if (!state) return null;
+  const at = [state.wrong_at, state.not_now_at].filter((v): v is string => !!v).map((v) => new Date(v).getTime());
+  return at.length ? Math.max(...at) : null;
 }
 
 /** Hidden by Mike's own state: a Wrong, or a Not now whose return is still ahead. */
@@ -223,6 +254,10 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     return true;
   };
 
+  const madeGroups = input.made_groups ?? [];
+  const groupOfRef = new Map<string, string>();
+  for (const g of madeGroups) for (const r of g.refs) if (!groupOfRef.has(r)) groupOfRef.set(r, groupKey(g.id));
+
   const drafts = new Map<string, Draft>();
   const units = [...input.units].sort((a, b) => a.position - b.position);
   for (const unit of units) {
@@ -232,9 +267,25 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     // A deal card holds only mail from our own mailboxes: a publication thread grouped with it by the same sender goes to the
     // sender's own card instead, so it can neither sit on the deal nor give the deal its next step (9.2.2).
     const pub = kind === 'deal' ? visible.filter((r) => r.startsWith('thread:') && !isDealMailbox(threadAccount(r))) : [];
-    const placements: Array<{ key: string; kind: HubKind; refs: string[] }> = pub.length
+    const placed: Array<{ key: string; kind: HubKind; refs: string[] }> = pub.length
       ? [{ key, kind, refs: visible.filter((r) => !pub.includes(r)) }, { ...plainKeyFor(unit.line, pub[0]), refs: pub }]
       : [{ key, kind, refs: visible }];
+    // A group made by hand takes its items out of the card they would join (task 181b9b49); an incident keeps its own.
+    const placements: Array<{ key: string; kind: HubKind; refs: string[] }> = [];
+    for (const p of placed) {
+      if (p.kind === 'incident') {
+        placements.push(p);
+        continue;
+      }
+      const own = p.refs.filter((r) => !groupOfRef.has(r));
+      if (own.length) placements.push({ ...p, refs: own });
+      const byGroup = new Map<string, string[]>();
+      for (const r of p.refs) {
+        const g = groupOfRef.get(r);
+        if (g) byGroup.set(g, [...(byGroup.get(g) ?? []), r]);
+      }
+      for (const [g, refs] of byGroup) placements.push({ key: g, kind: 'group', refs });
+    }
     for (const p of placements) {
       if (!p.refs.length) continue;
       let d = drafts.get(p.key);
@@ -282,6 +333,19 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     }
   }
 
+  // Task 181b9b49: a group made by hand holds every visible item named in it, whether or not the run holds them. An item an
+  // incident card holds stays there.
+  const inIncident = new Set([...drafts.values()].filter((d) => d.kind === 'incident').flatMap((d) => [...d.refs, ...d.extra]));
+  for (const g of madeGroups) {
+    const key = groupKey(g.id);
+    let d = drafts.get(key);
+    if (!d) {
+      d = { key, kind: 'group', title: '', client_id: null, project_id: null, units: [], refs: [], extra: [] };
+      drafts.set(key, d);
+    }
+    for (const r of g.refs) if (groupOfRef.get(r) === key && visibleItem(r) && !inIncident.has(r) && !d.refs.includes(r) && !d.extra.includes(r)) d.extra.push(r);
+  }
+
   // Step 5: the Money owed card is there whenever something is owed, whether or not the run holds a money unit (9.3.3).
   const moneyShown = !!input.money && (input.money.count > 0 || input.money.failed > 0);
   if (moneyShown && !drafts.has('c:money')) drafts.set('c:money', { key: 'c:money', kind: 'money', title: '', client_id: null, project_id: null, units: [], refs: [], extra: [] });
@@ -295,6 +359,11 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     if (refs.length === 0 && !recordedIncident && !(d.key === 'c:money' && moneyShown)) continue;
     const best = d.units[0];
     const project = d.project_id ? input.projects[d.project_id] : undefined;
+    if (d.kind === 'group') {
+      // A group's client is the one every item inside shares; a mix shows none.
+      const ids = [...new Set(refs.map((r) => input.items[r]?.client_id ?? null))];
+      d.client_id = ids.length === 1 ? ids[0] : null;
+    }
     const client = d.client_id ? input.clients[d.client_id] ?? null : null;
     const internal = d.kind === 'project' && !!project?.internal;
     const site = d.kind === 'incident' && !recordedIncident ? d.key.slice('c:incident:site:'.length) : null;
@@ -303,6 +372,7 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
       : d.kind === 'incident' ? `${input.incident_sites[site!]} is down`
       : d.kind === 'admin' ? ADMIN_TITLE
       : d.kind === 'money' ? MONEY_TITLE
+      : d.kind === 'group' ? madeGroups.find((g) => groupKey(g.id) === d.key)?.title ?? 'A group'
       : d.kind === 'project' ? project?.name ?? best?.line.title ?? 'A project'
       : d.kind === 'client' ? client?.name ?? best?.line.title ?? 'A client'
       : d.kind === 'deal' && !d.key.startsWith('c:deal:unit:') ? input.deals?.find((x) => `c:deal:${x.id}` === d.key)?.name ?? best?.line.title ?? 'A deal'
@@ -341,9 +411,51 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
     });
   }
 
-  // Today: up to five, in order; a fold that leaves fewer is never topped up (4.3).
-  const today = out.filter((c) => c.group === 'today').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  for (const c of today.slice(TODAY_CAP)) c.group = 'counted';
+  // Task 181b9b49: the cards Mike put on Today. A pin names an item or a card; an item pins the card that holds it, or a card of
+  // its own when none shows it. A pin never shows what a Not now or a Wrong hides, unless the pin came after it.
+  const pinnedAt = new Map<string, number>();
+  for (const pin of input.pins ?? []) {
+    let card: HubContainer | undefined;
+    if (pin.key.startsWith('c:')) {
+      if (cardHidden(pin.key)) continue;
+      card = out.find((c) => c.key === pin.key);
+      if (!card && pin.key.startsWith('c:project:')) {
+        card = pinnedProjectCard(input, pin.key, visibleItem);
+        if (card) out.push(card);
+      }
+    } else {
+      if (!visibleItem(pin.key)) continue;
+      card = out.find((c) => c.item_refs.includes(pin.key));
+      if (!card) {
+        const pinAt = new Date(pin.created_at).getTime();
+        const hiddenAfter = [...drafts.values()].some((d) => (d.refs.includes(pin.key) || d.extra.includes(pin.key)) && cardHidden(d.key) && (hiddenSince(input.states[d.key]) ?? 0) > pinAt);
+        const own = `c:item:${pin.key}`;
+        if (!hiddenAfter && !cardHidden(own)) {
+          card = itemCard(input, own, pin.key);
+          out.push(card);
+        }
+      }
+    }
+    if (!card) continue;
+    pinnedAt.set(card.key, pin.place);
+  }
+
+  // Today: up to five run picks, in order; a fold that leaves fewer is never topped up (4.3). A card Mike put there stays at
+  // the place he named, beyond the five (task 181b9b49).
+  const runToday = out.filter((c) => c.group === 'today' && !pinnedAt.has(c.key)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  for (const c of runToday.slice(TODAY_CAP)) c.group = 'counted';
+  const today = runToday.slice(0, TODAY_CAP);
+  const pinnedCards = [...pinnedAt.entries()].map(([key, place]) => ({ card: out.find((c) => c.key === key)!, place })).sort((a, b) => a.place - b.place);
+  for (const { card, place } of pinnedCards) {
+    card.pinned = true;
+    // A site that is down stays under Needs you now; any other card goes where Mike put it.
+    if (card.group === 'now' && card.kind === 'incident') continue;
+    card.group = 'today';
+    today.splice(Math.max(0, Math.min(place - 1, today.length)), 0, card);
+  }
+  today.forEach((c, i) => {
+    c.today_place = i + 1;
+  });
   out.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
 
   // Emails: every visible thread of every visible card, in card order (4.4).
@@ -375,6 +487,36 @@ export function buildContainers(input: ContainerInput): HubContainer[] {
   return out;
 }
 
+/** A card for one item Mike put on Today that no card shows (task 181b9b49). */
+function itemCard(input: ContainerInput, key: string, ref: string): HubContainer {
+  const it = input.items[ref];
+  const client = it.client_id ? input.clients[it.client_id] ?? null : null;
+  return {
+    key, kind: 'item', title: it.title, client: client ? { id: client.id, name: client.name } : null, internal: false,
+    mark: markOf('item', client, false, it.title), order: null, group: null, status: STATUS.go, move: null,
+    inside: { tasks: it.type === 'task' ? 1 : 0, questions: it.type === 'question' ? 1 : 0, emails: it.type === 'email' ? 1 : 0 },
+    done: null, quiet_since: null, date: it.date, person_waiting: null, new_count: input.new_refs.includes(ref) ? 1 : 0,
+    item_refs: [ref], citadel_url: it.type === 'task' ? `/tasks/${ref.slice(5)}` : null, unit_keys: [],
+  };
+}
+
+/** A project card Mike put on Today that the run does not hold (task 181b9b49): his work on it inside. */
+function pinnedProjectCard(input: ContainerInput, key: string, visible: (ref: string) => boolean): HubContainer | undefined {
+  const id = key.slice('c:project:'.length);
+  const p = input.projects[id];
+  if (!p) return undefined;
+  const client = p.client_id ? input.clients[p.client_id] ?? null : null;
+  const refs = (input.pin_project_refs?.[key] ?? []).filter(visible);
+  const live = refs.map((r) => input.items[r]).filter((i): i is HubLiveItem => !!i);
+  return {
+    key, kind: 'project', title: p.name, client: client ? { id: client.id, name: client.name } : null, internal: p.internal,
+    mark: markOf('project', client, p.internal, p.name), order: null, group: null, status: STATUS.plain, move: null,
+    inside: { tasks: live.filter((i) => i.type === 'task').length, questions: live.filter((i) => i.type === 'question').length, emails: live.filter((i) => i.type === 'email').length },
+    done: p.done, quiet_since: null, date: earliestDate([...live.map((i) => i.date), p.date]), person_waiting: null,
+    new_count: refs.filter((r) => input.new_refs.includes(r)).length, item_refs: refs, citadel_url: `/projects/${id}`, unit_keys: [],
+  };
+}
+
 /** The list a card belongs to (the count cells and `/hub/list/<key>`). */
 export function listKeyOf(c: HubContainer): HubCountedCell['key'] | 'incident' {
   if (c.kind === 'incident') return 'incident';
@@ -383,6 +525,7 @@ export function listKeyOf(c: HubContainer): HubCountedCell['key'] | 'incident' {
   if (c.kind === 'emails') return 'emails';
   if (c.kind === 'money') return 'money';
   if (c.kind === 'admin') return 'admin';
+  if (c.kind === 'group') return c.client ? 'client' : 'own';
   return 'client';
 }
 

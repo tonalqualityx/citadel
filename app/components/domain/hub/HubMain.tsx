@@ -40,7 +40,8 @@ function CountCard({ count }: { count: HubCount }) {
 /** The screen itself, given its data (the page below fetches it). */
 export function HubMainView({ data }: { data: HubScreen }) {
   const now = data.containers.filter((c) => c.group === 'now').sort(byOrder);
-  const today = data.containers.filter((c) => c.group === 'today').sort(byOrder);
+  // Today keeps the place each card was given, a card Mike put there included (task 181b9b49).
+  const today = data.containers.filter((c) => c.group === 'today').sort((a, b) => (a.today_place ?? 9999) - (b.today_place ?? 9999) || byOrder(a, b));
   const cells = data.counted.filter((cell) => cell.count > 0);
   const nothing = now.length === 0 && today.length === 0 && data.run !== null;
 
@@ -75,19 +76,14 @@ export function HubMainView({ data }: { data: HubScreen }) {
 
       <section className="hub-section" aria-label={SECTION.today}>
         <h2 className="hub-h">{SECTION.today}</h2>
-        {data.run === null ? (
-          <p className="text-sm hub-muted">{NO_RUN_YET}</p>
-        ) : (
-          <>
-            <p className="text-sm hub-muted">{today.length === 0 && nothing ? NOTHING_HERE : todayLine(today.length)}</p>
-            {today.length > 0 && (
-              <div className="hub-today">
-                {today.map((c) => (
-                  <HubCard key={c.key} container={c} moveFirst />
-                ))}
-              </div>
-            )}
-          </>
+        {/* A card Mike put on Today shows even before the morning run exists (task 181b9b49). */}
+        <p className="text-sm hub-muted">{data.run === null ? NO_RUN_YET : today.length === 0 && nothing ? NOTHING_HERE : todayLine(today.length)}</p>
+        {today.length > 0 && (
+          <div className="hub-today">
+            {today.map((c) => (
+              <HubCard key={c.key} container={c} moveFirst />
+            ))}
+          </div>
         )}
       </section>
 

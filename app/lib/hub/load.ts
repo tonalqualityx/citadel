@@ -233,13 +233,19 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
   const timezone = await resolveUserTimezone(ownerId);
   const today = getZonedDateString(now, timezone);
   const settings = await ensureSettings(db, ownerId, now);
-  const [runRow, states, incidents, records, board] = await Promise.all([
+  const [runRow, states, incidents, records, board, pinRows, groupRows] = await Promise.all([
     findMorningRun(db, ownerId, today),
     loadStates(db, ownerId),
     db.homeSiteIncident.findMany({ where: { user_id: ownerId, closed_at: null }, select: { site_id: true, domain: true } }),
     openIncidentsForHub(db),
     db.questBoardDay.findFirst({ where: { owner_user_id: ownerId, date: new Date(`${today}T00:00:00.000Z`) }, select: { items: { where: { group_key: 'new', state: 'open' }, select: { ref_key: true } } } }),
+    db.hubPin.findMany({ where: { user_id: ownerId, day: new Date(`${today}T00:00:00.000Z`), removed_at: null }, orderBy: { created_at: 'asc' }, select: { key: true, place: true, created_at: true } }),
+    db.hubGroup.findMany({ where: { user_id: ownerId, closed_at: null }, orderBy: { created_at: 'asc' }, select: { id: true, title: true, refs: true } }),
   ]);
+  // Task 181b9b49: a pinned project card the run does not hold shows his work on it.
+  const pinProjects = pinRows.map((p) => p.key).filter((k) => k.startsWith('c:project:'));
+  const pinWork = await Promise.all(pinProjects.map(async (k) => [k, await myWork(db, ownerId, k.slice('c:project:'.length))] as const));
+  const pinProjectRefs = Object.fromEntries(pinWork.map(([k, w]) => [k, [...w.tasks, ...w.questions, ...w.emails]]));
   const dto = runRow ? toRunDto(runRow) : null;
   const units = dto?.units ?? [];
   const arrivals = (board?.items ?? []).map((i) => i.ref_key);
@@ -248,11 +254,12 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
   const noteTitles = new Map<string, string>();
   for (const u of units) if (u.line.move && u.line.move.ref.startsWith('note:')) noteTitles.set(u.line.move.ref, u.line.move.text);
   const incidentRefs = records.flatMap((r) => [`site:${r.site_id}`, ...r.task_refs]);
-  const refs = [...units.flatMap((u) => u.line.members), ...arrivals, ...fresh.map((f) => f.ref).filter((r) => !r.startsWith('report:')), ...incidentRefs, ...(more.refs ?? [])];
+  const refs = [...units.flatMap((u) => u.line.members), ...arrivals, ...fresh.map((f) => f.ref).filter((r) => !r.startsWith('report:')), ...incidentRefs, ...(more.refs ?? []),
+    ...pinRows.map((p) => p.key).filter((k) => !k.startsWith('c:')), ...Object.values(pinProjectRefs).flat(), ...groupRows.flatMap((g) => g.refs)];
   const { items, extras } = await readItems(db, ownerId, refs, noteTitles, dto ? noteRef(`triage:${dto.date}`) : null, timezone);
 
   const clientIds = new Set<string>();
-  const projectIds = new Set<string>(more.projectIds ?? []);
+  const projectIds = new Set<string>([...(more.projectIds ?? []), ...pinProjects.map((k) => k.slice('c:project:'.length))]);
   for (const u of units) {
     if (u.line.client_id) clientIds.add(u.line.client_id);
     if (u.line.project_id) projectIds.add(u.line.project_id);
@@ -284,6 +291,9 @@ export async function readHub(db: PrismaClient, ownerId: string, now: Date, more
     new_refs: fresh.map((f) => f.ref),
     deals,
     money: { count: money.items.length, failed: money.failed.length },
+    pins: pinRows.map((p) => ({ key: p.key, place: p.place, created_at: p.created_at.toISOString() })),
+    made_groups: groupRows,
+    pin_project_refs: pinProjectRefs,
     now,
     timezone,
   };
@@ -344,7 +354,7 @@ export async function loadHub(db: PrismaClient, ownerId: string, now: Date): Pro
   }
   const h = await readHub(db, ownerId, now);
   const counts = await readCounts(db, now, h.timezone);
-  const visible = h.containers.filter((c) => c.order !== null || c.kind === 'emails' || c.kind === 'money' || c.group === 'now');
+  const visible = h.containers.filter((c) => c.order !== null || c.kind === 'emails' || c.kind === 'money' || c.group === 'now' || c.group === 'today');
   const putOff = Object.values(h.states).filter((s) => !s.wrong_at && s.return_at && new Date(s.return_at).getTime() > now.getTime()).length;
   return {
     run: h.run ? { id: h.run.id, date: h.run.date, built_at: h.run.built_at, ruleset: h.run.ruleset } : null,
@@ -736,4 +746,33 @@ export async function loadDealFeed(db: PrismaClient, ownerId: string, now: Date)
   const h = await readHub(db, ownerId, now);
   const shown = new Set(h.containers.filter((c) => c.deal).map((c) => c.deal!.id));
   return { deals: await dealFeed(db, shown, now, h.timezone), read_at: now.toISOString() };
+}
+
+// ------------------------------------------------------------------------------------------------ Today's pins (task 181b9b49)
+
+/** The card a pin shows as: a card key as itself, an item as the card that holds it, or its own item card. */
+function pinCardKey(h: HubRead, key: string): string {
+  if (key.startsWith('c:')) return key;
+  return h.containers.find((c) => c.kind !== 'emails' && c.item_refs.includes(key))?.key ?? `c:item:${key}`;
+}
+
+/** GET /api/hub/today: the cards Mike put on Today for today, each with the card it shows as and whether it shows. */
+export async function loadPins(db: PrismaClient, ownerId: string, now: Date) {
+  const h = await readHub(db, ownerId, now);
+  const day = new Date(`${getZonedDateString(now, h.timezone)}T00:00:00.000Z`);
+  const rows = await db.hubPin.findMany({ where: { user_id: ownerId, day, removed_at: null }, orderBy: { created_at: 'asc' } });
+  return {
+    pins: rows.map((p) => {
+      const card = pinCardKey(h, p.key);
+      const shown = h.containers.find((c) => c.key === card);
+      return { key: p.key, place: p.place, card_key: card, shown: !!shown?.pinned, group: shown?.group ?? null, today_place: shown?.today_place ?? null, words: p.words, by: p.lane ?? p.actor, at: p.created_at.toISOString() };
+    }),
+    read_at: now.toISOString(),
+  };
+}
+
+/** The keys of today's pins that show as the card `key` (so "take that card off Today" finds an item's pin by its card). */
+export async function pinKeysShowingAs(db: PrismaClient, ownerId: string, key: string, now: Date): Promise<string[]> {
+  const out = await loadPins(db, ownerId, now);
+  return out.pins.filter((p) => p.card_key === key || p.key === key).map((p) => p.key);
 }

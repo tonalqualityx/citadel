@@ -6918,11 +6918,12 @@ model HubEvent {
   id         String   @id @default(uuid()) @db.Uuid
   user_id    String   @db.Uuid
   key        String   @db.VarChar(300)
-  action     String   @db.VarChar(20) // not_now | new_cleared | wrong | undo | handoff | handoff_done | answer
+  action     String   @db.VarChar(20) // not_now | new_cleared | wrong | undo | handoff | handoff_done | answer | pin | unpin | group_made | group_changed | group_closed
   before     Json?
   after      Json?
   reasons    String[] @default([])
   note       String?  @db.Text
+  words      String?  @db.Text // Mike's exact words, when the change was made from the front session chat on his word (task 181b9b49)
   actor      String   @db.VarChar(12) // mike | bast | dox
   lane       String?  @db.VarChar(40)
   undo_of    String?  @db.Uuid
@@ -6930,6 +6931,43 @@ model HubEvent {
 
   @@index([user_id, key, created_at])
   @@map("hub_events")
+}
+
+/// A card Mike put on the hub's Today for one day (task 181b9b49): from his screen or, on his word, from the front session.
+/// It stays on Today that day whatever the morning run ranked; a Not now still hides it. `key` is an item ref or a card key.
+model HubPin {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  day        DateTime  @db.Date // his local day
+  key        String    @db.VarChar(300)
+  place      Int // 1 is the top of Today
+  words      String?   @db.Text
+  actor      String    @db.VarChar(12)
+  lane       String?   @db.VarChar(40)
+  removed_at DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@index([user_id, day])
+  @@map("hub_pins")
+}
+
+/// A card made by hand on the hub (task 181b9b49): several items under one card, named by Mike, made from the front session
+/// chat. Its items leave the cards they would join and show inside it. Closed groups let their items go back.
+model HubGroup {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  title      String    @db.VarChar(200)
+  refs       String[]  @default([])
+  words      String?   @db.Text
+  actor      String    @db.VarChar(12)
+  lane       String?   @db.VarChar(40)
+  closed_at  DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@index([user_id, closed_at])
+  @@map("hub_groups")
 }
 
 model HubHandoff {

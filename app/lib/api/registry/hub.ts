@@ -1,14 +1,16 @@
-import type { ApiEndpoint } from './index';
+import type { ApiEndpoint, ParamDef } from './index';
 
 /**
  * Dashboard version C, "the hub" (project af34bcb1; task 7dd16cd6; spec ~/Documents/projects/dashboard-version-c/work/architecture.md,
  * section 5). Mike's new dashboard beside the current board. Reads: his session, the front-session lane, the bast lane. His taps
- * (not-now, wrong, undo): his session only, a lane key gets 403. Every other caller gets 404 not_found. Every answer is no-store.
+ * (not-now, wrong, undo, today, groups): his session, or the front session on his word with his words; another lane key gets 403. Every other caller gets 404 not_found. Every answer is no-store.
  */
 
 const container = {
-  key: 'string (c:incident:site:<uuid> | c:deal:unit:<unit key> | c:project:<uuid> | c:client:<uuid> | c:person:<person key> | c:item:<ref> | c:admin | c:emails | c:money)',
-  kind: 'incident|deal|project|client|person|item|admin|emails|money',
+  key: 'string (c:incident:site:<uuid> | c:deal:unit:<unit key> | c:project:<uuid> | c:client:<uuid> | c:person:<person key> | c:item:<ref> | c:group:<uuid> | c:admin | c:emails | c:money)',
+  kind: 'incident|deal|project|client|person|item|admin|emails|money|group',
+  pinned: 'boolean (absent unless Mike put it on Today)',
+  today_place: 'number (its place on Today, 1 at the top; absent off Today)',
   title: 'string',
   client: { id: 'uuid', name: 'string' },
   internal: 'boolean',
@@ -31,7 +33,90 @@ const container = {
 const hubKeyNote =
   'A key is an item ref (task:<uuid>, question:<uuid>, thread:<account>:<thread id>, site:<uuid>, note:<uuid>, report:<slug>) or a card key (c:...). Anything else is 400 invalid.';
 
+const WORDS: ParamDef = { name: 'words', type: 'string', required: false, description: "Mike's exact words, at most 2000 characters. Required from the front session (400 words_required); recorded on the event" };
+
 export const hubEndpoints: ApiEndpoint[] = [
+  {
+    path: '/api/hub/today',
+    group: 'hub',
+    methods: [
+      {
+        method: 'GET',
+        summary: 'The cards Mike put on Today for today (task 181b9b49), each with the card it shows as, whether it shows and its place. Owner session, front session, bast lane.',
+        auth: 'required',
+        responseExample: { pins: [{ key: 'string', place: 'number', card_key: 'string', shown: 'boolean', group: 'now|today|counted|null (a site that is down stays under now)', today_place: 'number|null', words: 'string|null', by: 'string', at: 'ISO-8601' }], read_at: 'ISO-8601' },
+      },
+      {
+        method: 'POST',
+        summary: 'Put a card on Today for today at a place, whatever the morning run ranked (task 181b9b49). An item puts the card that holds it there, or a card of its own. A Not now or Wrong on the key is lifted. Mike\'s session, or the front session on his word with his exact words.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'key', type: 'string', required: true, description: hubKeyNote },
+          { name: 'place', type: 'number', required: false, description: '1 (the top) to 50; none is the end' },
+          WORDS,
+        ],
+        responseExample: { key: 'string', place: 'number', event_id: 'uuid' },
+        responseNotes: '201. The front session without words gets 400 words_required; any other lane key 403 owner_only; any other caller 404 not_found.',
+      },
+    ],
+  },
+  {
+    path: '/api/hub/today/off',
+    group: 'hub',
+    methods: [
+      {
+        method: 'POST',
+        summary: 'Take a card Mike put on Today off it (task 181b9b49): the key he pinned, or the card it shows as. Mike\'s session, or the front session on his word with his exact words.',
+        auth: 'required',
+        bodySchema: [{ name: 'key', type: 'string', required: true, description: hubKeyNote }, WORDS],
+        responseExample: { removed: ['string'], event_ids: ['uuid'] },
+        responseNotes: '404 not_pinned when nothing was put on Today under that key: a card the morning run chose is put off with Not now.',
+      },
+    ],
+  },
+  {
+    path: '/api/hub/groups',
+    group: 'hub',
+    methods: [
+      {
+        method: 'GET',
+        summary: 'The open groups made by hand (task 181b9b49). Owner session, front session, bast lane.',
+        auth: 'required',
+        responseExample: { groups: [{ id: 'uuid', key: 'c:group:<uuid>', title: 'string', refs: ['string'], words: 'string|null', by: 'string', at: 'ISO-8601' }] },
+      },
+      {
+        method: 'POST',
+        summary: 'Make a group: the items named leave the cards they would join and show inside one card with this title, key c:group:<id> (task 181b9b49). An item in another group moves here. Mike\'s session, or the front session on his word with his exact words.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'title', type: 'string', required: true, description: '1 to 200 characters' },
+          { name: 'refs', type: 'string[]', required: true, description: '1 to 50 item refs (task:, question:, thread:, site:, note:, report:); no card keys' },
+          WORDS,
+        ],
+        responseExample: { id: 'uuid', key: 'string', title: 'string', refs: ['string'], closed: 'boolean', event_id: 'uuid' },
+      },
+    ],
+  },
+  {
+    path: '/api/hub/groups/[id]',
+    group: 'hub',
+    methods: [
+      {
+        method: 'PATCH',
+        summary: 'Rename a group made by hand, add items, take items out, or close it so its items go back to their own cards (task 181b9b49). Mike\'s session, or the front session on his word with his exact words.',
+        auth: 'required',
+        bodySchema: [
+          { name: 'title', type: 'string', required: false, description: '1 to 200 characters' },
+          { name: 'add', type: 'string[]', required: false, description: 'item refs to add (taken out of any other group)' },
+          { name: 'remove', type: 'string[]', required: false, description: 'item refs to take out' },
+          { name: 'close', type: 'boolean', required: false, description: 'true closes the group' },
+          WORDS,
+        ],
+        responseExample: { id: 'uuid', key: 'string', title: 'string', refs: ['string'], closed: 'boolean', event_id: 'uuid' },
+        responseNotes: '404 not_found for no such group; 409 closed for a closed one; 400 empty_group when the change would leave it empty.',
+      },
+    ],
+  },
   {
     path: '/api/hub',
     group: 'hub',
@@ -96,16 +181,17 @@ export const hubEndpoints: ApiEndpoint[] = [
     methods: [
       {
         method: 'POST',
-        summary: 'Mike\'s Not now on one or more keys. The system picks the return: the next business day, then three business days later, then the third hands it to Dox. scope new only takes a row out of the New spot. Mike\'s session only.',
+        summary: 'Mike\'s Not now on one or more keys. The system picks the return: the next business day, then three business days later, then the third hands it to Dox. scope new only takes a row out of the New spot. Mike\'s session, or the front session on his word with his exact words (task 181b9b49).',
         auth: 'required',
         bodySchema: [
           { name: 'keys', type: 'string[]', required: true, description: `1 to 50 keys. ${hubKeyNote}` },
           { name: 'scope', type: 'string', required: false, description: 'item (default) or new' },
           { name: 'reasons', type: 'string[]', required: false, description: 'too_big, waiting_other, need_info, wrong_day, someone_else' },
           { name: 'note', type: 'string', required: false, description: 'at most 500 characters' },
+          { name: 'words', type: 'string', required: false, description: "Mike's exact words, at most 2000 characters. Required from the front session (400 words_required); recorded on the event" },
         ],
         responseExample: { results: [{ key: 'string', return_at: 'ISO-8601|null', bumps: 'number', handed_to_dox: 'boolean', new_cleared: 'boolean', held_by_date: 'boolean' }], event_ids: ['uuid'] },
-        responseNotes: 'A lane key gets 403 owner_only; any other caller 404 not_found.',
+        responseNotes: 'The front session without words gets 400 words_required; any other lane key 403 owner_only; any other caller 404 not_found.',
       },
     ],
   },
@@ -115,12 +201,13 @@ export const hubEndpoints: ApiEndpoint[] = [
     methods: [
       {
         method: 'POST',
-        summary: '"This shouldn\'t be here": hidden at once. An email thread\'s open asks are dismissed with a training note; a report leaves the New spot; anything else is handed to Dox with a comment on its card. Mike\'s session only.',
+        summary: '"This shouldn\'t be here": hidden at once. An email thread\'s open asks are dismissed with a training note; a report leaves the New spot; anything else is handed to Dox with a comment on its card. Mike\'s session, or the front session on his word with his exact words (task 181b9b49).',
         auth: 'required',
         bodySchema: [
           { name: 'keys', type: 'string[]', required: true, description: `1 to 50 keys. ${hubKeyNote}` },
           { name: 'reason', type: 'string', required: true, description: 'already_done, duplicate, not_mine, out_of_date' },
           { name: 'note', type: 'string', required: false, description: 'at most 500 characters' },
+          { name: 'words', type: 'string', required: false, description: "Mike's exact words, at most 2000 characters. Required from the front session (400 words_required); recorded on the event" },
         ],
         responseExample: { results: [{ key: 'string', handoff_id: 'uuid|null', closed: 'boolean' }], event_ids: ['uuid'] },
       },
@@ -132,9 +219,9 @@ export const hubEndpoints: ApiEndpoint[] = [
     methods: [
       {
         method: 'POST',
-        summary: 'Undo Mike\'s own Not now or Wrong: the state goes back, a handoff it made is voided with a second note on its card, dismissed email asks reopen. Mike\'s session only.',
+        summary: 'Undo a Not now, a Wrong, a card put on or taken off Today, or a group change: the state goes back, a handoff it made is voided with a second note on its card, dismissed email asks reopen. Mike\'s session, or the front session on his word with his exact words (task 181b9b49).',
         auth: 'required',
-        bodySchema: [{ name: 'event_ids', type: 'string[]', required: true, description: 'the event_ids a not-now or wrong call returned' }],
+        bodySchema: [{ name: 'event_ids', type: 'string[]', required: true, description: 'the event_ids a not-now, wrong, today, today/off or groups call returned' }, { name: 'words', type: 'string', required: false, description: "Mike's exact words, at most 2000 characters. Required from the front session (400 words_required); recorded on the event" }],
         responseExample: { restored: ['string'] },
       },
     ],

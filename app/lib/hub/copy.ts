@@ -43,6 +43,7 @@ export function kindLabel(kind: HubKind, internal: boolean): string {
     admin: 'Admin',
     emails: 'Emails',
     money: 'Money owed',
+    group: 'Group',
   }[kind];
 }
 

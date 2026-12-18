@@ -34,6 +34,8 @@ export function isContainerKey(key: string): boolean {
   if (key === 'c:admin' || key === 'c:emails' || key === 'c:money') return true;
   // Step 3: an incident record's card (4.2).
   if (key.startsWith('c:incident:') && !key.startsWith('c:incident:site:')) return UUID_RE.test(key.slice('c:incident:'.length));
+  // A group made by hand from chat (task 181b9b49).
+  if (key.startsWith('c:group:')) return UUID_RE.test(key.slice('c:group:'.length));
   // Step 4: a deal record's card (4.2).
   if (key.startsWith('c:deal:') && !key.startsWith('c:deal:unit:')) return UUID_RE.test(key.slice('c:deal:'.length));
   const m = /^c:(incident:site|deal:unit|project|client|person|item):(.+)$/.exec(key);

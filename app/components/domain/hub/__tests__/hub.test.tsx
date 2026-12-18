@@ -134,6 +134,21 @@ describe('HubMain', () => {
     expect(screen.getAllByText(/This morning’s list is not built yet/).length).toBeGreaterThan(0);
   });
 
+  it('a card Mike put on Today shows before the morning run exists, in its place (task 181b9b49)', () => {
+    state.shown = screenFixture({
+      run: null,
+      containers: [
+        container({ key: 'c:item:task:b', title: 'Pinned second', order: null, today_place: 2, pinned: true }),
+        container({ key: 'c:item:task:a', title: 'Pinned first', order: null, today_place: 1, pinned: true }),
+      ],
+    });
+    render(<HubMain />);
+    expect(screen.getAllByText(/This morning’s list is not built yet/).length).toBeGreaterThan(0);
+    const today = screen.getByRole('region', { name: 'Today' });
+    const titles = within(today).getAllByText(/Pinned (first|second)/).map((n) => n.textContent);
+    expect(titles).toEqual(['Pinned first', 'Pinned second']);
+  });
+
   it('a card Not now opens the sheet with the reasons', () => {
     state.shown = screenFixture();
     render(<HubMain />);

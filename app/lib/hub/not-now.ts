@@ -102,6 +102,8 @@ export interface HubActor {
   ownerId: string;
   actor: 'mike' | 'bast' | 'dox';
   lane: string | null;
+  /** Mike's exact words when the change came from the front session chat on his word (task 181b9b49). */
+  words?: string | null;
 }
 
 export type Tx = Prisma.TransactionClient;
@@ -149,7 +151,7 @@ export async function notNow(db: PrismaClient, who: HubActor, body: NotNowBody, 
           update: { new_cleared_at: now },
         });
         const ev = await tx.hubEvent.create({
-          data: { user_id: who.ownerId, key, action: 'new_cleared', before: (before ?? undefined) as never, after: snapshot(saved) as never, reasons, note, actor: who.actor, lane: who.lane },
+          data: { user_id: who.ownerId, key, action: 'new_cleared', before: (before ?? undefined) as never, after: snapshot(saved) as never, reasons, note, words: who.words ?? null, actor: who.actor, lane: who.lane },
         });
         return { ev: ev.id, result: { key, return_at: iso(saved.return_at), bumps: saved.bumps, handed_to_dox: false, new_cleared: true, held_by_date: false }, handoff: null };
       }
@@ -172,7 +174,7 @@ export async function notNow(db: PrismaClient, who: HubActor, body: NotNowBody, 
         data: {
           user_id: who.ownerId, key, action: 'not_now', before: (before ?? undefined) as never,
           after: { ...snapshot(saved), ...(handoff ? { handoff_id: handoff.id } : {}) } as never,
-          reasons, note, actor: who.actor, lane: who.lane,
+          reasons, note, words: who.words ?? null, actor: who.actor, lane: who.lane,
         },
       });
       return {

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { CircleDot, Clock, Coins, Circle, ClipboardList, Folder, House, ListTodo, Mail, MessageSquare, OctagonAlert, Tag, TriangleAlert, User, type LucideIcon } from 'lucide-react';
+import { CircleDot, Clock, Coins, Circle, ClipboardList, Folder, House, Layers, ListTodo, Mail, MessageSquare, OctagonAlert, Tag, TriangleAlert, User, type LucideIcon } from 'lucide-react';
 import { doneText } from '@/lib/hub/copy';
 import { containerTint, type HubTint } from '@/lib/hub/tint';
 import type { HubKind, HubMark, HubStatus } from '@/lib/hub/types';
@@ -16,6 +16,7 @@ const KIND_ICON: Record<HubKind, LucideIcon> = {
   money: Coins,
   admin: ClipboardList,
   emails: Mail,
+  group: Layers,
 };
 
 function tileClass(size: 'sm' | 'md' | 'lg'): string {

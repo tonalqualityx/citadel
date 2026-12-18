@@ -10,17 +10,19 @@ import { AuthError } from '@/lib/api/errors';
 import { BAST_USER_ID, MIKE_USER_ID } from '@/lib/oracle/projects/gate-constants';
 
 vi.mock('@/lib/auth/middleware', () => ({ requireAuth: vi.fn() }));
-vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma' } }));
 vi.mock('@/lib/services/user-timezone', () => ({ resolveUserTimezone: vi.fn().mockResolvedValue('America/New_York') }));
-vi.mock('@/lib/hub/load', () => ({ loadHub: vi.fn(), loadContainer: vi.fn(), loadList: vi.fn(), containerRealDates: vi.fn().mockResolvedValue({}), LIST_KEYS: ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'] }));
+vi.mock('@/lib/hub/load', () => ({ loadHub: vi.fn(), loadContainer: vi.fn(), loadList: vi.fn(), loadPins: vi.fn(), pinKeysShowingAs: vi.fn(), containerRealDates: vi.fn().mockResolvedValue({}), LIST_KEYS: ['deal', 'clientproject', 'client', 'own', 'emails', 'admin', 'money', 'incident', 'projects', 'new'] }));
 vi.mock('@/lib/hub/not-now', () => ({ notNow: vi.fn() }));
 vi.mock('@/lib/hub/wrong', () => ({ wrong: vi.fn(), undo: vi.fn() }));
 vi.mock('@/lib/hub/new-items', () => ({ upsertReport: vi.fn() }));
 vi.mock('@/lib/hub/handoffs', () => ({ listHandoffs: vi.fn(), closeHandoff: vi.fn() }));
 vi.mock('@/lib/hub/home', () => ({ setHubHome: vi.fn() }));
+vi.mock('@/lib/hub/chat', () => ({ pin: vi.fn(), unpin: vi.fn(), makeGroup: vi.fn(), changeGroup: vi.fn() }));
+vi.mock('@/lib/db/prisma', () => ({ prisma: { tag: 'prisma', hubGroup: { findMany: vi.fn().mockResolvedValue([]) } } }));
 
 import { requireAuth } from '@/lib/auth/middleware';
-import { loadContainer, loadHub, loadList } from '@/lib/hub/load';
+import { loadContainer, loadHub, loadList, loadPins, pinKeysShowingAs } from '@/lib/hub/load';
+import { changeGroup, makeGroup, pin, unpin } from '@/lib/hub/chat';
 import { notNow } from '@/lib/hub/not-now';
 import { undo, wrong } from '@/lib/hub/wrong';
 import { upsertReport } from '@/lib/hub/new-items';
@@ -36,6 +38,10 @@ import { POST as undoPOST } from '../undo/route';
 import { POST as newPOST } from '../new/route';
 import { GET as handoffsGET } from '../handoffs/route';
 import { PATCH as handoffPATCH } from '../handoffs/[id]/route';
+import { GET as todayGET, POST as todayPOST } from '../today/route';
+import { POST as offPOST } from '../today/off/route';
+import { GET as groupsGET, POST as groupsPOST } from '../groups/route';
+import { PATCH as groupPATCH } from '../groups/[id]/route';
 
 const auth = vi.mocked(requireAuth);
 const OWNER = { userId: MIKE_USER_ID, role: 'admin', email: 'm@x', via: 'session' as const };
@@ -55,12 +61,21 @@ const READS = [
   { name: 'GET hub', run: () => hubGET() },
   { name: 'GET container', run: () => containerGET(req('/api/hub/containers/x'), { params: Promise.resolve({ key: encodeURIComponent(`c:project:${U}`) }) }) },
   { name: 'GET list', run: () => listGET(req('/api/hub/list/deal'), { params: Promise.resolve({ kind: 'deal' }) }) },
+  { name: 'GET today', run: () => todayGET() },
+  { name: 'GET groups', run: () => groupsGET() },
 ];
-const TAPS = [
-  { name: 'not-now', run: () => notNowPOST(req('/api/hub/not-now', 'POST', { keys: [`task:${U}`] })) },
-  { name: 'wrong', run: () => wrongPOST(req('/api/hub/wrong', 'POST', { keys: [`task:${U}`], reason: 'not_mine' })) },
-  { name: 'undo', run: () => undoPOST(req('/api/hub/undo', 'POST', { event_ids: [U] })) },
+const WORDS = "Ok, let's make sure this is on my board for today.";
+const tapsWith = (extra: Record<string, unknown>) => [
+  { name: 'not-now', run: () => notNowPOST(req('/api/hub/not-now', 'POST', { keys: [`task:${U}`], ...extra })) },
+  { name: 'wrong', run: () => wrongPOST(req('/api/hub/wrong', 'POST', { keys: [`task:${U}`], reason: 'not_mine', ...extra })) },
+  { name: 'undo', run: () => undoPOST(req('/api/hub/undo', 'POST', { event_ids: [U], ...extra })) },
+  { name: 'today', run: () => todayPOST(req('/api/hub/today', 'POST', { key: `task:${U}`, place: 1, ...extra })) },
+  { name: 'today off', run: () => offPOST(req('/api/hub/today/off', 'POST', { key: `task:${U}`, ...extra })) },
+  { name: 'group make', run: () => groupsPOST(req('/api/hub/groups', 'POST', { title: 'ThermalNetics launch', refs: [`task:${U}`], ...extra })) },
+  { name: 'group change', run: () => groupPATCH(req(`/api/hub/groups/${U}`, 'PATCH', { title: 'Renamed', ...extra }), { params: Promise.resolve({ id: U }) }) },
 ];
+const TAPS = tapsWith({});
+const CHAT_TAPS = tapsWith({ words: WORDS });
 const FEED = { name: 'new', run: () => newPOST(req('/api/hub/new', 'POST', { kind: 'report', slug: 'for-mike-a', title: 'A report', url: 'https://reports.becomeindelible.com/for-mike-a/', sent_at: '2027-01-14T15:00:00Z' })) };
 const HANDOFFS = [
   { name: 'GET handoffs', run: () => handoffsGET(req('/api/hub/handoffs?state=open')) },
@@ -79,6 +94,12 @@ beforeEach(() => {
   vi.mocked(listHandoffs).mockResolvedValue([]);
   vi.mocked(closeHandoff).mockResolvedValue({} as never);
   vi.mocked(setHubHome).mockResolvedValue({ home_view: 'hub', home_switched_at: '2026-12-17T21:00:00.000Z', home_switched_source: 'x' });
+  vi.mocked(loadPins).mockResolvedValue({ pins: [], read_at: 'x' });
+  vi.mocked(pinKeysShowingAs).mockResolvedValue([]);
+  vi.mocked(pin).mockResolvedValue({ key: `task:${U}`, place: 1, event_id: U });
+  vi.mocked(unpin).mockResolvedValue({ removed: [], event_ids: [] });
+  vi.mocked(makeGroup).mockResolvedValue({ id: U, key: `c:group:${U}`, title: 't', refs: [], closed: false, event_id: U });
+  vi.mocked(changeGroup).mockResolvedValue({ id: U, key: `c:group:${U}`, title: 't', refs: [], closed: false, event_id: U });
 });
 
 async function status(c: { run: () => Promise<Response> }) {
@@ -100,13 +121,30 @@ describe('who may call', () => {
     expect(vi.mocked(loadHub).mock.calls.every((c) => c[1] === MIKE_USER_ID)).toBe(true);
   });
 
-  it('Mike\'s taps: his session only; a lane that may read gets 403; anyone else 404', async () => {
+  it('Mike\'s taps: his session, or the front session with his words; the bast lane gets 403; anyone else 404', async () => {
     auth.mockResolvedValue(OWNER);
-    for (const c of TAPS) expect(await status(c), c.name).toBe(200);
-    expect(vi.mocked(notNow).mock.calls[0][1]).toEqual({ ownerId: MIKE_USER_ID, actor: 'mike', lane: null });
-    for (const who of [FRONT, BAST, BAST_UNLANED]) {
+    for (const c of TAPS) expect([200, 201], c.name).toContain(await status(c));
+    expect(vi.mocked(notNow).mock.calls[0][1]).toEqual({ ownerId: MIKE_USER_ID, actor: 'mike', lane: null, words: null });
+    // Task 181b9b49: the front session acts on Mike's word, and must send his words.
+    auth.mockResolvedValue(FRONT);
+    for (const c of TAPS) {
+      const res = await c.run();
+      expect(res.status, c.name).toBe(400);
+      expect((await res.json()).code, c.name).toBe('words_required');
+    }
+    for (const c of CHAT_TAPS) expect([200, 201], c.name).toContain(await status(c));
+    const front = { ownerId: MIKE_USER_ID, actor: 'bast', lane: 'front-session', words: WORDS };
+    expect(vi.mocked(notNow).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(wrong).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(undo).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(pin).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(pin).mock.calls.at(-1)![2]).toEqual({ key: `task:${U}`, place: 1, words: WORDS });
+    expect(vi.mocked(unpin).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(makeGroup).mock.calls.at(-1)![1]).toEqual(front);
+    expect(vi.mocked(changeGroup).mock.calls.at(-1)![1]).toEqual(front);
+    for (const who of [BAST, BAST_UNLANED]) {
       auth.mockResolvedValue(who);
-      for (const c of TAPS) {
+      for (const c of CHAT_TAPS) {
         const res = await c.run();
         expect(res.status, `${c.name} ${JSON.stringify(who)}`).toBe(403);
         expect((await res.json()).code).toBe('owner_only');
@@ -114,7 +152,7 @@ describe('who may call', () => {
     }
     for (const who of [SABEEN, CHAT, OTHER_KEY]) {
       auth.mockResolvedValue(who);
-      for (const c of TAPS) expect(await status(c)).toBe(404);
+      for (const c of CHAT_TAPS) expect(await status(c)).toBe(404);
     }
   });
 
@@ -182,6 +220,32 @@ describe('validation', () => {
   it('a card key that does not parse, and an unknown list, are 400', async () => {
     expect((await containerGET(req('/x'), { params: Promise.resolve({ key: encodeURIComponent('c:nope') }) })).status).toBe(400);
     expect((await listGET(req('/x'), { params: Promise.resolve({ kind: 'everything' }) })).status).toBe(400);
+  });
+
+  it('chat changes: a group takes item refs only, a place in range, and a change that names something (task 181b9b49)', async () => {
+    const bad = [
+      () => groupsPOST(req('/api/hub/groups', 'POST', { title: 'G', refs: [`c:project:${U}`] })),
+      () => groupsPOST(req('/api/hub/groups', 'POST', { title: '', refs: [`task:${U}`] })),
+      () => groupsPOST(req('/api/hub/groups', 'POST', { title: 'G', refs: [] })),
+      () => groupPATCH(req(`/api/hub/groups/${U}`, 'PATCH', {}), { params: Promise.resolve({ id: U }) }),
+      () => groupPATCH(req('/api/hub/groups/x', 'PATCH', { title: 'A' }), { params: Promise.resolve({ id: 'x' }) }),
+      () => todayPOST(req('/api/hub/today', 'POST', { key: `task:${U}`, place: 0 })),
+      () => todayPOST(req('/api/hub/today', 'POST', { key: 'c:nope' })),
+      () => offPOST(req('/api/hub/today/off', 'POST', {})),
+    ];
+    for (const run of bad) expect((await run()).status).toBe(400);
+    expect(makeGroup).not.toHaveBeenCalled();
+    expect(changeGroup).not.toHaveBeenCalled();
+    expect(pin).not.toHaveBeenCalled();
+    expect(unpin).not.toHaveBeenCalled();
+  });
+
+  it('taking a card off Today finds the pins that show as that card', async () => {
+    vi.mocked(pinKeysShowingAs).mockResolvedValue([`task:${U}`]);
+    const res = await offPOST(req('/api/hub/today/off', 'POST', { key: `c:project:${U}` }));
+    expect(res.status).toBe(200);
+    expect(vi.mocked(unpin).mock.calls[0][2]).toBe(`c:project:${U}`);
+    expect(vi.mocked(unpin).mock.calls[0][3]).toEqual([`task:${U}`]);
   });
 
   it('the report feed takes only report page links', async () => {

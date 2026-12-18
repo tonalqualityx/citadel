@@ -1,10 +1,12 @@
 /** The hub's request bodies (spec 5.4 to 5.6), validated with zod; a key outside the grammar is 400. */
 import { z } from 'zod';
 import { isHubKey } from './keys';
-import { MAX_KEYS, MAX_NOTE, REPORT_URL_PREFIX } from './rules';
+import { MAX_KEYS, MAX_NOTE, MAX_PLACE, MAX_WORDS, REPORT_URL_PREFIX } from './rules';
 
 const key = z.string().refine((k) => isHubKey(k), { message: 'Not a hub key' });
 const note = z.string().trim().max(MAX_NOTE).optional();
+/** Mike's exact words, sent by the front session with every change it makes on his word (task 181b9b49). */
+const words = z.string().trim().min(1).max(MAX_WORDS).optional();
 
 export const notNowSchema = z
   .object({
@@ -12,6 +14,7 @@ export const notNowSchema = z
     scope: z.enum(['item', 'new']).optional(),
     reasons: z.array(z.enum(['too_big', 'waiting_other', 'need_info', 'wrong_day', 'someone_else'])).max(5).optional(),
     note,
+    words,
   })
   .strict();
 
@@ -20,10 +23,36 @@ export const wrongSchema = z
     keys: z.array(key).min(1).max(MAX_KEYS),
     reason: z.enum(['already_done', 'duplicate', 'not_mine', 'out_of_date']),
     note,
+    words,
   })
   .strict();
 
-export const undoSchema = z.object({ event_ids: z.array(z.string().uuid()).min(1).max(MAX_KEYS) }).strict();
+export const undoSchema = z.object({ event_ids: z.array(z.string().uuid()).min(1).max(MAX_KEYS), words }).strict();
+
+// ------------------------------------------------------------------------------------------------ chat changes (task 181b9b49)
+
+const itemRef = z.string().refine((k) => isHubKey(k) && !k.startsWith('c:'), { message: 'Not an item ref' });
+
+/** Put a card on Today: an item ref or a card key, at place 1 (the top) and down; no place is the end. */
+export const pinSchema = z.object({ key, place: z.number().int().min(1).max(MAX_PLACE).optional(), words }).strict();
+
+/** Take a card Mike put on Today off it: the key he pinned, or the card it shows as. */
+export const unpinSchema = z.object({ key, words }).strict();
+
+export const groupCreateSchema = z
+  .object({ title: z.string().trim().min(1).max(200), refs: z.array(itemRef).min(1).max(MAX_KEYS), words })
+  .strict();
+
+export const groupPatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    add: z.array(itemRef).max(MAX_KEYS).optional(),
+    remove: z.array(itemRef).max(MAX_KEYS).optional(),
+    close: z.literal(true).optional(),
+    words,
+  })
+  .strict()
+  .refine((b) => b.title !== undefined || (b.add?.length ?? 0) > 0 || (b.remove?.length ?? 0) > 0 || b.close, { message: 'Nothing to change' });
 
 export const newItemSchema = z
   .object({

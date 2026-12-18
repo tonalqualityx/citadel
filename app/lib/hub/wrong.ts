@@ -6,6 +6,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { ApiError } from '@/lib/api/errors';
 import { wrongEmailNote } from './copy';
+import { CHAT_UNDO_ACTIONS, undoChatEvent } from './chat';
 import { createHandoff, postHandoffNotice, voidHandoff, type HandoffCreated } from './handoffs';
 import { isReportRef, keyTarget } from './keys';
 import { fromSnapshot, snapshot, type HubActor, type StateSnapshot } from './not-now';
@@ -51,7 +52,7 @@ export async function wrong(db: PrismaClient, who: HubActor, body: WrongBody, no
         data: {
           user_id: who.ownerId, key, action: 'wrong', before: (before ?? undefined) as never,
           after: { ...snapshot(saved), ...(handoff ? { handoff_id: handoff.id } : {}), ...(closedAskIds.length ? { closed_ask_ids: closedAskIds } : {}) } as never,
-          reasons: [body.reason], note, actor: who.actor, lane: who.lane,
+          reasons: [body.reason], note, words: who.words ?? null, actor: who.actor, lane: who.lane,
         },
       });
       return { ev: ev.id, result: { key, handoff_id: handoff?.id ?? null, closed: closedAskIds.length > 0 }, handoff };
@@ -64,17 +65,30 @@ export async function wrong(db: PrismaClient, who: HubActor, body: WrongBody, no
   return { results, event_ids: eventIds };
 }
 
+const UNDOABLE = ['not_now', 'new_cleared', 'wrong', ...CHAT_UNDO_ACTIONS];
+
 type EventAfter = StateSnapshot & { handoff_id?: string; closed_ask_ids?: string[] };
 
-/** Undo Mike's own taps (5.4): only events he made, each once. */
+/**
+ * Undo Mike's own taps (5.4), and the changes the front session made on his word (task 181b9b49): only events on his hub,
+ * each once. A pin or group event goes back through `undoChatEvent`; the undo event carries his words when it came from chat.
+ */
 export async function undo(db: PrismaClient, who: HubActor, eventIds: string[], now: Date): Promise<{ restored: string[] }> {
   const restored: string[] = [];
   const voids: string[] = [];
   for (const id of [...new Set(eventIds)]) {
     const ev = await db.hubEvent.findUnique({ where: { id } });
-    if (!ev || ev.user_id !== who.ownerId || !['not_now', 'new_cleared', 'wrong'].includes(ev.action)) throw new ApiError('Nothing to undo for that event', 404, 'not_found');
+    if (!ev || ev.user_id !== who.ownerId || !UNDOABLE.includes(ev.action)) throw new ApiError('Nothing to undo for that event', 404, 'not_found');
     const done = await db.hubEvent.findFirst({ where: { undo_of: id }, select: { id: true } });
     if (done) continue;
+    if ((CHAT_UNDO_ACTIONS as readonly string[]).includes(ev.action)) {
+      await db.$transaction(async (tx) => {
+        await undoChatEvent(tx, who.ownerId, ev, now);
+        await tx.hubEvent.create({ data: { user_id: who.ownerId, key: ev.key, action: 'undo', before: (ev.after ?? undefined) as never, after: (ev.before ?? undefined) as never, words: who.words ?? null, actor: who.actor, lane: who.lane, undo_of: id } });
+      });
+      restored.push(ev.key);
+      continue;
+    }
     const after = (ev.after ?? null) as EventAfter | null;
     const before = (ev.before ?? null) as StateSnapshot | null;
     await db.$transaction(async (tx) => {
@@ -91,7 +105,7 @@ export async function undo(db: PrismaClient, who: HubActor, eventIds: string[], 
       if (after?.closed_ask_ids?.length) {
         await tx.emailAsk.updateMany({ where: { id: { in: after.closed_ask_ids }, state: 'dismissed', closed_by: 'mike' }, data: { state: 'open', closed_at: null, closed_reason: null, closed_by: null } });
       }
-      await tx.hubEvent.create({ data: { user_id: who.ownerId, key: ev.key, action: 'undo', before: snapshot(row) as never, after: (before ?? undefined) as never, actor: who.actor, lane: who.lane, undo_of: id } });
+      await tx.hubEvent.create({ data: { user_id: who.ownerId, key: ev.key, action: 'undo', before: snapshot(row) as never, after: (before ?? undefined) as never, words: who.words ?? null, actor: who.actor, lane: who.lane, undo_of: id } });
     });
     if (after?.handoff_id) voids.push(after.handoff_id);
     restored.push(ev.key);

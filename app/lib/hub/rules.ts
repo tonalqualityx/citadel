@@ -26,6 +26,10 @@ export const QUIET_DAYS = 7;
 /** The most keys one tap may carry (5.4). */
 export const MAX_KEYS = 50;
 export const MAX_NOTE = 500;
+/** Mike's words on a change made from chat (task 181b9b49). */
+export const MAX_WORDS = 2000;
+/** The lowest place a card can be put on Today. */
+export const MAX_PLACE = 50;
 
 /** Rungs that make a unit a deal in step 1 (4.2). */
 export const DEAL_RUNGS: readonly string[] = ['fresh_lead', 'client_paid_ask', 'quote_new'];

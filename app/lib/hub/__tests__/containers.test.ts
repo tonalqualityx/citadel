@@ -284,3 +284,91 @@ describe('status, move and facts (4.5, 4.6)', () => {
     expect(monogram('  ')).toBeNull();
   });
 });
+
+// Task 181b9b49: Mike's own changes from chat. A card he put on Today stays there at his place; a group made by hand holds its items.
+describe('cards put on Today and groups made by hand', () => {
+  const T = (n: number) => `task:${id(n)}`;
+  const seven = Array.from({ length: 7 }, (_, i) => unit(i + 1, `item:${T(i + 1)}`, [T(i + 1)]));
+  const sevenItems = Array.from({ length: 7 }, (_, i) => item(T(i + 1)));
+  const todayOf = (out: ReturnType<typeof buildContainers>) => out.filter((c) => c.group === 'today').sort((a, b) => a.today_place! - b.today_place!).map((c) => c.key);
+
+  it('a pinned card the run put past the five shows at the place named, and the run keeps its five', () => {
+    const out = buildContainers(input(seven, sevenItems, { groups: [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: seven.map((u) => u.line.unit_key) }], pins: [{ key: T(7), place: 1, created_at: NOW.toISOString() }] }));
+    expect(todayOf(out)).toEqual([`c:item:${T(7)}`, ...[1, 2, 3, 4, 5].map((n) => `c:item:${T(n)}`)]);
+    expect(out.find((c) => c.key === `c:item:${T(7)}`)!.pinned).toBe(true);
+    expect(out.find((c) => c.key === `c:item:${T(6)}`)!.group).toBe('counted');
+  });
+
+  it('a pinned card the run put under now goes where Mike put it; a site that is down stays under now', () => {
+    const units = [unit(1, `item:${T(1)}`, [T(1)]), unit(2, `item:${T(2)}`, [T(2)]), unit(3, `item:site:${SITE}`, [`site:${SITE}`], { rung: 'crisis' })];
+    const items = [item(T(1)), item(T(2)), item(`site:${SITE}`)];
+    const groups: PriorityGroup[] = [{ key: 'now', label: 'Now', unit_keys: [`item:${T(1)}`, `item:site:${SITE}`] }, { key: 'today', label: 'Today', unit_keys: [`item:${T(2)}`] }];
+    const out = buildContainers(input(units, items, { groups, incident_sites: { [SITE]: 'lakeside.example' }, pins: [{ key: T(1), place: 2, created_at: NOW.toISOString() }, { key: `c:incident:site:${SITE}`, place: 1, created_at: NOW.toISOString() }] }));
+    expect(todayOf(out)).toEqual([`c:item:${T(2)}`, `c:item:${T(1)}`]);
+    const site = out.find((c) => c.key === `c:incident:site:${SITE}`)!;
+    expect(site.group).toBe('now');
+    expect(site.pinned).toBe(true);
+  });
+
+  it('an item the run never named gets a card of its own on Today; no place is the end', () => {
+    const extra = item(T(50), { title: 'Stripe test key' });
+    const out = buildContainers(input(seven.slice(0, 2), [...sevenItems, extra], { pins: [{ key: T(50), place: 99, created_at: NOW.toISOString() }] }));
+    expect(todayOf(out)).toEqual([`c:item:${T(1)}`, `c:item:${T(2)}`, `c:item:${T(50)}`]);
+    const c = out.find((x) => x.key === `c:item:${T(50)}`)!;
+    expect(c.title).toBe('Stripe test key');
+    expect(c.citadel_url).toBe(`/tasks/${id(50)}`);
+  });
+
+  it('an item inside a card pins that card; a pinned project the run does not hold shows his work on it', () => {
+    const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)]), unit(2, `item:${T(3)}`, [T(3)])];
+    const items = [item(T(1), { client_id: CLIENT, project_id: PROJECT }), item(T(2)), item(T(3)), item(T(4), { project_id: OWN })];
+    const groups: PriorityGroup[] = [{ key: 'now', label: 'Now', unit_keys: [] }, { key: 'today', label: 'Today', unit_keys: [`item:${T(3)}`] }];
+    const out = buildContainers(input(units, items, { groups, pins: [{ key: T(2), place: 1, created_at: NOW.toISOString() }, { key: `c:project:${OWN}`, place: 2, created_at: NOW.toISOString() }], pin_project_refs: { [`c:project:${OWN}`]: [T(4)] } }));
+    expect(todayOf(out)).toEqual([`c:project:${PROJECT}`, `c:project:${OWN}`, `c:item:${T(3)}`]);
+    expect(out.find((c) => c.key === `c:project:${OWN}`)!.item_refs).toEqual([T(4)]);
+  });
+
+  it('a Not now hides a pinned card; a pin made after a card was put off shows the item on its own', () => {
+    const at = '2027-01-14T14:00:00Z';
+    const putOff = { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: at };
+    let out = buildContainers(input(seven.slice(0, 2), sevenItems, { pins: [{ key: `c:item:${T(1)}`, place: 1, created_at: '2027-01-14T13:00:00Z' }], states: { [`c:item:${T(1)}`]: putOff } }));
+    expect(todayOf(out)).toEqual([`c:item:${T(2)}`]);
+    const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)])];
+    const hidden = { [`c:project:${PROJECT}`]: putOff };
+    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, created_at: '2027-01-14T13:00:00Z' }], states: hidden }));
+    expect(todayOf(out)).toEqual([]);
+    out = buildContainers(input(units, sevenItems, { pins: [{ key: T(1), place: 1, created_at: '2027-01-14T14:30:00Z' }], states: hidden }));
+    expect(todayOf(out)).toEqual([`c:item:${T(1)}`]);
+  });
+
+  it('a group takes its items out of the cards they would join, keeps the run order, and its client when all share one', () => {
+    const G = id(600);
+    const units = [unit(1, `project:${PROJECT}`, [T(1), T(2)]), unit(2, `item:${T(3)}`, [T(3)])];
+    const items = [item(T(1), { client_id: CLIENT }), item(T(2), { client_id: CLIENT }), item(T(3), { client_id: CLIENT }), item(T(9), { client_id: CLIENT })];
+    const out = buildContainers(input(units, items, { made_groups: [{ id: G, title: 'ThermalNetics launch', refs: [T(2), T(3), T(9)] }] }));
+    const g = out.find((c) => c.key === `c:group:${G}`)!;
+    expect(g.kind).toBe('group');
+    expect(g.title).toBe('ThermalNetics launch');
+    expect(g.item_refs).toEqual([T(2), T(3), T(9)]);
+    expect(g.order).toBe(1);
+    expect(g.group).toBe('today');
+    expect(g.client?.name).toBe('Lakeside Bakery');
+    expect(out.find((c) => c.key === `c:project:${PROJECT}`)!.item_refs).toEqual([T(1)]);
+    expect(out.some((c) => c.key === `c:item:${T(3)}`)).toBe(false);
+    expect(countCells(out).find((c) => c.key === 'client')!.count).toBeGreaterThan(0);
+  });
+
+  it('a group the run never named shows only when put on Today, and a Not now on it hides it', () => {
+    const G = id(601);
+    const made = [{ id: G, title: 'Loose ends', refs: [T(20), T(21)] }];
+    const items = [item(T(20)), item(T(21), { client_id: CLIENT })];
+    let out = buildContainers(input([], items, { made_groups: made }));
+    expect(out.find((c) => c.key === `c:group:${G}`)!.order).toBeNull();
+    expect(out.find((c) => c.key === `c:group:${G}`)!.client).toBeNull();
+    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, created_at: NOW.toISOString() }] }));
+    expect(todayOf(out)).toEqual([`c:group:${G}`]);
+    const putOff = { return_at: '2027-01-15T10:00:00Z', wrong_at: null, new_cleared_at: null, bumps: 1, not_now_at: NOW.toISOString() };
+    out = buildContainers(input([], items, { made_groups: made, pins: [{ key: `c:group:${G}`, place: 1, created_at: NOW.toISOString() }], states: { [`c:group:${G}`]: putOff } }));
+    expect(out.some((c) => c.key === `c:group:${G}`)).toBe(false);
+  });
+});

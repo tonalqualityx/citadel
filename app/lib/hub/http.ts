@@ -27,6 +27,26 @@ export function requireHubOwner(auth: Auth): HubActor {
   return { ownerId: MIKE_USER_ID, actor: 'mike', lane: null };
 }
 
+/**
+ * A change to Mike's hub (task 181b9b49): his own tap, or the front session acting on his word in chat. The front session must
+ * send his exact words, which go on the event; it acts as Bast in the front-session lane. Any other lane key gets 403, anyone
+ * else 404. The worker key and the bast lane never change his hub for him.
+ */
+export function requireHubChangeCaller(auth: Auth): 'owner' | 'front' {
+  const caller = questBoardCaller(auth);
+  if (!caller) throw new ApiError(QUEST_BOARD_NOT_FOUND, 404, 'not_found');
+  if (caller !== 'owner' && caller !== 'front') throw new ApiError('Only Mike, or the front session on his word, can change this.', 403, 'owner_only');
+  return caller;
+}
+
+/** The actor for a change, once the body is read (`requireHubChangeCaller` first, so a stranger never learns the body's rules). */
+export function hubChanger(caller: 'owner' | 'front', words: string | null | undefined): HubActor {
+  if (caller === 'owner') return { ownerId: MIKE_USER_ID, actor: 'mike', lane: null, words: words?.trim() || null };
+  const said = words?.trim();
+  if (!said) throw new ApiError("Send Mike's exact words in `words`: a change from chat records what he said.", 400, 'words_required');
+  return { ownerId: MIKE_USER_ID, actor: 'bast', lane: 'front-session', words: said };
+}
+
 /** The bast lane (or the Bast key with no lane) only: the report feed. The front session gets 403. */
 export function requireHubBast(auth: Auth): HubActor {
   const caller = questBoardCaller(auth);

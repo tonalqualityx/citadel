@@ -31,6 +31,8 @@ export function isHubNotFound(error: unknown): boolean {
   return error instanceof Error && /not found/i.test(error.message);
 }
 
+export const HUB_POLL_MS = 20_000;
+
 const noRetryOnNotFound = (count: number, error: unknown) => !isHubNotFound(error) && count < 2;
 
 export function useHub() {
@@ -39,6 +41,8 @@ export function useHub() {
     queryFn: () => apiClient.get<HubScreen>('/hub'),
     retry: noRetryOnNotFound,
     refetchOnWindowFocus: false,
+    // A change made from the front session chat shows without a reload (task 181b9b49), like the Quest Board's 20 seconds.
+    refetchInterval: HUB_POLL_MS,
   });
 }
 

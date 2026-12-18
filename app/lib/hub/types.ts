@@ -3,7 +3,8 @@
  * The shapes the hub's routes answer and its screens read. Section numbers below are the spec's.
  */
 
-export type HubKind = 'incident' | 'deal' | 'project' | 'client' | 'person' | 'item' | 'admin' | 'emails' | 'money';
+/** `group`: a card made by hand from the front session chat, several items under one name (task 181b9b49). */
+export type HubKind = 'incident' | 'deal' | 'project' | 'client' | 'person' | 'item' | 'admin' | 'emails' | 'money' | 'group';
 
 /** The card's marks (4.5, 6.2): the client's logo, else a monogram; internal work shows the house icon. */
 export interface HubMark {
@@ -54,6 +55,10 @@ export interface HubContainer {
   item_refs: string[]; // visible items, run member order, then the rest by created_at
   citadel_url: string | null; // the full project or task screen
   unit_keys: string[];
+  /** Put on Today by Mike for today (task 181b9b49): it stays there whatever the morning run ranked. */
+  pinned?: boolean;
+  /** Its place on Today, 1 at the top, when it is on Today (task 181b9b49). The screen orders Today by it. */
+  today_place?: number;
   /** Step 4: a deal record's facts on its card (9.2). Only on `c:deal:<accord id>` cards. */
   deal?: HubDealCard;
   /** Step 5: what is owed, on the `c:money` card (9.3.3). */

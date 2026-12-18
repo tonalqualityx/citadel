@@ -21,6 +21,7 @@ const CONTAINER_TINT: Record<HubKind, HubTint> = {
   admin: 'admin',
   emails: 'email',
   money: 'money',
+  group: 'project', // a hand-made bundle reads like a project: several pieces of one piece of work
 };
 
 /** The tint of a card (container) kind. */
