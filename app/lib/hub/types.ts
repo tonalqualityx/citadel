@@ -80,6 +80,7 @@ export interface HubMoneyDay30 {
   question_id: string | null; // null: the clock's question is not open, so there is nothing to tap
   option_id: string | null;
   answer_route: string | null;
+  answer_version: string | null; // the question's version, sent back with the tap (the answer route requires it)
 }
 
 /** One thing owed to Indelible (step 5, 9.3.1): who, how much, how long, its drafted reminder, and at day 30 the tap. */

@@ -56,6 +56,7 @@
 [data-hub] a:focus-visible,
 [data-hub] textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [data-hub] .hub-muted { color: var(--hub-muted); }
+[data-hub] .hub-answer-failed { margin: 0; color: var(--hub-incident-ink); font-weight: 600; }
 
 /* The tinted icon tile: square, one lucide icon. */
 [data-hub] .hub-tile { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; background: var(--hub-tile-bg); color: var(--hub-tile-ink); }

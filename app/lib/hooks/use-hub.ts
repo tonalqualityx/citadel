@@ -154,7 +154,15 @@ export function useHubAnswer() {
       if (input.answer_version !== null) body.version = input.answer_version;
       return apiClient.post<unknown>(answerPath(input.answer_route), body);
     },
-    onSuccess: invalidate,
+    // Not awaited (task 2fa90cb1): the row's own callbacks run at once, so an answered question leaves the screen without waiting
+    // for the read, and a refused tap says why before the read can take the row away.
+    onSuccess: () => {
+      void invalidate();
+    },
+    // A refused tap reads the screen again too: a changed or closed question comes back with its new version, or not at all.
+    onError: () => {
+      void invalidate();
+    },
   });
 }
 

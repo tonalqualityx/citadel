@@ -102,6 +102,12 @@ export const NOTHING_LEFT = 'Nothing is left here.';
 export const COULD_NOT_READ = 'could not read';
 export const OPEN_FULL_PROJECT = 'Open the full project';
 export const OPEN_THREAD = 'Open the thread';
+
+/** What the screen says when a tap on an answer could not be recorded (task 2fa90cb1): never silence. */
+export function answerNotSavedText(why: string | null | undefined): string {
+  const reason = (why ?? '').trim();
+  return reason && reason !== 'Request failed' ? `Your answer was not saved: ${reason} Try again, or answer it on the card.` : 'Your answer was not saved. Try again, or answer it on the card.';
+}
 export const BACK = 'Back to the main screen';
 
 export function plural(n: number, one: string, many = `${one}s`): string {

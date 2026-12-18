@@ -4,8 +4,9 @@ import * as React from 'react';
 import { ListTodo, Mail, MessageSquare, FileText, StickyNote, type LucideIcon } from 'lucide-react';
 import { useTaskPeek } from '@/lib/contexts/task-peek-context';
 import { useHubAnswer } from '@/lib/hooks/use-hub';
+import { showToast } from '@/lib/hooks/use-toast';
 import type { HubItem, HubMark } from '@/lib/hub/types';
-import { BUTTON, OPEN_THREAD, UI, minutesText, putOffText } from '@/lib/hub/copy';
+import { BUTTON, OPEN_THREAD, UI, answerNotSavedText, minutesText, putOffText } from '@/lib/hub/copy';
 import { itemTint } from '@/lib/hub/tint';
 import { LogoMark, TintTile } from './HubMarks';
 import { useHubActions } from './HubSheets';
@@ -29,10 +30,27 @@ export function HubItemRow({ item, where = false, mark = null, internal = false 
   const isSelected = !!selected[item.ref];
   const whereText = where ? [item.client, item.project].filter(Boolean).join(' · ') : '';
 
+  // Task 2fa90cb1: a tap either records the answer, and the question leaves the screen at once, or says on the card why it did not.
+  const [answered, setAnswered] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
   const send = (payload: { option_id?: string; text?: string }) => {
     if (!item.answer_route) return;
-    answer.mutate({ answer_route: item.answer_route, answer_version: item.answer_version, ...payload });
+    setFailed(null);
+    answer.mutate(
+      { answer_route: item.answer_route, answer_version: item.answer_version, ...payload },
+      {
+        onSuccess: () => setAnswered(true),
+        onError: (err) => {
+          const why = answerNotSavedText(err instanceof Error ? err.message : null);
+          setFailed(why);
+          // The toast outlives the row: a question withdrawn since the screen was read leaves with the refresh.
+          showToast.error(why);
+        },
+      },
+    );
   };
+
+  if (answered) return null;
 
   return (
     <li className="hub-card hub-item" data-selected={isSelected} data-type={item.type} data-ref={item.ref} data-tint={itemTint(item)} data-row-tint={itemTint(item)}>
@@ -85,6 +103,11 @@ export function HubItemRow({ item, where = false, mark = null, internal = false 
               </div>
             </div>
           )
+        )}
+        {failed && (
+          <p className="text-sm hub-answer-failed" role="alert">
+            {failed}
+          </p>
         )}
         {item.type === 'email' && (
           <>

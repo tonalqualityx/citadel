@@ -21,7 +21,7 @@ function invoice(n: string, due: string, balance: number, client: MoneyInvoiceRo
 }
 
 function stop(task: number, client: MoneyStopRow['client'], options = [{ id: 'take_offline', label: 'Take it offline' }, { id: 'wait', label: 'Give them a week' }]): MoneyStopRow {
-  return { task_id: id(task), site_id: SITE, client, question: options ? { id: id(task + 1000), options } : null };
+  return { task_id: id(task), site_id: SITE, client, question: options ? { id: id(task + 1000), options, version: '2031-01-01T00:00:00.000Z' } : null };
 }
 
 function alert(n: number, kind: string, title: string, client: MoneyStripeRow['client'] = LAKE, site: string | null = SITE): MoneyStripeRow {
@@ -101,7 +101,7 @@ describe('money items (9.3.1)', () => {
   it('joins the day 30 task to the same client\'s item, with the tap on the clock\'s own question', () => {
     const items = buildMoneyItems({ invoices: [invoice('2', '2026-12-01', 50, RIVER), invoice('7', '2026-12-14', 45)], stops: [stop(5, LAKE)], drafts: [], todayYmd: TODAY });
     expect(items[0].key).toBe('qbo:7'); // day 30 first
-    expect(items[0].day30).toEqual({ task_id: id(5), site_id: SITE, question_id: id(1005), option_id: 'take_offline', answer_route: `/api/tasks/${id(5)}/questions/${id(1005)}/answer` });
+    expect(items[0].day30).toEqual({ task_id: id(5), site_id: SITE, question_id: id(1005), option_id: 'take_offline', answer_route: `/api/tasks/${id(5)}/questions/${id(1005)}/answer`, answer_version: '2031-01-01T00:00:00.000Z' });
     expect(items[1].day30).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe('money items (9.3.1)', () => {
   });
 
   it('gives no tap when the clock\'s question is not open or has no take-offline option', () => {
-    expect(buildMoneyItems({ invoices: [], stops: [{ ...stop(5, RIVER), question: null }], drafts: [], todayYmd: TODAY })[0].day30).toMatchObject({ question_id: null, answer_route: null });
+    expect(buildMoneyItems({ invoices: [], stops: [{ ...stop(5, RIVER), question: null }], drafts: [], todayYmd: TODAY })[0].day30).toMatchObject({ question_id: null, answer_route: null, answer_version: null });
     expect(buildMoneyItems({ invoices: [], stops: [stop(5, RIVER, [{ id: 'a', label: 'Send another reminder' }])], drafts: [], todayYmd: TODAY })[0].day30).toMatchObject({ option_id: null, answer_route: null });
   });
 

@@ -11,6 +11,10 @@
  * releaseQuestionDependents for the cards it blocked). Each other open card it was blocking gets one internal Bast comment saying
  * so; when Dox asked the question, that comment mentions him (and marks the card asked-dox) so he can ask it again on the project
  * if the answer still matters.
+ *
+ * One exception (task 2fa90cb1; handbook section 10, "Waiting on a client is its own gate"): an open question to a client that still
+ * blocks a live card is the gate that holds that work until the client answers. Closing the card that sent it must not release the
+ * work, so the question is not withdrawn: it moves to the oldest live card it blocks, where it keeps waiting for the answer.
  */
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -34,6 +38,11 @@ export function closedWithCardReason(status: 'done' | 'abandoned', now: Date): s
 }
 
 /** The note each other open card the question was blocking gets. Dox is named when he asked it. */
+/** The note on the card a client's question moved to when the card that sent it closed. */
+export function movedWithCardComment(question: string, card: { id: string; title: string }): string {
+  return `The question to the client "${question}" moved here from its card ${card.title} (${CARD_URL}${card.id}), which closed. It still holds this card until the client answers. ~ Bast`;
+}
+
 export function closedWithCardComment(question: string, card: { id: string; title: string }, doxAsked: boolean): string {
   const base = `The question "${question}" closed with its card ${card.title} (${CARD_URL}${card.id}), so this card no longer waits on it.`;
   return doxAsked ? `@Dox ${base} If the answer still matters, ask it again on the project. ~ Bast` : `${base} ~ Bast`;
@@ -46,6 +55,8 @@ export interface QuestionCloseResult {
   released: string[];
   /** Cards that got the note. */
   told: string[];
+  /** Open questions to a client that still gate live work, moved to a live card they block instead of closing: question id and new card. */
+  moved: { id: string; to: string }[];
 }
 
 /**
@@ -58,7 +69,7 @@ export async function closeQuestionsWithCard(
   now: Date = new Date(),
   db: PrismaClient = prisma,
 ): Promise<QuestionCloseResult> {
-  const result: QuestionCloseResult = { closed: [], released: [], told: [] };
+  const result: QuestionCloseResult = { closed: [], released: [], told: [], moved: [] };
   const reason = closedWithCardReason(status, now);
   // Most cards close with no question on them: no lock, no transaction.
   if (!(await db.taskQuestion.findFirst({ where: { task_id: taskId, state: 'open' }, select: { id: true } }))) return result;
@@ -68,18 +79,44 @@ export async function closeQuestionsWithCard(
     if (!card || !CLOSED.includes(card.status)) return null;
     const open = await tx.taskQuestion.findMany({
       where: { task_id: taskId, state: 'open' },
-      select: { id: true, question: true, asked_by_user_id: true, asked_by_lane: true, blocks: { where: { is_deleted: false }, select: { id: true } } },
+      select: {
+        id: true, question: true, asked_by_user_id: true, asked_by_lane: true, asked_of_contact_id: true,
+        blocks: { where: { is_deleted: false }, select: { id: true, status: true, created_at: true } },
+      },
       orderBy: [{ position: 'asc' }, { created_at: 'asc' }],
     });
     const rows: typeof open = [];
+    const moved: { id: string; question: string; to: string }[] = [];
     for (const q of open) {
+      const gate = q.asked_of_contact_id
+        ? q.blocks.filter((b) => b.id !== taskId && !CLOSED.includes(b.status)).sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || a.id.localeCompare(b.id))[0]
+        : undefined;
+      if (gate) {
+        const n = await tx.taskQuestion.updateMany({ where: { id: q.id, state: 'open', task_id: taskId }, data: { task_id: gate.id } });
+        if (n.count === 1) moved.push({ id: q.id, question: q.question, to: gate.id });
+        continue;
+      }
       const n = await tx.taskQuestion.updateMany({ where: { id: q.id, state: 'open' }, data: { state: 'withdrawn', withdrawn_at: now, withdrawn_reason: reason } });
       if (n.count === 1) rows.push(q);
     }
-    if (rows.length > 0) await releaseHoldIfLast(tx, taskId);
-    return { card, rows };
+    if (rows.length > 0 || moved.length > 0) await releaseHoldIfLast(tx, taskId);
+    return { card, rows, moved };
   });
   if (!flipped) return result;
+
+  for (const m of flipped.moved) {
+    result.moved.push({ id: m.id, to: m.to });
+    try {
+      await db.comment.create({
+        data: {
+          task_id: m.to, user_id: BAST_USER_ID, content: movedWithCardComment(m.question, flipped.card), mentioned_user_ids: [],
+          is_internal: true, client_visible: false, client_question: false, actor_lane: 'bast', chat_meta: { question: { id: m.id } },
+        },
+      });
+    } catch (e) {
+      console.error('question move note failed', m.id, m.to, e);
+    }
+  }
 
   for (const q of flipped.rows) {
     result.closed.push(q.id);

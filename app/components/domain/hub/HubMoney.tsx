@@ -64,7 +64,7 @@ function TakeOffline({ item }: { item: HubMoneyItem }) {
           disabled={answer.isPending}
           onClick={() =>
             answer.mutate(
-              { answer_route: route, answer_version: null, option_id: option },
+              { answer_route: route, answer_version: d.answer_version, option_id: option },
               {
                 onSuccess: () => showToast.success(MONEY_UI.takeOfflineToast),
                 onError: (err) => showToast.apiError(err, MONEY_UI.takeOffline),

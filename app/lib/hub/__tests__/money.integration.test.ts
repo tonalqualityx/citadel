@@ -97,6 +97,7 @@ describe.skipIf(!SCRATCH)('money owed (real database)', () => {
     expect(a).toMatchObject({ amount: 45, since: '2031-04-13', days: 31, source: 'quickbooks' });
     expect(a.day30).toMatchObject({ task_id: tasks[0], site_id: siteA, option_id: 'take_offline' });
     expect(a.day30?.answer_route).toMatch(new RegExp(`^/api/tasks/${tasks[0]}/questions/[0-9a-f-]{36}/answer$`));
+    expect(a.day30?.answer_version).toMatch(/^\d{4}-\d{2}-\d{2}T/); // the tap sends it back; the answer route requires it (task 2fa90cb1)
     expect(items.find((i) => i.key === `qbo:${tag}-b`)).toMatchObject({ amount: 1200.5, amount_label: '$1,200.50', days: 40, day30: null });
     // The bill Mike owes is on no item.
     expect(read.items.some((i) => i.task_id === bill() || i.day30?.task_id === bill())).toBe(false);

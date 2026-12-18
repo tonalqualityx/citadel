@@ -17,7 +17,9 @@ import { undo, wrong } from '../wrong';
 import { upsertReport } from '../new-items';
 import { closeHandoff, listHandoffs } from '../handoffs';
 import { recordDateChanges } from '@/lib/tasks/date-changes';
-import { patchTask } from '@/lib/services/task-patch';
+import { checkTaskAccess, patchTask } from '@/lib/services/task-patch';
+import { answerQuestion } from '@/lib/tasks/questions';
+import { questionAnswerSchema } from '@/lib/tasks/question-context';
 import type { HubContainer, HubDate, HubItem, HubListKey } from '../types';
 
 const NY = 'America/New_York';
@@ -247,6 +249,38 @@ describe.skipIf(!SCRATCH)('the hub (real database)', () => {
     expect(after).toContain(`question:${questionId}`);
     expect(after).not.toContain(`question:${own}`);
     await prisma.taskQuestion.deleteMany({ where: { id: own } });
+  });
+
+  // Task 2fa90cb1: Mike tapped In scope on a question whose card had been dropped and nothing was recorded. The screen sent no
+  // version for a card question, which the answer route requires. The tap now carries it, records on the closed card, and a
+  // question of his left open on a closed card no longer shows.
+  it('a tap on a card question records the answer even after its card was dropped, and the question leaves the screen', async () => {
+    const card = (await prisma.task.create({ data: { title: 'Ticker scope', client_id: clientId, project_id: projectId, assignee_id: MIKE_USER_ID, status: 'in_progress' } })).id;
+    const qid = (await prisma.taskQuestion.create({
+      data: { task_id: card, question: 'Is the ticker inside the SOW?', what_it_is: 'x', sources: [], checked: 'x', unknown: 'x', if_nobody: 'x', if_nobody_action: 'wait', options: [{ id: 'in_scope', label: 'In scope', consequence: 'x' }, { id: 'quote', label: 'Extra, quote it', consequence: 'x' }] as never },
+    })).id;
+    try {
+      const shown = await loadContainer(prisma, MIKE_USER_ID, `c:project:${projectId}`, NOW);
+      const item = shown.items.find((i) => i.ref === `question:${qid}`)!;
+      expect(item.answer_route).toBe(`/api/tasks/${card}/questions/${qid}/answer`);
+      expect(item.answer_version).not.toBeNull();
+      // Dropped by a path that never ran the close (the ticker question's card was dropped before step 2 shipped).
+      await prisma.task.update({ where: { id: card }, data: { status: 'abandoned' } });
+      expect(questionAnswerSchema.safeParse({ option_id: 'in_scope' }).success).toBe(false); // the old tap: refused before it reached the question
+      const auth = { userId: MIKE_USER_ID, role: 'admin', email: 'mike@test', via: 'session' } as never;
+      const out = await answerQuestion(await checkTaskAccess(card, auth), qid, auth, questionAnswerSchema.parse({ option_id: 'in_scope', version: item.answer_version }));
+      expect(out).toBeTruthy();
+      const row = await prisma.taskQuestion.findUniqueOrThrow({ where: { id: qid } });
+      expect(row).toMatchObject({ state: 'answered', answer_option_id: 'in_scope' });
+      // An open question of his on a closed card is off the screen even when nobody closed it.
+      await prisma.taskQuestion.update({ where: { id: qid }, data: { state: 'open', answer_option_id: null } });
+      const after = await loadContainer(prisma, MIKE_USER_ID, `c:project:${projectId}`, NOW);
+      expect(after.sections.flatMap((x) => x.item_refs)).not.toContain(`question:${qid}`);
+    } finally {
+      await prisma.comment.deleteMany({ where: { task_id: card } });
+      await prisma.taskQuestion.deleteMany({ where: { id: qid } });
+      await prisma.task.deleteMany({ where: { id: card } });
+    }
   });
 
   // Step 2 (task 066d4fd5, spec 7.5): every card and every row on every screen shows a date only when someone outside gave it.

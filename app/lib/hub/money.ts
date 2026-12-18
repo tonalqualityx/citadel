@@ -52,7 +52,7 @@ export interface MoneyStopRow {
   task_id: string;
   site_id: string;
   client: MoneyClient | null;
-  question: { id: string; options: { id: string; label: string }[] } | null;
+  question: { id: string; options: { id: string; label: string }[]; version?: string | null } | null;
 }
 
 export interface MoneyStripeRow {
@@ -144,6 +144,7 @@ function day30Of(stop: MoneyStopRow): HubMoneyDay30 {
     question_id: stop.question && option ? stop.question.id : null,
     option_id: stop.question ? option : null,
     answer_route: stop.question && option ? `/api/tasks/${stop.task_id}/questions/${stop.question.id}/answer` : null,
+    answer_version: stop.question && option ? stop.question.version ?? null : null,
   };
 }
 
@@ -283,7 +284,7 @@ async function readStops(db: PrismaClient): Promise<MoneyStopRow[]> {
       select: { id: true, site_id: true, created_at: true, client: { select: { id: true, name: true, logo_url: true, logo_dark_url: true } }, site: { select: { client: { select: { id: true, name: true, logo_url: true, logo_dark_url: true } } } } },
       orderBy: { created_at: 'asc' },
     }),
-    db.taskQuestion.findMany({ where: { task_id: { in: ids }, state: 'open' }, select: { id: true, task_id: true, options: true }, orderBy: { created_at: 'asc' } }),
+    db.taskQuestion.findMany({ where: { task_id: { in: ids }, state: 'open' }, select: { id: true, task_id: true, options: true, updated_at: true }, orderBy: { created_at: 'asc' } }),
   ]);
   return tasks.map((t) => {
     const q = questions.find((x) => x.task_id === t.id) ?? null;
@@ -292,7 +293,7 @@ async function readStops(db: PrismaClient): Promise<MoneyStopRow[]> {
       task_id: t.id,
       site_id: t.site_id ?? '',
       client: t.client ?? t.site?.client ?? null,
-      question: q ? { id: q.id, options: opts } : null,
+      question: q ? { id: q.id, options: opts, version: q.updated_at.toISOString() } : null,
     };
   });
 }

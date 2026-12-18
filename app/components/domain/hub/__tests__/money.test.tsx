@@ -44,7 +44,7 @@ const MONEY: HubMoney = {
   total_label: '$1,245',
   failed: [],
   items: [
-    row({ key: 'qbo:8', client: { id: 'c2', name: 'River Works' }, amount: 45, amount_label: '$45', since_label: 'since Dec 1', days: 44, day30: { task_id: 't5', site_id: 's1', question_id: 'q5', option_id: 'take_offline', answer_route: ROUTE } }),
+    row({ key: 'qbo:8', client: { id: 'c2', name: 'River Works' }, amount: 45, amount_label: '$45', since_label: 'since Dec 1', days: 44, day30: { task_id: 't5', site_id: 's1', question_id: 'q5', option_id: 'take_offline', answer_route: ROUTE, answer_version: 'v5' } }),
     row({ draft_url: 'https://mail.google.com/mail/u/0/#drafts?compose=d1' }),
   ],
 };
@@ -81,7 +81,7 @@ describe('the Money owed screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Take the site offline' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, take it offline' }));
     expect(answer.mutate).toHaveBeenCalledTimes(1);
-    expect(answer.mutate.mock.calls[0][0]).toEqual({ answer_route: ROUTE, answer_version: null, option_id: 'take_offline' });
+    expect(answer.mutate.mock.calls[0][0]).toEqual({ answer_route: ROUTE, answer_version: 'v5', option_id: 'take_offline' });
   });
 
   it('says so when nothing is owed, and the card carries the count and total', () => {

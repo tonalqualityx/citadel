@@ -6,13 +6,15 @@
  * questions, stay open. A card that only moves to review keeps its questions.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { readFileSync } from 'fs';
+import path from 'path';
 import { prisma } from '@/lib/db/prisma';
 import { SCRATCH } from '@/lib/engine/__tests__/seed';
 import { MIKE_USER_ID, BAST_USER_ID } from '@/lib/oracle/projects/gate-constants';
 import { DOX_USER_ID } from '@/lib/dox/identity';
 import { patchTask } from '@/lib/services/task-patch';
 import { WHY_DESCRIPTION } from '@/lib/tasks/__tests__/fixtures/why';
-import { closedWithCardComment, closedWithCardReason } from '../question-close';
+import { closedWithCardComment, closedWithCardReason, movedWithCardComment } from '../question-close';
 
 describe('question close words', () => {
   it('names the day and whether the card was finished or dropped', () => {
@@ -69,6 +71,7 @@ describe.skipIf(!SCRATCH)('a card\'s questions close with it (real database)', (
     await prisma.taskQuestion.deleteMany({ where: { OR: [{ task_id: { in: taskIds } }, ...(projectId ? [{ project_id: projectId }] : [])] } });
     await prisma.task.deleteMany({ where: { id: { in: taskIds } } });
     if (projectId) await prisma.project.deleteMany({ where: { id: projectId } });
+    if (clientId) await prisma.clientContact.deleteMany({ where: { client_id: clientId } });
     if (clientId) await prisma.client.deleteMany({ where: { id: clientId } });
     await prisma.$disconnect();
   });
@@ -123,6 +126,42 @@ describe.skipIf(!SCRATCH)('a card\'s questions close with it (real database)', (
     const row = await q(qid);
     expect(row.state).toBe('withdrawn');
     expect(row.withdrawn_reason).toMatch(/^Its card was dropped on /);
+  });
+
+  // Task 2fa90cb1 (handbook section 10, waiting on a client is its own gate): a question to the client that still blocks live
+  // work is not closed with the card that sent it. It moves to the oldest live card it blocks, which stays blocked.
+  it('an open question to a client that blocks live work moves to that card instead of closing, and the card stays blocked', async () => {
+    const contact = (await prisma.clientContact.create({ data: { client_id: clientId, name: `Lan ${tag}`, email: `lan-${tag}@example.test` } })).id;
+    const send = await mkTask('send the questions to the client', { status: 'in_progress' });
+    const first = await mkTask('load the new prices', { status: 'blocked' });
+    const second = await mkTask('update the builder fees', { status: 'blocked' });
+    const finished = await mkTask('an older card already done', { status: 'done' });
+    const gate = await ask({ task_id: send }, 'Which fees for 2027?', { asked_of_contact_id: contact, blocks: { connect: [{ id: second }, { id: first }, { id: finished }] } });
+    const nothingLive = await ask({ task_id: send }, 'Anything else?', { asked_of_contact_id: contact, blocks: { connect: [{ id: finished }] } });
+    await close(send, 'done');
+    const row = await q(gate);
+    expect(row).toMatchObject({ state: 'open', task_id: first });
+    expect((await task(first)).status).toBe('blocked');
+    expect((await task(second)).status).toBe('blocked');
+    const note = await prisma.comment.findFirstOrThrow({ where: { task_id: first } });
+    expect(note.content).toBe(movedWithCardComment('Which fees for 2027?', { id: send, title: `${tag} send the questions to the client` }));
+    // A client question that holds no live work closes with its card like any other.
+    expect((await q(nothingLive)).state).toBe('withdrawn');
+  });
+
+  it('the backfill moves an open client question off a card already closed, and leaves the rest', async () => {
+    const contact = (await prisma.clientContact.create({ data: { client_id: clientId, name: `Ash ${tag}`, email: `ash-${tag}@example.test` } })).id;
+    const sent = await mkTask('sent long ago', { status: 'done' });
+    const held = await mkTask('held for the answer', { status: 'blocked' });
+    const gate = await ask({ task_id: sent }, 'Keep the walnut?', { asked_of_contact_id: contact, blocks: { connect: [{ id: held }] } });
+    const mine = await ask({ task_id: sent }, 'A question of Mike\'s', { blocks: { connect: [{ id: held }] } });
+    const sql = readFileSync(path.join(process.cwd(), 'prisma/migrations/20261226120000_client_gate_questions_leave_closed_cards/migration.sql'), 'utf8');
+    await prisma.$executeRawUnsafe(sql);
+    expect(await q(gate)).toMatchObject({ state: 'open', task_id: held });
+    expect(await q(mine)).toMatchObject({ state: 'open', task_id: sent }); // not a client question: the hub hides it, the sweep withdraws it
+    expect((await task(held)).status).toBe('blocked');
+    await prisma.$executeRawUnsafe(sql); // run twice: nothing more moves
+    expect(await q(gate)).toMatchObject({ task_id: held });
   });
 
   it('a card that only moves to review keeps its questions open', async () => {

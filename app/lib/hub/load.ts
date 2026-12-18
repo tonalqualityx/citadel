@@ -51,6 +51,17 @@ import type {
 
 const DAY_MS = 86_400_000;
 const CLOSED_TASK = ['done', 'abandoned'];
+
+/**
+ * Whether an open question still belongs on his screen (task 2fa90cb1). A question of his homed on a card that is done, dropped or
+ * deleted closed with that card (spec 7.6), even when the close never ran on it; a question to a client stays while it is open,
+ * because it can still gate the work after the card that sent it is done.
+ */
+export function questionOnScreen(q: { state: string; asked_of_contact_id?: string | null; task?: { status: string; is_deleted: boolean } | null }): boolean {
+  if (q.state !== 'open') return false;
+  if (!q.task || q.asked_of_contact_id) return true;
+  return !q.task.is_deleted && !CLOSED_TASK.includes(q.task.status);
+}
 const ACTIVE_PROJECT = ['ready', 'in_progress'] as const;
 
 // ------------------------------------------------------------------------------------------------ settings and state
@@ -104,7 +115,7 @@ async function readItems(db: PrismaClient, ownerId: string, refs: string[], note
     questionIds.size
       ? db.taskQuestion.findMany({
           where: { id: { in: [...questionIds] } },
-          select: { id: true, question: true, state: true, task_id: true, project_id: true, options: true, created_at: true, updated_at: true, task: { select: { project_id: true, client_id: true, site_id: true, hard_due_at: true, hard_due_source: true } }, project: { select: { client_id: true } } },
+          select: { id: true, question: true, state: true, task_id: true, project_id: true, options: true, created_at: true, updated_at: true, asked_of_contact_id: true, task: { select: { status: true, is_deleted: true, project_id: true, client_id: true, site_id: true, hard_due_at: true, hard_due_source: true } }, project: { select: { client_id: true } } },
         })
       : Promise.resolve([]),
     threads.length
@@ -134,7 +145,7 @@ async function readItems(db: PrismaClient, ownerId: string, refs: string[], note
     const ref = `question:${q.id}`;
     const opts = Array.isArray(q.options) ? (q.options as { id?: string; label?: string }[]).filter((o) => o && o.id && o.label).map((o) => ({ id: String(o.id), label: String(o.label) })) : [];
     items[ref] = {
-      ref, type: 'question', title: q.question, open: q.state === 'open',
+      ref, type: 'question', title: q.question, open: questionOnScreen(q),
       client_id: q.task?.client_id ?? q.project?.client_id ?? null, project_id: q.task?.project_id ?? q.project_id ?? null, site_id: q.task?.site_id ?? null,
       tags: [], accord_id: null, email_intent: null, date: q.task ? taskRealDate(q.task, timezone) : null, created_at: q.created_at.toISOString(), minutes: 5, triage: false,
     };
@@ -402,7 +413,8 @@ function toItem(h: HubRead, ref: string, names: { clients: Record<string, HubCli
       ...base,
       options: x?.options ?? [],
       answer_route: route,
-      answer_version: x && !x.task_id && x.project_id ? x.updated_at.toISOString() : null,
+      // Both answer routes require the version he read (task 2fa90cb1: card questions sent none, so every tap was refused unseen).
+      answer_version: x ? x.updated_at.toISOString() : null,
       citadel_url: x?.task_id ? `/tasks/${x.task_id}` : x?.project_id ? `/projects/${x.project_id}` : null,
     };
   }
