@@ -18,6 +18,7 @@ import { monogram } from './containers';
 import {
   MONEY_INVOICE_LATE_DAYS,
   MONEY_OPEN_INVOICE_STATUSES,
+  MONEY_WAIVED_QBO_INVOICE_IDS,
   MONEY_REMINDER_QUIET_DAYS,
   PAYMENT_STOP_DAY30_TAG,
   PAYMENT_STOP_REMINDER_TAG,
@@ -262,7 +263,7 @@ export function moneyScreen(read: MoneyRead): HubMoney {
 async function readInvoices(db: PrismaClient, todayYmd: string): Promise<MoneyInvoiceRow[]> {
   const cut = new Date(Date.parse(`${todayYmd}T00:00:00.000Z`) - MONEY_INVOICE_LATE_DAYS * DAY_MS);
   const rows = await db.clientInvoice.findMany({
-    where: { status: { in: [...MONEY_OPEN_INVOICE_STATUSES] }, balance: { gt: 0 }, due_date: { lt: cut } },
+    where: { status: { in: [...MONEY_OPEN_INVOICE_STATUSES] }, balance: { gt: 0 }, due_date: { lt: cut }, qbo_invoice_id: { notIn: [...MONEY_WAIVED_QBO_INVOICE_IDS] } },
     select: { qbo_invoice_id: true, doc_number: true, due_date: true, balance: true, client: { select: { id: true, name: true, logo_url: true, logo_dark_url: true } } },
   });
   return rows.map((r) => ({ qbo_invoice_id: r.qbo_invoice_id, doc_number: r.doc_number, due_date: r.due_date, balance: num(r.balance), client: r.client }));

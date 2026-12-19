@@ -78,6 +78,13 @@ export const DEAL_FOLLOWUP_MAX_AGE_BUSINESS_DAYS = 10;
 export const MONEY_INVOICE_LATE_DAYS = 30;
 /** Invoice states that still owe money (the QuickBooks sync writes open, paid, overdue, void). */
 export const MONEY_OPEN_INVOICE_STATUSES: readonly string[] = ['open', 'overdue'];
+/**
+ * QuickBooks invoices Mike waived but that stay open there (the card that would have voided them was abandoned), so the sync
+ * keeps writing them as owed. They are never money owed on the hub and never get a reminder draft. Red House Press invoices
+ * 3068, 3069, 3338 and 3339 [Mike, October 2026: "back invoices waived by Mike in October", quoted by Dox on card c137f521;
+ * task 0709203e]. Keyed by QuickBooks invoice id, which is unique; add a line here when he waives another.
+ */
+export const MONEY_WAIVED_QBO_INVOICE_IDS: readonly string[] = ['12032', '12033', '14330', '14331'];
 /** A task tagged with one of these is money work: its unit belongs on the Money owed card (4.2). */
 export const MONEY_TAG = 'billing-alert';
 /**

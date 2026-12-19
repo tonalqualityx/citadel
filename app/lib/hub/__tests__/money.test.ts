@@ -4,10 +4,11 @@
  * payment-stop clock's task; money units go to the Money owed card; a bill Mike owes stays on Admin; the card shows only when
  * something is owed. Synthetic fixtures only.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { PriorityGroup, RankedUnit, RungId } from '@/lib/priority/types';
 import { buildContainers, countCells, isMoneyTask, type ContainerInput, type HubLiveItem } from '../containers';
-import { buildMoneyItems, daysSince, moneyCard, parseAlertDate, parseStripeAlertTitle, takeOfflineOption, type MoneyInvoiceRow, type MoneyStopRow, type MoneyStripeRow } from '../money';
+import { buildMoneyItems, daysSince, loadMoneyItems, moneyCard, parseAlertDate, parseStripeAlertTitle, takeOfflineOption, type MoneyInvoiceRow, type MoneyStopRow, type MoneyStripeRow } from '../money';
+import { MONEY_WAIVED_QBO_INVOICE_IDS } from '../rules';
 import { moneyDraftSchema, moneyItemKeySchema } from '../schemas';
 
 const TODAY = '2027-01-14';
@@ -214,5 +215,17 @@ describe('the Money owed card', () => {
     const cards = buildContainers(input([], [], { count: 3, failed: 0 }));
     cards[0].money = { count: 3, total_label: '$1,500', day30: 1, failed: [] };
     expect(countCells(cards).find((c) => c.key === 'money')).toMatchObject({ count: 3, icon: 'money', label: 'Money owed' });
+  });
+});
+
+describe('waived invoices', () => {
+  it('the invoice read leaves out the Red House Press invoices Mike waived, which stay open in QuickBooks', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const db = { clientInvoice: { findMany }, task: { findMany: vi.fn().mockResolvedValue([]) }, hubMoneyDraft: { findMany: vi.fn().mockResolvedValue([]) }, $queryRaw: vi.fn().mockResolvedValue([]) };
+    await loadMoneyItems(db as never, new Date('2027-01-14T15:00:00Z'), 'America/New_York');
+    expect(findMany).toHaveBeenCalledTimes(1);
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.qbo_invoice_id).toEqual({ notIn: ['12032', '12033', '14330', '14331'] });
+    expect(MONEY_WAIVED_QBO_INVOICE_IDS).toHaveLength(4);
   });
 });
